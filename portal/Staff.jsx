@@ -16,10 +16,12 @@ import {
   EyeOff,
 } from "lucide-react";
 import { db } from "./connection.mjs";
+import { EmailCode } from "./EmailCode.jsx";
 import { archive, restore } from "./archive.mjs";
 import "./staff.css";
 
 const logo = import.meta.env.BASE_URL + "logo.webp";
+const emailCodes = import.meta.env.VITE_TIPON_EMAIL_OTP === "true";
 const credentials = z.object({
   email: z.string().trim().email("Enter your work email.").toLowerCase(),
   password: z.string().min(1, "Enter your password."),
@@ -30,15 +32,18 @@ const when = new Intl.DateTimeFormat("en-PH", {
   timeZone: "Asia/Manila",
 });
 
-function Login({ notice, onLogin }) {
+function Login({ notice, onLogin, clearNotice }) {
+  const [passwordMode, setPasswordMode] = useState(!emailCodes);
   const [show, reveal] = useState(false),
     [error, fail] = useState("");
   const {
     register,
+    reset,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm({ resolver: zodResolver(credentials) });
   async function submit(values) {
+    clearNotice();
     fail("");
     try {
       const { data, error } = await db.auth.signInWithPassword(values);
@@ -61,49 +66,77 @@ function Login({ notice, onLogin }) {
             cutoff.
           </p>
         </div>
-        <form onSubmit={handleSubmit(submit)} noValidate>
-          <img alt="Tipon" src={logo} />
-          <h2>Staff sign in</h2>
-          <p>Use your assigned Tipon account.</p>
-          <label>
-            Work email
-            <input
-              type="email"
-              autoComplete="username"
-              {...register("email")}
-            />
-          </label>
-          {errors.email && <small role="alert">{errors.email.message}</small>}
-          <label htmlFor="staff-password">Password</label>
-          <span className="staff-password">
-            <input
-              id="staff-password"
-              type={show ? "text" : "password"}
-              autoComplete="current-password"
-              {...register("password")}
-            />
-            <button
-              type="button"
-              className="plain"
-              aria-label={show ? "Hide password" : "Show password"}
-              onClick={() => reveal(!show)}
-            >
-              {show ? <EyeOff /> : <Eye />}
+        {emailCodes && !passwordMode ? (
+          <EmailCode
+            notice={notice}
+            onLogin={onLogin}
+            clearNotice={clearNotice}
+            usePassword={() => {
+              clearNotice();
+              setPasswordMode(true);
+            }}
+          />
+        ) : (
+          <form onSubmit={handleSubmit(submit)} noValidate>
+            <img alt="Tipon" src={logo} />
+            <h2>Staff sign in</h2>
+            <p>Use your assigned Tipon account.</p>
+            <label>
+              Work email
+              <input
+                type="email"
+                autoComplete="username"
+                {...register("email")}
+              />
+            </label>
+            {errors.email && <small role="alert">{errors.email.message}</small>}
+            <label htmlFor="staff-password">Password</label>
+            <span className="staff-password">
+              <input
+                id="staff-password"
+                type={show ? "text" : "password"}
+                autoComplete="current-password"
+                {...register("password")}
+              />
+              <button
+                type="button"
+                className="plain"
+                aria-label={show ? "Hide password" : "Show password"}
+                onClick={() => reveal(!show)}
+              >
+                {show ? <EyeOff /> : <Eye />}
+              </button>
+            </span>
+            {errors.password && (
+              <small role="alert">{errors.password.message}</small>
+            )}
+            {(error || notice) && <p role="alert">{error || notice}</p>}
+            <button className="primary w-full mt-6" disabled={isSubmitting}>
+              {isSubmitting ? "Signing in…" : "Sign in"}
+              <ArrowRight />
             </button>
-          </span>
-          {errors.password && (
-            <small role="alert">{errors.password.message}</small>
-          )}
-          {(error || notice) && <p role="alert">{error || notice}</p>}
-          <button className="primary w-full mt-6" disabled={isSubmitting}>
-            {isSubmitting ? "Signing in…" : "Sign in"}
-            <ArrowRight />
-          </button>
-          <p className="staff-tip">
-            <LockKeyhole />
-            Staff only · Sessions end after 30 minutes of inactivity.
-          </p>
-        </form>
+            {emailCodes && (
+              <button
+                className="plain link w-full mt-3"
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => {
+                  reveal(false);
+                  fail("");
+                  reset();
+                  clearNotice();
+                  setPasswordMode(false);
+                }}
+              >
+                Use an email code instead
+              </button>
+            )}
+            <p className="staff-tip">
+              <LockKeyhole />
+              Staff only · Sessions end after 30 minutes of inactivity.
+            </p>
+          </form>
+        )}
       </div>
     </main>
   );
@@ -564,7 +597,10 @@ export function Staff({ App }) {
       lock(false);
     }
   }
-  if (!account) return <Login notice={error} onLogin={login} />;
+  if (!account)
+    return (
+      <Login notice={error} onLogin={login} clearNotice={() => fail("")} />
+    );
   if (work) {
     const isAdmin = account.role.is_admin;
     const workspace = {

@@ -62,6 +62,8 @@ for (const admin of [true, false]) {
           .getByRole("button", { name })
           .click();
       await page.goto("./");
+      if (process.env.VITE_TIPON_EMAIL_OTP === "true")
+        await button("Use a password instead").click();
       await field("Work email").fill(user.email);
       await page.locator("input[name=password]").fill("fictional-test");
       await button("Sign in").click();
@@ -127,7 +129,11 @@ for (const admin of [true, false]) {
         await page.evaluate(() => localStorage.length + sessionStorage.length),
       ).toBe(0);
       await page.reload();
-      await expect(button("Sign in")).toBeVisible();
+      await expect(
+        button(
+          process.env.VITE_TIPON_EMAIL_OTP === "true" ? "Send code" : "Sign in",
+        ),
+      ).toBeVisible();
       expect(errors).toEqual([]);
     },
   );

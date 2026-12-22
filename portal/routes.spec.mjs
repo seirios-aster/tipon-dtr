@@ -6,7 +6,11 @@ test("Staff sign-in loads at the main URL and the original staff URL", async ({
   for (const path of ["./", "staff/"]) {
     await page.goto(path);
     await expect(
-      page.getByRole("button", { name: "Sign in", exact: true }),
+      page.getByRole("button", {
+        name:
+          process.env.VITE_TIPON_EMAIL_OTP === "true" ? "Send code" : "Sign in",
+        exact: true,
+      }),
     ).toBeVisible();
     await expect(page.getByAltText("Tipon")).toHaveJSProperty("complete", true);
     expect(

@@ -13,7 +13,7 @@
   background: white;
   box-shadow: 0 18px 58px #0c356619;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   overflow: hidden;
 }
 .staff-illustration {
@@ -160,7 +160,7 @@
 @media (max-width: 780px) {
   .staff-grid,
   .staff-panel {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .staff-panel {
     max-width: 470px;
@@ -194,4 +194,19 @@
     padding: 7px;
     font-size: 12px;
   }
+}
+
+.otp-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.otp-actions button {
+  padding-inline: 0;
+  font-size: 13px;
+}
+.otp-hint {
+  overflow-wrap: anywhere;
 }

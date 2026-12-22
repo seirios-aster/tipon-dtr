@@ -24,6 +24,14 @@ Use Node 24, npm and Python 3. Run `npm ci`, `npm test`, `npm run pages` and `np
 
 The SQL migrations live in `supabase/migrations`. Apply them once in order for a new dedicated project, and update both the public connection in `portal/connection.mjs` and the staff CSP in `vite.config.mjs` when changing projects. Restrict public signups in the Supabase Auth dashboard and configure the staff site URL and approved email flows before onboarding. The staff app has no self-registration or password reset screen. Use the Auth dashboard for account administration. Use `npm run build:staff` to refresh only the staff build and the root entry page. Never copy staff assets into the offline build.
 
+### Email codes for staff
+
+The default build uses passwords. To enable email codes, first set up an authorized SMTP sender in the Tipon Supabase Auth dashboard. Keep SMTP credentials there. The default Supabase sender restricts recipients and this project's free tier cannot customize the default magic link email without a custom sender.
+
+1. Under **Authentication → Email templates → Magic link or OTP**, include `{{ .Token }}` in place of the link. Set a short expiry and confirm your rate limits. The app requests codes for existing accounts only and still checks the staff grant and client assignments after verification.
+2. Run `VITE_TIPON_EMAIL_OTP=true npm run pages` and `VITE_TIPON_EMAIL_OTP=true npm run test:browser`. The browser tests simulate delivery. Before publishing, verify delivery and sign-in with an approved staff mailbox.
+3. Publish the updated root and staff build. Keep the flag enabled on future builds. Staff with no receiving mailbox can select **Use a password instead**. To revert, rebuild with the flag unset and redeploy.
+
 ## Run the demo locally
 
 Use Node.js 22.12 or newer (tested with Node 24).
