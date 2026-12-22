@@ -846,3 +846,89 @@ test("Unreadable Excel files show recovery instructions instead of parser errors
     /save an unprotected .xlsx copy/,
   );
 });
+
+import {
+  employeeFields,
+  masterSheets,
+  newDates,
+  saveEmployee,
+} from "./admin.mjs";
+test("Admin edits preserve rates, leading zeros, unscheduled days and overnight shifts across master round trips", () => {
+  const range = { from: "2026-12-01", to: "2026-12-02" };
+  const record = employeeFields(null, "", range);
+  assert.deepEqual(newDates(range), ["2026-12-01", "2026-12-02"]);
+  assert.deepEqual(newDates({ from: "", to: "" }), []);
+  Object.assign(record, {
+    name: "Alex",
+    id: "001",
+    rate: "650.25",
+    position: "Operator",
+    check: "Verify",
+  });
+  Object.assign(record.schedule[0], {
+    start: "22:00",
+    end: "06:00",
+    department: "Packing",
+  });
+  record.schedule[1].remark = "RD";
+  const first = saveEmployee(null, "Froneri", "", record);
+  assert.equal(first.entries[0].span, 480);
+  assert.equal(first.entries[1].scheduled, false);
+  assert.throws(
+    () => saveEmployee(first, "Froneri", "", record),
+    /already exists/,
+  );
+  const next = employeeFields(first, "001");
+  next.name = "Alex Taylor";
+  const changed = saveEmployee(first, "Froneri", "001", next);
+  assert.equal(first.people.get("001").name, "Alex");
+  assert.equal(changed.entries[0].name, "Alex Taylor");
+  assert.equal(changed.people.get("001").rate, 650.25);
+  assert.equal(changed.entries[0].rate, undefined);
+  const second = saveEmployee(changed, "Froneri", "", {
+    ...employeeFields(changed, ""),
+    id: "002",
+    name: "Morgan",
+  });
+  const tables = masterSheets(second, "Froneri");
+  assert.deepEqual(tables.Employees[1], [
+    "001",
+    "Alex Taylor",
+    "Froneri",
+    "Operator",
+    650.25,
+    "Verify",
+  ]);
+  assert.equal(tables.Schedules.length, 5);
+  const reloaded = readMaster(
+    Object.entries(tables).map(([name, rows]) => ({ name, rows })),
+    "Froneri",
+  );
+  assert.deepEqual(employeeFields(reloaded, "001"), next);
+});
+test("Admin rejects incomplete or overlapping shifts without changing the employee", () => {
+  const master = readMaster(masterFixture(), "Froneri");
+  const edit = employeeFields(master, "001");
+  edit.schedule[1].start = "05:30";
+  assert.throws(
+    () => saveEmployee(master, "Froneri", "001", edit),
+    /both shift times/,
+  );
+  edit.schedule[1].end = "08:00";
+  assert.throws(
+    () => saveEmployee(master, "Froneri", "001", edit),
+    /Overlapping/,
+  );
+  assert.equal(employeeFields(master, "001").schedule[1].start, "");
+});
+
+test("Unexpected date in a rate cell stays out of calculations and is flagged in Admin", () => {
+  const sheets = masterFixture();
+  sheets[0].rows[0].push("Daily rate (PHP)");
+  sheets[0].rows[1].push(new Date("2025-02-03T00:00:00Z"));
+  const master = readMaster(sheets, "Froneri");
+  const person = master.people.get("001");
+  assert.equal(person.rate, "2025-02-03");
+  assert.equal(person.check, "Verify rate");
+  assert.equal(processMaster(punches, master, setup).rows[0].rawRegular, 480);
+});

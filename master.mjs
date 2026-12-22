@@ -61,7 +61,24 @@ export function readMaster(sheets, client) {
       throw Error("Missing name or missing or duplicate employee ID.");
     if (text(get("client")).toLowerCase() !== client.toLowerCase())
       throw Error("Client does not match the selected client.");
-    people.set(id, { name, position: text(get("position")) });
+    // Rates are reference data only. A misformatted rate must not prevent
+    // attendance review or turn an Excel date into a peso amount.
+    const rawRate = get("daily rate (php)");
+    const rate =
+      typeof rawRate === "number"
+        ? rawRate
+        : rawRate instanceof Date && Number.isFinite(rawRate.getTime())
+          ? rawRate.toISOString().slice(0, 10)
+          : text(rawRate);
+    const invalidRate =
+      rate !== "" &&
+      (!/^\d+(\.\d+)?$/.test(String(rate)) || !Number.isFinite(Number(rate)));
+    people.set(id, {
+      name,
+      position: text(get("position")),
+      rate,
+      check: text(get("rate check")) || (invalidRate ? "Verify rate" : ""),
+    });
   });
   readTable(
     schedules,
@@ -82,7 +99,8 @@ export function readMaster(sheets, client) {
       if (scheduled && !span) throw Error("Shift start and end must differ.");
       entries.push({
         id,
-        ...people.get(id),
+        name: people.get(id).name,
+        position: people.get(id).position,
         date,
         scheduled,
         a,

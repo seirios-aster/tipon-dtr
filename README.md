@@ -17,6 +17,12 @@ Open [the local preview](http://localhost:3000). For development, run `npm run d
 
 For a standalone copy, run `npm run offline` after the build. Copy `dist/Tipon-DTR.html` to a trusted computer and open it in a browser that allows local HTML. This embeds the app, Excel library, fonts, artwork and examples. The regular build replaces the contents of `dist/`.
 
+## Admin
+
+Use **Admin** to open a Froneri employee master or start a new one. Select the client and cutoff. Choose a dated cutoff to add the first employee manually, or Entire file to open an existing master. Enter IDs as they appear in the logs. Each employee has one schedule row per work date. Leave both times blank for an unassigned day and use the remark field for rest days or leave. An end earlier than the start means an overnight shift.
+
+**Save employee** updates the current tab. **Process DTR** uses the loaded master with a two-column RAWLOGS file. **Download master** writes a new workbook of supported fields for all employees and dates, including position, rate, rate check, department and remark. Additional sheets, custom columns, formulas and formatting from the original file are not copied. Keep your original. The Admin view has no sign-in or server-side storage. Download changes before closing the tab or clearing the session.
+
 ## Process a cutoff
 
 1. Select **Froneri** in the client dropdown. It is the only configured client. Select the cutoff on the same screen.

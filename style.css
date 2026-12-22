@@ -979,3 +979,156 @@ tr:last-child td {
   overflow: auto;
   max-width: calc(100vw - 16px);
 }
+
+.workspace-nav {
+  @apply flex items-center gap-1 rounded-xl bg-slate-100 p-1;
+}
+.workspace-nav button {
+  background: transparent;
+  border: 0;
+  min-height: 36px;
+  font-size: 13px;
+}
+.workspace-nav button[aria-pressed="true"] {
+  @apply bg-white shadow-sm;
+  color: var(--blue);
+}
+.admin-start .open-master {
+  @apply flex flex-col rounded-xl w-full bg-blue-50 border-dashed border-blue-300 gap-2 px-4 py-7 text-blue-900;
+}
+.open-master svg {
+  width: 32px;
+  height: 32px;
+  color: var(--blue);
+}
+.open-master b {
+  font-size: 17px;
+}
+.open-master span {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 450;
+}
+.directory .scroll {
+  max-height: 49vh;
+}
+.directory input {
+  width: min(310px, 100%);
+}
+.directory td:last-child,
+.directory th:last-child {
+  position: sticky;
+  right: 0;
+  background: white;
+  box-shadow: -2px 0px 6px #183e6708;
+}
+.directory th:last-child {
+  z-index: 1;
+  background: #f2f6fb;
+}
+.directory td:first-child {
+  white-space: normal;
+  min-width: 158px;
+  max-width: 320px;
+}
+.employee-editor {
+  width: min(845px, 94%);
+  padding-bottom: 0;
+}
+.employee-editor h3 svg {
+  color: var(--blue);
+  margin-right: 6px;
+}
+.profile-fields,
+.shift-days fieldset {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.profile-fields label:nth-child(2) {
+  grid-column: span 2;
+}
+.profile-fields label:last-child {
+  grid-column: span 3;
+}
+.shift-days fieldset {
+  margin: 0 0 10px;
+  min-width: 0;
+  padding: 9px 12px 13px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+.shift-days legend {
+  font-size: 13px;
+  background: #eff5fe;
+  padding: 3px 9px;
+  font-weight: 610;
+  border-radius: 6px;
+  color: #1c4988;
+}
+.employee-editor input {
+  width: 100%;
+}
+.editor-foot {
+  background: white;
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.editor-foot .dialog-actions {
+  margin-top: 0;
+}
+.employee-editor input {
+  scroll-margin-bottom: 90px;
+}
+@media (max-width: 760px) {
+  .bar:has(.workspace-nav) {
+    flex-wrap: wrap;
+    padding: 10px 0;
+    gap: 8px;
+  }
+  .workspace-nav {
+    order: 3;
+    width: 100%;
+  }
+  .workspace-nav button {
+    flex: auto;
+    padding: 0 6px;
+  }
+  .profile-fields,
+  .shift-days fieldset {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .profile-fields label:nth-child(2),
+  .profile-fields label:last-child {
+    grid-column: span 1;
+  }
+  .profile-fields label:last-child {
+    grid-column: 1/-1;
+  }
+  .directory .line button {
+    flex: auto;
+  }
+  .directory .line {
+    align-items: stretch;
+  }
+  .directory input {
+    width: 100%;
+  }
+}
+@media (max-width: 450px) {
+  .employee-editor input {
+    padding: 8px 6px;
+  }
+  .profile-fields {
+    grid-template-columns: 1fr;
+  }
+  .shift-days fieldset {
+    padding-inline: 7px;
+    gap: 8px;
+  }
+  .directory td:last-child {
+    padding-inline: 5px;
+  }
+}

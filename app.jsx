@@ -1,3 +1,4 @@
+import { AdminStart, Directory, EmployeeEditor } from "./Admin.jsx";
 import React, { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { useForm } from "react-hook-form";
@@ -6,6 +7,7 @@ import { z } from "zod";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import {
+  Users,
   ArrowRight,
   ArrowLeft,
   CalendarClock,
@@ -130,13 +132,13 @@ function FileInput({
       ].join(" ")}
       onDragOver={(e) => {
         e.preventDefault();
-        if (!disabled) setDrag(true);
+        if (!disabled && !item) setDrag(true);
       }}
       onDragLeave={() => setDrag(false)}
       onDrop={(e) => {
         e.preventDefault();
         setDrag(false);
-        if (!disabled) onFile(e.dataTransfer.files);
+        if (!disabled && !item) onFile(e.dataTransfer.files);
       }}
     >
       <input
@@ -258,6 +260,12 @@ function Popup({ title, close, children }) {
 function Guide() {
   return (
     <>
+      <h3>Employee records</h3>
+      <p>
+        Open Admin to load an employee master or add employees for a dated
+        cutoff. Save each employee, then download the master before closing or
+        clearing this tab. Process DTR uses the same records.
+      </p>
       <h3>1. Start with one client</h3>
       <p>
         Select Froneri and choose the cutoff to unlock file import. Select
@@ -434,6 +442,8 @@ function Templates() {
   );
 }
 function App() {
+  const [admin, setAdmin] = useState(false),
+    [editing, edit] = useState(null);
   const [logs, setLogs] = useState(null),
     [shifts, setShifts] = useState(null),
     [template, setTemplate] = useState(null),
@@ -462,6 +472,34 @@ function App() {
   const ready = clients.includes(client) && !!range;
   const needsDate = !!cutoff && cutoff !== "Full file";
   const active = !!(logs || shifts || template || run || isDirty);
+  function navigate(toAdmin) {
+    setAdmin(toAdmin);
+    fail("");
+    note("");
+    window.scrollTo(0, 0);
+  }
+  function saveMaster(master) {
+    setShifts({
+      name: client + " employee master · edited",
+      master,
+      changed: true,
+    });
+    if (!breakMinutes.safeParse(getValues("unpaid")).success)
+      setValue("unpaid", defaults.unpaid);
+    fail("");
+    note("");
+  }
+  function removeShifts() {
+    if (
+      shifts?.changed &&
+      !window.confirm(
+        "Remove the edited master? Any changes you haven't downloaded will be lost.",
+      )
+    )
+      return;
+    setShifts(null);
+    fail("");
+  }
   function start(values, input = logs, assigned = shifts) {
     if (!ready || busy) return;
     if (!input || (input.raw && !template)) {
@@ -518,7 +556,7 @@ function App() {
     }
   }
   async function load(files, schedule) {
-    if (!ready || busy) return;
+    if (!ready || busy || (schedule && shifts?.changed)) return;
     fail("");
     note("");
     if (files.length !== 1) {
@@ -537,7 +575,7 @@ function App() {
             );
           setShifts({ name: file.name, master: readMaster(sheets, client) });
         } else {
-          if (logs?.clockLog)
+          if (admin || logs?.clockLog)
             throw Error(
               "These scans require a master with Employees and Schedules sheets.",
             );
@@ -612,6 +650,7 @@ function App() {
     );
   }
   function clear() {
+    edit(null);
     setLogs(null);
     setShifts(null);
     setTemplate(null);
@@ -638,17 +677,38 @@ function App() {
           <div className="brand">
             <img src={import.meta.env.BASE_URL + "logo.webp"} alt="Tipon" />
           </div>
-          <ol aria-label="Processing steps" className="progress">
-            {["Import", "Review hours", "Export"].map((label, i) => (
-              <li
-                key={label}
-                aria-current={step === i + 1 ? "step" : undefined}
+          {!run ? (
+            <nav className="workspace-nav" aria-label="Workspace">
+              <button
+                aria-pressed={!admin}
+                disabled={busy}
+                onClick={() => navigate(false)}
               >
-                <b aria-hidden="true">{step > i + 1 ? <Check /> : i + 1}</b>
-                {label}
-              </li>
-            ))}
-          </ol>
+                <CalendarClock />
+                DTR processing
+              </button>
+              <button
+                aria-pressed={admin}
+                disabled={busy}
+                onClick={() => navigate(true)}
+              >
+                <Users />
+                Admin
+              </button>
+            </nav>
+          ) : (
+            <ol aria-label="Processing steps" className="progress">
+              {["Import", "Review hours", "Export"].map((label, i) => (
+                <li
+                  key={label}
+                  aria-current={step === i + 1 ? "step" : undefined}
+                >
+                  <b aria-hidden="true">{step > i + 1 ? <Check /> : i + 1}</b>
+                  {label}
+                </li>
+              ))}
+            </ol>
+          )}
           <div className="tools">
             <button className="plain guide" onClick={() => open("help")}>
               <CircleHelp />
@@ -671,10 +731,14 @@ function App() {
             <section className="hero">
               <div className="eyebrow">
                 <span />
-                TIPON / TIMEKEEPING
+                {admin ? "TIPON / ADMIN" : "TIPON / TIMEKEEPING"}
               </div>
-              <h1>Daily time records</h1>
-              <p>Select a client and cutoff, then import the biometric logs.</p>
+              <h1>{admin ? "Employee records" : "Daily time records"}</h1>
+              <p>
+                {admin
+                  ? "Manage employee details and schedules for this session."
+                  : "Select a client and cutoff, then import the biometric logs."}
+              </p>
             </section>
             {!active && notice && (
               <p role="status">
@@ -682,344 +746,398 @@ function App() {
                 {notice}
               </p>
             )}
-            <form
-              className="setup"
-              noValidate
-              onSubmit={handleSubmit((v) => start(v), invalidSettings)}
-              autoComplete="off"
-            >
-              <div className="setup-grid">
-                <div className="settings">
-                  <label>
-                    <span className="step-label">
-                      <span className="step-number">1</span>Client
-                    </span>
-                    <select
-                      aria-label="Client"
-                      disabled={busy || !!(logs || shifts || template)}
-                      {...register("name")}
-                    >
-                      <option value="" disabled hidden>
-                        Select client
-                      </option>
-                      {clients.map((name) => (
-                        <option key={name}>{name}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    <span className="step-label">
-                      <span className="step-number">2</span>Cutoff
-                    </span>
-                    <select
-                      aria-label="Cutoff"
-                      disabled={!client || busy}
-                      {...register("cutoff", {
-                        onChange: () => {
-                          setValue("anchor", "");
-                          setValue("through", "");
-                        },
-                      })}
-                    >
-                      <option value="" disabled hidden>
-                        Select cutoff
-                      </option>
-                      {cutoffOptions.map((value) => (
-                        <option key={value} value={value}>
-                          {value === "Full file"
-                            ? "Entire file"
-                            : value === "Custom"
-                              ? "Custom dates"
-                              : value}
+            {admin && shifts?.master ? (
+              <Directory
+                master={shifts.master}
+                client={client}
+                changed={shifts.changed}
+                edit={edit}
+                proceed={() => navigate(false)}
+                busy={busy}
+                lock={lock}
+              />
+            ) : (
+              <form
+                className="setup"
+                noValidate
+                onSubmit={
+                  admin
+                    ? (e) => e.preventDefault()
+                    : handleSubmit((v) => start(v), invalidSettings)
+                }
+                autoComplete="off"
+              >
+                <div className="setup-grid">
+                  <div className="settings">
+                    <label>
+                      <span className="step-label">
+                        <span className="step-number">1</span>Client
+                      </span>
+                      <select
+                        aria-label="Client"
+                        disabled={busy || !!(logs || shifts || template)}
+                        {...register("name")}
+                      >
+                        <option value="" disabled hidden>
+                          Select client
                         </option>
-                      ))}
-                    </select>
-                  </label>
-                  {needsDate && (
-                    <div className="period-inputs">
-                      <label>
-                        {cutoff === "Semi-monthly"
-                          ? "Any date in the cutoff"
-                          : cutoff === "Custom"
-                            ? "From"
-                            : "First day of cutoff"}
-                        <input
-                          type="date"
-                          required
-                          disabled={busy}
-                          {...register("anchor")}
-                        />
-                      </label>
-                      {cutoff === "Custom" && (
+                        {clients.map((name) => (
+                          <option key={name}>{name}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      <span className="step-label">
+                        <span className="step-number">2</span>Cutoff
+                      </span>
+                      <select
+                        aria-label="Cutoff"
+                        disabled={!client || busy}
+                        {...register("cutoff", {
+                          onChange: () => {
+                            setValue("anchor", "");
+                            setValue("through", "");
+                          },
+                        })}
+                      >
+                        <option value="" disabled hidden>
+                          Select cutoff
+                        </option>
+                        {cutoffOptions.map((value) => (
+                          <option key={value} value={value}>
+                            {value === "Full file"
+                              ? "Entire file"
+                              : value === "Custom"
+                                ? "Custom dates"
+                                : value}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {needsDate && (
+                      <div className="period-inputs">
                         <label>
-                          Through
+                          {cutoff === "Semi-monthly"
+                            ? "Any date in the cutoff"
+                            : cutoff === "Custom"
+                              ? "From"
+                              : "First day of cutoff"}
                           <input
                             type="date"
-                            min={anchor}
                             required
                             disabled={busy}
-                            {...register("through")}
+                            {...register("anchor")}
                           />
                         </label>
-                      )}
-                    </div>
-                  )}
-                  <div className="period-hint" aria-live="polite">
-                    {ready ? (
-                      <>
-                        <Check />{" "}
-                        {range.from
-                          ? range.from + " – " + range.to
-                          : "All work dates in the file"}
-                      </>
-                    ) : !client ? (
-                      "Select a client to choose a cutoff."
-                    ) : !cutoff ? (
-                      "Choose the period to process."
-                    ) : cutoff === "Custom" &&
-                      anchor &&
-                      through &&
-                      through < anchor ? (
-                      <small role="alert">
-                        Through must be on or after From.
-                      </small>
-                    ) : cutoff === "Custom" ? (
-                      "Enter both dates to unlock file import."
-                    ) : (
-                      "Enter a valid date to unlock file import."
-                    )}
-                  </div>
-                  <details className="rules">
-                    <summary>
-                      <SlidersHorizontal />
-                      Time rules{" "}
-                      <span className="text-xs text-slate-500 font-normal">
-                        {watch("otStep")} min OT ·{" "}
-                        {Number.isFinite(watch("grace")) ? watch("grace") : "–"}{" "}
-                        min grace
-                      </span>
-                      <ChevronDown />
-                    </summary>
-                    <div className="mapping">
-                      <label>
-                        OT increment
-                        <select
-                          {...register("otStep", { valueAsNumber: true })}
-                        >
-                          {[1, 15, 30, 60].map((v) => (
-                            <option key={v} value={v}>
-                              {v} min
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label>
-                        Grace (min)
-                        <input
-                          type="number"
-                          min="0"
-                          max="60"
-                          required
-                          {...register("grace", { valueAsNumber: true })}
-                        />
-                      </label>
-                      {!shifts && !logs?.clockLog && (
-                        <label>
-                          Break (min)
-                          <input
-                            type="number"
-                            min="0"
-                            max="180"
-                            required
-                            {...register("unpaid", { valueAsNumber: true })}
-                          />
-                        </label>
-                      )}
-                    </div>
-                    <em>
-                      Grace affects late flags only. OT rounds down to complete
-                      increments.{" "}
-                      {shifts?.master || logs?.clockLog
-                        ? "Review hours before break deductions."
-                        : shifts
-                          ? "Breaks follow your schedule file."
-                          : "Confirm unpaid breaks in review."}
-                    </em>
-                  </details>
-                  {active && (
-                    <div>
-                      <Templates />
-                    </div>
-                  )}
-                </div>
-                <div className="files" data-locked={!ready}>
-                  <h2>
-                    <span className="step-number">3</span> Import files
-                  </h2>
-                  <FileInput
-                    item={logs}
-                    busy={busy}
-                    locked={!ready}
-                    onFile={(f) => load(f, false)}
-                    remove={() => {
-                      setLogs(null);
-                      fail("");
-                    }}
-                  />
-                  {logs?.raw ? (
-                    <p className="included">
-                      {logs.sheets[0].rows.length - 1} scans · Use the original
-                      ALL workbook to compare against its shifts and recorded
-                      hours.
-                    </p>
-                  ) : logs?.sheet ? (
-                    <p className="included">
-                      <Check />
-                      Using dated schedules and raw scans from ALL.
-                    </p>
-                  ) : (
-                    <FileInput
-                      isSchedule
-                      needsMaster={logs?.clockLog}
-                      item={shifts}
-                      busy={busy}
-                      locked={!ready}
-                      onFile={(f) => load(f, true)}
-                      remove={() => {
-                        setShifts(null);
-                        fail("");
-                      }}
-                    />
-                  )}
-                  {!logs?.sheet && !logs?.clockLog && !shifts?.master && (
-                    <div className="output-template">
-                      {template ? (
-                        <>
-                          <div className="line">
-                            <b>
-                              <FileSpreadsheet /> {template.file.name}
-                            </b>
-                            <button
-                              type="button"
-                              className="plain"
+                        {cutoff === "Custom" && (
+                          <label>
+                            Through
+                            <input
+                              type="date"
+                              min={anchor}
+                              required
                               disabled={busy}
-                              aria-label="Remove output workbook"
-                              onClick={() => {
-                                setTemplate(null);
-                                fail("");
-                              }}
+                              {...register("through")}
+                            />
+                          </label>
+                        )}
+                      </div>
+                    )}
+                    <div className="period-hint" aria-live="polite">
+                      {ready ? (
+                        <>
+                          <Check />{" "}
+                          {range.from
+                            ? range.from + " – " + range.to
+                            : "All work dates in the file"}
+                        </>
+                      ) : !client ? (
+                        "Select a client to choose a cutoff."
+                      ) : !cutoff ? (
+                        "Choose the period to process."
+                      ) : cutoff === "Custom" &&
+                        anchor &&
+                        through &&
+                        through < anchor ? (
+                        <small role="alert">
+                          Through must be on or after From.
+                        </small>
+                      ) : cutoff === "Custom" ? (
+                        "Enter both dates to unlock file import."
+                      ) : (
+                        "Enter a valid date to unlock file import."
+                      )}
+                    </div>
+                    {!admin && (
+                      <details className="rules">
+                        <summary>
+                          <SlidersHorizontal />
+                          Time rules{" "}
+                          <span className="text-xs text-slate-500 font-normal">
+                            {watch("otStep")} min OT ·{" "}
+                            {Number.isFinite(watch("grace"))
+                              ? watch("grace")
+                              : "–"}{" "}
+                            min grace
+                          </span>
+                          <ChevronDown />
+                        </summary>
+                        <div className="mapping">
+                          <label>
+                            OT increment
+                            <select
+                              {...register("otStep", { valueAsNumber: true })}
                             >
-                              <X />
-                            </button>
-                          </div>
-                          <em>
-                            {template.ids} IDs · {template.from} – {template.to}
-                          </em>
-                          {!shifts && !logs?.raw && (
-                            <label className="source-check">
+                              {[1, 15, 30, 60].map((v) => (
+                                <option key={v} value={v}>
+                                  {v} min
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label>
+                            Grace (min)
+                            <input
+                              type="number"
+                              min="0"
+                              max="60"
+                              required
+                              {...register("grace", { valueAsNumber: true })}
+                            />
+                          </label>
+                          {!shifts && !logs?.clockLog && (
+                            <label>
+                              Break (min)
                               <input
-                                type="checkbox"
-                                checked={useRoster}
-                                onChange={(e) => setRoster(e.target.checked)}
+                                type="number"
+                                min="0"
+                                max="180"
+                                required
+                                {...register("unpaid", { valueAsNumber: true })}
                               />
-                              Use the workbook’s shifts and the break in Time
-                              rules
                             </label>
                           )}
-                          {shifts && (
-                            <em>
-                              The schedule file overrides workbook shifts.
-                            </em>
-                          )}
-                        </>
+                        </div>
+                        <em>
+                          Grace affects late flags only. OT rounds down to
+                          complete increments.{" "}
+                          {shifts?.master || logs?.clockLog
+                            ? "Review hours before break deductions."
+                            : shifts
+                              ? "Breaks follow your schedule file."
+                              : "Confirm unpaid breaks in review."}
+                        </em>
+                      </details>
+                    )}
+                    {active && (
+                      <div>
+                        <Templates />
+                      </div>
+                    )}
+                  </div>
+                  {admin ? (
+                    <AdminStart
+                      ready={ready}
+                      busy={busy}
+                      range={range}
+                      add={() => edit("")}
+                      error={error}
+                      upload={(files) => load(files, true)}
+                      blocked={
+                        !!(shifts || template || (logs && !logs.clockLog))
+                      }
+                    />
+                  ) : (
+                    <div className="files" data-locked={!ready}>
+                      <h2>
+                        <span className="step-number">3</span> Import files
+                      </h2>
+                      <FileInput
+                        item={logs}
+                        busy={busy}
+                        locked={!ready}
+                        onFile={(f) => load(f, false)}
+                        remove={() => {
+                          setLogs(null);
+                          fail("");
+                        }}
+                      />
+                      {logs?.raw ? (
+                        <p className="included">
+                          {logs.sheets[0].rows.length - 1} scans · Use the
+                          original ALL workbook to compare against its shifts
+                          and recorded hours.
+                        </p>
+                      ) : logs?.sheet ? (
+                        <p className="included">
+                          <Check />
+                          Using dated schedules and raw scans from ALL.
+                        </p>
                       ) : (
-                        <>
-                          <label className="template-picker">
-                            <input
-                              aria-label={
-                                logs?.raw
-                                  ? "Comparison workbook"
-                                  : "Output workbook"
-                              }
-                              type="file"
-                              accept=".xlsx"
-                              disabled={busy || !ready}
-                              onChange={selectTemplate}
-                            />
-                            <FileSpreadsheet />{" "}
-                            {logs?.raw
-                              ? "Choose comparison workbook"
-                              : "Use existing workbook for output"}
-                          </label>
-                          {!logs?.raw && (
-                            <em>Optional · Excel register with an ALL sheet</em>
-                          )}
-                        </>
+                        <FileInput
+                          isSchedule
+                          needsMaster={logs?.clockLog}
+                          item={shifts}
+                          busy={busy}
+                          locked={!ready}
+                          onFile={(f) => load(f, true)}
+                          remove={removeShifts}
+                        />
                       )}
+                      {!logs?.sheet && !logs?.clockLog && !shifts?.master && (
+                        <div className="output-template">
+                          {template ? (
+                            <>
+                              <div className="line">
+                                <b>
+                                  <FileSpreadsheet /> {template.file.name}
+                                </b>
+                                <button
+                                  type="button"
+                                  className="plain"
+                                  disabled={busy}
+                                  aria-label="Remove output workbook"
+                                  onClick={() => {
+                                    setTemplate(null);
+                                    fail("");
+                                  }}
+                                >
+                                  <X />
+                                </button>
+                              </div>
+                              <em>
+                                {template.ids} IDs · {template.from} –{" "}
+                                {template.to}
+                              </em>
+                              {!shifts && !logs?.raw && (
+                                <label className="source-check">
+                                  <input
+                                    type="checkbox"
+                                    checked={useRoster}
+                                    onChange={(e) =>
+                                      setRoster(e.target.checked)
+                                    }
+                                  />
+                                  Use the workbook’s shifts and the break in
+                                  Time rules
+                                </label>
+                              )}
+                              {shifts && (
+                                <em>
+                                  The schedule file overrides workbook shifts.
+                                </em>
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              <label className="template-picker">
+                                <input
+                                  aria-label={
+                                    logs?.raw
+                                      ? "Comparison workbook"
+                                      : "Output workbook"
+                                  }
+                                  type="file"
+                                  accept=".xlsx"
+                                  disabled={busy || !ready}
+                                  onChange={selectTemplate}
+                                />
+                                <FileSpreadsheet />{" "}
+                                {logs?.raw
+                                  ? "Choose comparison workbook"
+                                  : "Use existing workbook for output"}
+                              </label>
+                              {!logs?.raw && (
+                                <em>
+                                  Optional · Excel register with an ALL sheet
+                                </em>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      )}
+                      {busy && (
+                        <p role="status">Reading file on this device…</p>
+                      )}
+                      {error && <p role="alert">{error}</p>}
+                      <button
+                        className="primary next"
+                        disabled={
+                          !ready ||
+                          !logs ||
+                          (logs.clockLog && !shifts?.master) ||
+                          (logs.raw && !template) ||
+                          busy
+                        }
+                      >
+                        Continue to review <ArrowRight />
+                      </button>
                     </div>
                   )}
-                  {busy && <p role="status">Reading file on this device…</p>}
-                  {error && <p role="alert">{error}</p>}
-                  <button
-                    className="primary next"
-                    disabled={
-                      !ready ||
-                      !logs ||
-                      (logs.clockLog && !shifts?.master) ||
-                      (logs.raw && !template) ||
-                      busy
-                    }
-                  >
-                    Continue to review <ArrowRight />
-                  </button>
                 </div>
-              </div>
-              <div className="setup-bottom">
-                <span>
-                  <LockKeyhole />
-                  Files stay on this device
-                </span>
-                {!logs && !shifts && !template ? (
-                  <Menu.Root>
-                    <Menu.Trigger
-                      type="button"
-                      className="plain link"
-                      disabled={!ready || busy}
-                    >
-                      <Files />
-                      Try sample data
-                      <ChevronDown />
-                    </Menu.Trigger>
-                    <Menu.Portal>
-                      <Menu.Content className="menu" sideOffset={6} align="end">
-                        <Menu.Item
-                          onSelect={() =>
-                            handleSubmit(
-                              (v) => sample(false, v),
-                              invalidSettings,
-                            )()
-                          }
+                <div className="setup-bottom">
+                  <span>
+                    <LockKeyhole />
+                    Files stay on this device
+                  </span>
+                  {admin ? (
+                    <span>Download a copy to keep your changes</span>
+                  ) : !logs && !shifts && !template ? (
+                    <Menu.Root>
+                      <Menu.Trigger
+                        type="button"
+                        className="plain link"
+                        disabled={!ready || busy}
+                      >
+                        <Files />
+                        Try sample data
+                        <ChevronDown />
+                      </Menu.Trigger>
+                      <Menu.Portal>
+                        <Menu.Content
+                          className="menu"
+                          sideOffset={6}
+                          align="end"
                         >
-                          Scans and schedules · Feb 3–4, 2025
-                        </Menu.Item>
-                        <Menu.Item
-                          onSelect={() =>
-                            handleSubmit(
-                              (v) => sample(true, v),
-                              invalidSettings,
-                            )()
-                          }
-                        >
-                          Workbook comparison · Oct 5–18, 2026
-                        </Menu.Item>
-                      </Menu.Content>
-                    </Menu.Portal>
-                  </Menu.Root>
-                ) : (
-                  <span>One client per import</span>
-                )}
-              </div>
-            </form>
+                          <Menu.Item
+                            onSelect={() =>
+                              handleSubmit(
+                                (v) => sample(false, v),
+                                invalidSettings,
+                              )()
+                            }
+                          >
+                            Scans and schedules · Feb 3–4, 2025
+                          </Menu.Item>
+                          <Menu.Item
+                            onSelect={() =>
+                              handleSubmit(
+                                (v) => sample(true, v),
+                                invalidSettings,
+                              )()
+                            }
+                          >
+                            Workbook comparison · Oct 5–18, 2026
+                          </Menu.Item>
+                        </Menu.Content>
+                      </Menu.Portal>
+                    </Menu.Root>
+                  ) : (
+                    <span>One client per import</span>
+                  )}
+                </div>
+              </form>
+            )}
+            {editing !== null && (
+              <EmployeeEditor
+                master={shifts?.master}
+                client={client}
+                id={editing}
+                range={range}
+                save={saveMaster}
+                close={() => edit(null)}
+              />
+            )}
           </>
         ) : (
           <>
@@ -1088,6 +1206,8 @@ function App() {
                 {dialog === "export"
                   ? "Check your download before clearing this session. "
                   : ""}
+                {shifts?.changed &&
+                  "Download your edited employee master in Admin first if you need to keep it. "}
                 Clearing removes all client information, shifts, records and OT
                 selections from this tab. Your source files and downloaded
                 exports stay on your device.
