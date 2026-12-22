@@ -145,7 +145,7 @@ test("Delegate correction rights, review a proposal and download both upload fil
       await expect(btn("Import biometric logs")).toBeVisible();
     }
     async function signOut() {
-      await btn("Back to cutoffs").click();
+      await btn("Back to clients").click();
       const reloaded = page.waitForEvent(
         "framenavigated",
         (frame) => frame === page.mainFrame(),
@@ -229,8 +229,33 @@ test("Delegate correction rights, review a proposal and download both upload fil
     await field("Shift code").fill("7");
     await btn("Add shift").click();
     await expect(page.getByText("Shift saved.")).toBeVisible();
-    await btn("Back to cutoffs").click();
-    await page.getByRole("button", { name: /2026-12-01.*Revision/ }).click();
+    await btn("Back to clients").click();
+    const savedCutoff = page.getByRole("button", {
+      name: /2026-12-01.*Revision/,
+    });
+    await expect(savedCutoff).toBeEnabled();
+    const reads = new Set();
+    let release;
+    const waiting = new Promise((resolve) => {
+      release = resolve;
+    });
+    const loading = /\/(tipon_roster|tipon_time_rules|tipon_period)(\?|$)/;
+    await page.route(loading, async (route) => {
+      reads.add(new URL(route.request().url()).pathname.split("/").at(-1));
+      await waiting;
+      await route.fallback();
+    });
+    const initialBox = await savedCutoff.boundingBox();
+    await savedCutoff.click();
+    try {
+      await expect.poll(() => reads.size).toBe(3);
+      await expect(savedCutoff).toHaveAttribute("aria-busy", "true");
+      expect(await savedCutoff.boundingBox()).toEqual(initialBox);
+    } finally {
+      release();
+    }
+    await expect(btn("Back to clients")).toBeVisible();
+    await page.unroute(loading);
     await nav("Schedules");
     await page.getByRole("tab", { name: "Shifts" }).click();
     await expect(page.getByText("Shift code · 7")).toBeVisible();
@@ -278,7 +303,7 @@ test("Delegate correction rights, review a proposal and download both upload fil
       ),
     ).toBeTruthy();
     await page.setViewportSize({ width: 1280, height: 800 });
-    await btn("Back to cutoffs").click();
+    await btn("Back to clients").click();
     await db.query(
       "select tipon_write_roster((select id from tipon_clients limit 1),$1)",
       [

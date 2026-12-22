@@ -24,6 +24,7 @@ import {
   Users,
   UserRoundCog,
   Trash2,
+  TriangleAlert,
   Eye,
   EyeOff,
 } from "lucide-react";
@@ -250,7 +251,10 @@ function DeleteClient({ client, assignments, periods, busy, remove }) {
     : assigned
       ? "Unassign this client’s timekeepers under Access before deleting it."
       : "";
-  const confirmed = !blocked && !busy && typed === client.name;
+  const hintId = React.useId();
+  const matches = typed === client.name;
+  const mismatch = !client.name.startsWith(typed);
+  const confirmed = !blocked && !busy && matches;
   function change(next) {
     if (busy) return;
     typeName("");
@@ -273,15 +277,23 @@ function DeleteClient({ client, assignments, periods, busy, remove }) {
         <Dialog.Portal>
           <Dialog.Overlay className="shade staff-delete-shade" />
           <Dialog.Content className="modal staff-delete-dialog">
-            <Dialog.Title>Delete {client.name}?</Dialog.Title>
+            <Dialog.Title className="flex items-center gap-3">
+              <span className="delete-warning" aria-hidden="true">
+                <TriangleAlert />
+              </span>
+              <span>Delete {client.name}?</span>
+            </Dialog.Title>
             <Dialog.Description>
-              This permanently removes the client from the directory. The
-              activity log keeps a record of the deletion.
+              <strong>This can’t be undone.</strong> The deletion will remain in
+              the activity log.
             </Dialog.Description>
             <label>
-              Type <strong>{client.name}</strong> exactly as shown to confirm
+              Type <strong>{client.name}</strong> to confirm
               <input
                 value={typed}
+                placeholder="Enter client name"
+                aria-describedby={hintId}
+                aria-invalid={mismatch}
                 autoComplete="off"
                 autoCapitalize="none"
                 spellCheck={false}
@@ -289,6 +301,17 @@ function DeleteClient({ client, assignments, periods, busy, remove }) {
                 onChange={(event) => typeName(event.target.value)}
               />
             </label>
+            <div id={hintId} className="delete-hint" aria-live="polite">
+              {matches ? (
+                <span className="inline-flex items-center gap-1.5 text-emerald-700">
+                  <Check aria-hidden="true" /> Name matches
+                </span>
+              ) : mismatch ? (
+                <span className="text-red-700">The name doesn’t match.</span>
+              ) : (
+                "Match capitalization and spaces."
+              )}
+            </div>
             {error && <p role="alert">{error}</p>}
             <div className="dialog-actions">
               <Dialog.Close asChild>
@@ -306,6 +329,7 @@ function DeleteClient({ client, assignments, periods, busy, remove }) {
                     });
                 }}
               >
+                <Trash2 aria-hidden="true" />
                 {busy ? "Deleting…" : "Delete client"}
               </button>
             </div>
@@ -327,7 +351,13 @@ const dayLabel = (day) =>
     year: "numeric",
     timeZone: "UTC",
   });
-function SavedCutoffs({ records, open, busy }) {
+function PendingIcon() {
+  return (
+    <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" />
+  );
+}
+
+function SavedCutoffs({ records, open, pending }) {
   const [term, search] = useState("");
   const grid = useGrid(
     records.filter((p) =>
@@ -416,10 +446,16 @@ function SavedCutoffs({ records, open, busy }) {
                           " Revision " +
                           p.revision
                         }
-                        disabled={busy}
+                        disabled={!!pending}
+                        aria-busy={pending?.periodId === p.id}
                         onClick={() => open(p)}
                       >
-                        Open <ArrowRight />
+                        Open{" "}
+                        {pending?.periodId === p.id ? (
+                          <PendingIcon />
+                        ) : (
+                          <ArrowRight />
+                        )}
                       </button>
                     </td>
                   </tr>
@@ -445,7 +481,7 @@ function Directory({
   pick,
 }) {
   const busy = !!pending;
-  const importing = pending === "import";
+  const importing = pending?.target === "import";
   const { user, role, clients, periods, staff, assignments, changes } = account;
   const [tab, select] = useState(() =>
     role.is_admin && ["Activity", "Access"].includes(history.state?.tab)
@@ -567,16 +603,21 @@ function Directory({
               disabled={busy}
               onClick={() => select(name)}
             >
-              <Icon />
+              {(pending?.target === "refresh" ||
+                pending?.target === "update") &&
+              tab === name ? (
+                <PendingIcon />
+              ) : (
+                <Icon />
+              )}
               {name}
             </button>
           ))}
         </nav>
         {error && <p role="alert">{error}</p>}
-        {busy && !importing && <p role="status">Updating workspace…</p>}
-        {importing && (
+        {pending && (
           <span className="sr-only" role="status">
-            Opening biometric import…
+            {pending.message}
           </span>
         )}
         {removed && !error && !busy && <p role="status">Deleted {removed}.</p>}
@@ -735,41 +776,56 @@ function Directory({
                       </span>
                       {importing && (
                         <span className="absolute inset-0 inline-flex items-center justify-center gap-2">
-                          <LoaderCircle className="motion-safe:animate-spin" />
+                          <PendingIcon />
                           Opening import…
                         </span>
                       )}
                     </button>
                   </div>
                   <div className="staff-shortcuts">
-                    <button
-                      disabled={busy}
-                      onClick={() => open(client, null, false, "Employees")}
-                      aria-label="Employees"
-                    >
-                      <Users />
-                      <span>
-                        Employees<em>Manage the employee list</em>
-                      </span>
-                      <ArrowRight />
-                    </button>
-                    <button
-                      disabled={busy}
-                      onClick={() => open(client, null, false, "Schedules")}
-                      aria-label="Schedules"
-                    >
-                      <CalendarDays />
-                      <span>
-                        Schedules<em>Set up shifts and assignments</em>
-                      </span>
-                      <ArrowRight />
-                    </button>
+                    {[
+                      ["Employees", Users, "Manage the employee list"],
+                      [
+                        "Schedules",
+                        CalendarDays,
+                        "Set up shifts and assignments",
+                      ],
+                    ].map(([name, Icon, description]) => {
+                      const opening = pending?.target === name;
+                      return (
+                        <button
+                          key={name}
+                          disabled={busy}
+                          aria-busy={opening}
+                          onClick={() => open(client, null, false, name)}
+                          aria-label={name}
+                        >
+                          <Icon />
+                          <span>
+                            {name}
+                            <em className="relative">
+                              <span
+                                className={opening ? "invisible" : undefined}
+                              >
+                                {description}
+                              </span>
+                              {opening && (
+                                <span className="absolute inset-0">
+                                  Opening…
+                                </span>
+                              )}
+                            </em>
+                          </span>
+                          {opening ? <PendingIcon /> : <ArrowRight />}
+                        </button>
+                      );
+                    })}
                   </div>
                   <SavedCutoffs
                     key={"cutoffs-" + client.id}
                     records={records}
                     open={(p) => open(client, p)}
-                    busy={busy}
+                    pending={pending}
                   />
                 </>
               ) : (
@@ -973,10 +1029,14 @@ export function Staff({ App }) {
     return next;
   }
   async function perform(task, onError = fail) {
-    lock("update");
+    lock(
+      task
+        ? { target: "update", message: "Updating workspace…" }
+        : { target: "refresh", message: "Refreshing clients…" },
+    );
     fail("");
     try {
-      await task();
+      await task?.();
       await login(account.user);
       return true;
     } catch (e) {
@@ -999,10 +1059,19 @@ export function Staff({ App }) {
     }
   }
   async function open(client, period, processing = false, page = null) {
-    lock(processing ? "import" : "open");
+    const target = period ? "cutoff" : processing ? "import" : page;
+    lock({
+      target,
+      periodId: period?.id,
+      message: processing
+        ? "Opening biometric import…"
+        : period
+          ? "Opening saved cutoff…"
+          : `Opening ${page}…`,
+    });
     fail("");
     try {
-      const [roster, rules] = await Promise.all([
+      const [roster, rules, record] = await Promise.all([
         checked(db.rpc("tipon_roster", { p_client: client.id })),
         checked(
           db
@@ -1011,13 +1080,15 @@ export function Staff({ App }) {
             .eq("client_id", client.id)
             .maybeSingle(),
         ),
+        period
+          ? checked(
+              db.rpc("tipon_period", { p_client: client.id, p_id: period.id }),
+            )
+          : null,
       ]);
       if (!roster?.employees) throw Error();
       let saved;
       if (period) {
-        const record = await checked(
-          db.rpc("tipon_period", { p_client: client.id, p_id: period.id }),
-        );
         saved = restore(client, record, record.pay);
         period = record;
       }
@@ -1036,7 +1107,9 @@ export function Staff({ App }) {
       fail(
         processing
           ? "Couldn’t open biometric import. Check your connection and client access, then try again."
-          : "Cannot open this cutoff. Check access or contact your admin to review the saved data.",
+          : !period && page
+            ? `Couldn’t open ${page}. Check your connection and client access, then try again.`
+            : "Cannot open this cutoff. Check access or contact your admin to review the saved data.",
       );
     } finally {
       lock(null);
@@ -1086,7 +1159,7 @@ export function Staff({ App }) {
         pick(work.client.id);
         setWork(null);
         window.scrollTo(0, 0);
-        await perform(async () => {});
+        await perform();
       },
       permissions: isAdmin
         ? adminPermissions

@@ -627,7 +627,7 @@ export function Management(props) {
         },
       });
   }
-  function returnToCutoffs() {
+  function returnToClients() {
     if (busy || pendingRules || (pendingOT && !issueText)) return;
     if (!dirty) return workspace.close();
     ask({
@@ -879,13 +879,13 @@ export function Management(props) {
           {workspace && (
             <button
               className="plain link shrink-0 text-sm"
-              aria-label="Back to cutoffs"
+              aria-label="Back to clients"
               disabled={busy || !!saving}
-              onClick={returnToCutoffs}
+              onClick={returnToClients}
             >
               <ArrowLeft aria-hidden="true" />
-              <span className="mg-desktop">Back to cutoffs</span>
-              <span className="mg-mobile">Cutoffs</span>
+              <span className="mg-desktop">Back to clients</span>
+              <span className="mg-mobile">Clients</span>
             </button>
           )}
           <div

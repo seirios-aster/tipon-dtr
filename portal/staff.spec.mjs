@@ -142,7 +142,7 @@ for (const admin of [true, false]) {
       await expect(button("Client settings for Froneri")).toHaveCount(
         admin ? 1 : 0,
       );
-      const back = button("Back to cutoffs");
+      const back = button("Back to clients");
       await button("Employees").click();
       await expect(button("Save cutoff")).toHaveCount(0);
       await expect(button("Finalize cutoff")).toHaveCount(0);
@@ -675,53 +675,87 @@ test("Admin confirms only the selected unused client and sees linked records pro
   // Clear the error to measure the normal loading layout.
   await page.reload();
   await expect(button("Unused")).toHaveAttribute("aria-pressed", "true");
-  // Hold both reads until we can check the loading state and their concurrency.
-  const reads = new Set();
-  let release;
-  const waiting = new Promise((resolve) => {
-    release = resolve;
-  });
-  const load = /\/(tipon_roster|tipon_time_rules)(\?|$)/;
-  await page.route(load, async (route) => {
-    reads.add(new URL(route.request().url()).pathname.split("/").at(-1));
-    await waiting;
-    await route.fallback();
-  });
+  // Hold the requests open so the pending state and button position can be checked.
   await page.evaluate(() => document.fonts.ready);
-  const start = button("Import biometric logs");
-  const position = await start.boundingBox();
-  await start.click();
-  try {
-    await expect.poll(() => reads.size).toBe(2);
-    const loading = button("Opening import…");
-    await expect(loading).toBeDisabled();
-    await expect(loading).toHaveAttribute("aria-busy", "true");
-    expect(await loading.boundingBox()).toEqual(position);
-    await expect(button("Office 0")).toBeDisabled();
-  } finally {
-    release();
+  for (const name of ["Employees", "Schedules", "Import biometric logs"]) {
+    const reads = new Set();
+    let release;
+    const waiting = new Promise((resolve) => {
+      release = resolve;
+    });
+    const load = /\/(tipon_roster|tipon_time_rules)(\?|$)/;
+    await page.route(load, async (route) => {
+      reads.add(new URL(route.request().url()).pathname.split("/").at(-1));
+      await waiting;
+      await route.fallback();
+    });
+    const start = button(name);
+    await expect(start).toBeEnabled();
+    const position = await start.boundingBox();
+    await start.click();
+    try {
+      await expect.poll(() => reads.size).toBe(2);
+      const loading =
+        name === "Import biometric logs" ? button("Opening import…") : start;
+      await expect(loading).toBeDisabled();
+      await expect(loading).toHaveAttribute("aria-busy", "true");
+      expect(await loading.boundingBox()).toEqual(position);
+      await expect(button("Office 0")).toBeDisabled();
+    } finally {
+      release();
+    }
+    const back = button("Back to clients");
+    await expect(back).toBeVisible();
+    await page.unroute(load);
+    let refresh;
+    const returning = new Promise((resolve) => {
+      refresh = resolve;
+    });
+    await page.route(
+      "**/tipon_clients?*",
+      async (route) => {
+        await returning;
+        await route.fallback();
+      },
+      { times: 1 },
+    );
+    await back.click();
+    let before;
+    try {
+      await expect(page.getByRole("status")).toHaveText("Refreshing clients…");
+      await expect(button("Unused")).toHaveAttribute("aria-pressed", "true");
+      before = await start.boundingBox();
+    } finally {
+      refresh();
+    }
+    await expect(start).toBeEnabled();
+    expect(await start.boundingBox()).toEqual(before);
   }
-  await button("Back to cutoffs").click();
-  await page.unroute(load);
-  await expect(button("Unused")).toHaveAttribute("aria-pressed", "true");
   await button("Assigned").click();
   await settings("Unused");
   await button("Delete client").click();
   const dialog = page.getByRole("dialog", { name: "Delete Unused?" });
   await expect(dialog).toBeVisible();
-  const confirmName = dialog.getByLabel(
-    "Type Unused exactly as shown to confirm",
-  );
+  const confirmName = dialog.getByLabel("Type Unused to confirm");
   const confirmDelete = dialog.getByRole("button", { name: "Delete client" });
   await expect(page.locator(".staff-add")).toHaveCSS("opacity", "0");
   await expect(confirmName).toBeFocused();
   await expect(confirmDelete).toBeDisabled();
+  await expect(dialog).toHaveAccessibleDescription(/can’t be undone/);
+  await confirmName.fill("Un");
+  await expect(confirmName).toHaveAttribute("aria-invalid", "false");
+  await expect(confirmDelete).toBeDisabled();
   for (const wrong of ["Assigned", "unused", "Unused "]) {
     await confirmName.fill(wrong);
+    await expect(confirmName).toHaveAccessibleDescription(
+      "The name doesn’t match.",
+    );
+    await expect(confirmName).toHaveAttribute("aria-invalid", "true");
     await expect(confirmDelete).toBeDisabled();
   }
   await confirmName.fill("Unused");
   await expect(confirmDelete).toBeEnabled();
+  await expect(confirmName).toHaveAccessibleDescription("Name matches");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(page.locator(".staff-add")).toHaveCSS("opacity", "1");

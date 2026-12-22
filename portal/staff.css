@@ -356,19 +356,82 @@
   width: min(440px, 93%);
   overflow-wrap: anywhere;
 }
+.delete-warning {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: #fff0ee;
+  color: #bb2a26;
+}
+.delete-warning svg {
+  width: 23px;
+  height: 23px;
+}
+.modal.staff-delete-dialog > p:first-of-type {
+  margin-block: 16px 22px;
+}
+.staff-delete-dialog p strong {
+  color: #263c57;
+  font-weight: 620;
+}
 .staff-delete-dialog label {
   display: block;
-  margin-top: 18px;
+  font-size: 14px;
+  line-height: 1.8;
+  font-weight: 500;
+}
+.staff-delete-dialog label strong {
+  padding: 3px 7px;
+  margin-inline: 2px;
+  border-radius: 5px;
+  color: #123e78;
+  background: #ecf3ff;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  white-space: break-spaces;
+  user-select: all;
 }
 .staff-delete-dialog input {
-  margin-top: 8px;
+  display: block;
+  margin-top: 9px;
+}
+.delete-hint {
+  margin-top: 9px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 20px;
+  min-height: 20px;
+}
+.delete-hint span {
+  vertical-align: top;
+}
+.modal.staff-delete-dialog .dialog-actions {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+  margin-top: 20px;
 }
 .staff-delete-dialog button.primary {
   background: #b42334;
   border-color: #b42334;
 }
-.staff-delete-dialog button.primary:hover {
+.staff-delete-dialog button.primary:hover:not(:disabled) {
   background: #8e1622;
+}
+.staff-delete-dialog button.primary:disabled {
+  color: #975059;
+  background: #fcecee;
+  border-color: #f6dadd;
+  box-shadow: none;
+  opacity: 1;
+  cursor: not-allowed;
+}
+@media (max-width: 400px) {
+  .staff-delete-dialog .dialog-actions button {
+    padding-inline: 12px;
+  }
 }
 
 .staff-panel .staff-password {
@@ -485,6 +548,18 @@
 .staff-shortcuts button > svg:last-child {
   margin-left: auto;
   color: #657c9c;
+}
+.staff-shortcuts button[aria-busy="true"] {
+  opacity: 1;
+  background: #eff5ff;
+  border-color: #9cc1f1;
+}
+.staff-shortcuts button[aria-busy="true"] :is(em, svg:last-child) {
+  color: var(--blue);
+}
+.staff-home button[aria-busy="true"] {
+  opacity: 1;
+  cursor: progress;
 }
 .staff-shortcuts button:hover {
   border-color: #9cc1f1;
