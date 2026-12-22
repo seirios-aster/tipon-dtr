@@ -8,7 +8,8 @@
     "build": "vite build --base=./",
     "start": "vite preview --port 3000",
     "dev": "vite",
-    "offline": "node offline.mjs"
+    "offline": "node offline.mjs",
+    "pages": "node pages.mjs"
   },
   "type": "module",
   "dependencies": {

@@ -70,3 +70,7 @@ The download is a new copy. On ALL, D/E are the actual punches, G contains scans
 Load the completed register as the biometric file and choose **Download all raw scans** in the review. This private CSV contains Employee ID, Timestamp and ALL row. It includes repeats and neighboring dates needed for overnight matching. No IN or OUT labels are invented.
 
 To test the extract, load that CSV first and choose the original comparison workbook. Select the entire file and continue to review. The CSV replaces every scan in memory. The original workbook supplies the roster, schedules, and comparison values. All rows are checked against the original ID, date and worksheet position. Held shifts are excluded from paired totals. The review export covers the selected period, while the raw download always includes the full source. Keep both files private.
+
+## GitHub Pages
+
+This repository publishes the root of main. Edit source.html for the application shell. Run `npm run pages` after changing the app, then include the generated index.html and site directory in the commit. Keep .nojekyll so all Vite chunks are served. Only fictional files belong in public or site.

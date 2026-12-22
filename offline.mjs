@@ -72,7 +72,7 @@ if (
 // Chrome limits the size of an individual CSS variable. Expand the large
 // skyline into each responsive rule at launch, but store its bytes only once.
 const css = JSON.stringify(style.source).replace(/<\/script/gi, "<\\/script");
-const html = readFileSync(join(root, "index.html"), "utf8")
+const html = readFileSync(join(root, "source.html"), "utf8")
   .replace(
     "<head>",
     `<head>
