@@ -990,6 +990,7 @@ tr:last-child td {
   min-height: 36px;
   font-size: 13px;
 }
+.workspace-nav button[aria-selected="true"],
 .workspace-nav button[aria-pressed="true"] {
   @apply bg-white shadow-sm;
   color: var(--blue);

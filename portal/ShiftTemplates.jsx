@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import * as Tabs from "@radix-ui/react-tabs";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -34,7 +35,35 @@ const describe = (t) =>
   " · " +
   hours(t.starts, t.ends);
 const empty = { schedule_id: "", name: "", starts: "08:00", ends: "17:00" };
-export function Templates({ workspace, busy, lock }) {
+export function ScheduleTabs({ children, workspace, busy, lock }) {
+  return (
+    <Tabs.Root defaultValue="assignments">
+      <Tabs.List className="workspace-nav mb-4 w-fit" aria-label="Schedules">
+        <Tabs.Trigger value="assignments" disabled={busy}>
+          Assignments
+        </Tabs.Trigger>
+        <Tabs.Trigger value="templates" disabled={busy}>
+          Shift templates
+        </Tabs.Trigger>
+      </Tabs.List>
+      <Tabs.Content
+        value="assignments"
+        forceMount
+        className="data-[state=inactive]:hidden"
+      >
+        {children}
+      </Tabs.Content>
+      <Tabs.Content
+        value="templates"
+        forceMount
+        className="data-[state=inactive]:hidden"
+      >
+        <Templates {...{ workspace, busy, lock }} />
+      </Tabs.Content>
+    </Tabs.Root>
+  );
+}
+function Templates({ workspace, busy, lock }) {
   const [editing, edit] = useState(null),
     [error, fail] = useState(""),
     [message, note] = useState("");
@@ -79,18 +108,31 @@ export function Templates({ workspace, busy, lock }) {
     }
   }
   return (
-    <section className="card mt-5">
+    <section className="card">
       <h2>
         <Clock3 /> Shift templates
       </h2>
       <p>
-        Use the schedule ID from {workspace.client.name}’s receiving system.
-        Editing the ID affects future imports. Existing assignments keep their
-        hours and processed cutoffs keep their IDs.
+        Reuse these shifts across {workspace.client.name}’s cutoffs. Enter the
+        numeric schedule code from the receiving system for Excel exports. Edits
+        leave assigned hours and processed cutoffs unchanged.
       </p>
       {list.map((t) => (
         <div key={t.id} className="flex flex-wrap items-center gap-2 py-2">
-          <strong className="mr-auto wrap-anywhere">{describe(t)}</strong>
+          <div className="mr-auto min-w-0 wrap-anywhere">
+            <strong>
+              {t.name} · {hours(t.starts, t.ends)}
+            </strong>
+            <div
+              className={
+                t.schedule_id
+                  ? "text-sm text-blue-700"
+                  : "text-sm text-amber-800"
+              }
+            >
+              Schedule code (ID) · {t.schedule_id || "Not set"}
+            </div>
+          </div>
           {workspace.isAdmin && (
             <>
               <button
@@ -139,7 +181,7 @@ export function Templates({ workspace, busy, lock }) {
             />
           </label>
           <label className="min-w-0 flex-auto">
-            Schedule ID
+            Schedule code (ID)
             <input
               inputMode="numeric"
               maxLength={15}
@@ -188,14 +230,7 @@ function toggle(set, value) {
   else next.add(value);
   return next;
 }
-export function AssignShift({
-  workspace,
-  master,
-  busy,
-  lock,
-  onApplied,
-  settings,
-}) {
+export function AssignShift({ workspace, master, busy, lock, onApplied }) {
   const list = workspace.roster.templates || [];
   const [open, show] = useState(false);
   if (!list.length)
@@ -203,14 +238,9 @@ export function AssignShift({
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <span>
           {workspace.isAdmin
-            ? "Create a shift template to schedule multiple people at once."
-            : "Ask an admin to add reusable shifts in Settings."}
+            ? "Open Shift templates to create your first reusable shift."
+            : "Ask an admin to add a shift in Shift templates."}
         </span>
-        {workspace.isAdmin && (
-          <button className="quiet" disabled={busy} onClick={settings}>
-            Configure shifts
-          </button>
-        )}
       </div>
     );
   return (
@@ -226,9 +256,6 @@ export function AssignShift({
             <CalendarPlus /> Assign shift
           </button>
         </Dialog.Trigger>
-        <button className="plain link" disabled={busy} onClick={settings}>
-          Shift templates
-        </button>
       </div>
       {open && (
         <Assignment

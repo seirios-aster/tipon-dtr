@@ -30,7 +30,7 @@ import {
 } from "./Permissions.jsx";
 import { Correction, CorrectionHistory, Requests } from "./Corrections.jsx";
 import { applyCorrections } from "./corrections.mjs";
-import { AssignShift, Templates } from "./ShiftTemplates.jsx";
+import { AssignShift, ScheduleTabs } from "./ShiftTemplates.jsx";
 import { rosterEdit } from "./roster.mjs";
 import { archive, restore } from "./archive.mjs";
 import "./staff.css";
@@ -880,7 +880,7 @@ export function Staff({ App }) {
       applyCorrections,
       AssignShift,
       EmployeeImport,
-      Templates,
+      ScheduleTabs,
       template: async (old, values) => {
         const table = db.from("tipon_shift_templates");
         let query = old

@@ -454,6 +454,8 @@ export function Management(props) {
     master ||
     (range && (!range.from || newDates(range).length))
   );
+  const ScheduleView =
+    workspace && page === "Schedules" ? workspace.ScheduleTabs : React.Fragment;
   const calendar = page === "Schedules",
     directory = page === "Employees" || calendar;
   const reviewPage = ["DTR processing", "Overtime", "Reports"].includes(page);
@@ -893,7 +895,7 @@ export function Management(props) {
                   <span className="mg-pill">{count}</span>
                 )}
               </h1>
-              {dates && (!workspace || calendar || data) && (
+              {dates && (!workspace || (!calendar && data)) && (
                 <em>
                   {workspace ? "Work dates" : "Master dates"} · {dates}
                 </em>
@@ -936,10 +938,6 @@ export function Management(props) {
             </Empty>
           ) : (
             <>
-              {workspace && calendar && master && !run && !workspace.period && (
-                <div className="mb-4 rounded-xl bg-white p-4">{periodBox}</div>
-              )}
-
               {workspace && data && (
                 <p>
                   This report uses the schedules and rates at processing time.
@@ -962,8 +960,9 @@ export function Management(props) {
               {readonly && !workspace?.locked && (
                 <div className="mg-banner">
                   <span>
-                    Inputs are locked during review. Return to inputs to make
-                    changes.
+                    {workspace && calendar
+                      ? "This cutoff’s assignments are locked during review. Changes to client shift templates won’t affect this cutoff."
+                      : "Inputs are locked during review. Return to inputs to make changes."}
                   </span>
                   <button disabled={busy} onClick={restart}>
                     Return to inputs
@@ -978,155 +977,179 @@ export function Management(props) {
                   {message}
                 </p>
               )}
-              {workspace && calendar && master && !run && !workspace.period && (
-                <workspace.AssignShift
-                  workspace={workspace}
-                  master={master}
-                  busy={busy}
-                  lock={lock}
-                  settings={() => go("Settings")}
-                  onApplied={(dates, n, limited) => {
-                    props.showDates(dates);
-                    notify(
-                      n +
-                        " shift" +
-                        (n === 1 ? "" : "s") +
-                        " saved." +
-                        (limited
-                          ? " Showing dates through " + dates.to + "."
-                          : ""),
-                    );
-                  }}
-                />
-              )}
-              {directory && (
-                <>
-                  {!workspace && !master && (
-                    <input
-                      hidden
-                      ref={input}
-                      type="file"
-                      accept=".xlsx"
-                      disabled={busy || !range}
-                      aria-label="Employee master file"
-                      onChange={(e) => {
-                        if (e.target.files.length) upload(e.target.files, true);
-                        e.target.value = "";
+              <ScheduleView
+                {...(workspace && calendar ? { workspace, busy, lock } : {})}
+              >
+                {workspace && calendar && dates && (
+                  <p className="mb-4">Work dates · {dates}</p>
+                )}
+                {workspace &&
+                  calendar &&
+                  master &&
+                  !run &&
+                  !workspace.period && (
+                    <div className="mb-4 rounded-xl bg-white p-4">
+                      {periodBox}
+                    </div>
+                  )}
+
+                {workspace &&
+                  calendar &&
+                  master &&
+                  !run &&
+                  !workspace.period && (
+                    <workspace.AssignShift
+                      workspace={workspace}
+                      master={master}
+                      busy={busy}
+                      lock={lock}
+                      onApplied={(dates, n, limited) => {
+                        props.showDates(dates);
+                        notify(
+                          n +
+                            " shift" +
+                            (n === 1 ? "" : "s") +
+                            " saved." +
+                            (limited
+                              ? " Showing dates through " + dates.to + "."
+                              : ""),
+                        );
                       }}
                     />
                   )}
-                  {master ? (
-                    <>
-                      <Roster
-                        staff={!!workspace}
-                        key={page + dates}
-                        master={master}
-                        calendar={calendar}
-                        edit={startEdit}
-                        canPay={canPay}
-                        locked={busy || !!run}
+                {directory && (
+                  <>
+                    {!workspace && !master && (
+                      <input
+                        hidden
+                        ref={input}
+                        type="file"
+                        accept=".xlsx"
+                        disabled={busy || !range}
+                        aria-label="Employee master file"
+                        onChange={(e) => {
+                          if (e.target.files.length)
+                            upload(e.target.files, true);
+                          e.target.value = "";
+                        }}
                       />
-                      <div className="line mt-5">
-                        <em>
-                          {workspace
-                            ? "Employee and schedule edits save when you submit the form."
-                            : shifts.changed
-                              ? "Unsaved changes in this tab. Download the master to keep them."
-                              : "This directory includes every date in the master."}
-                        </em>
-                        {workspace && !run && !calendar
-                          ? link("Manage schedules", "Schedules")
-                          : link("Process DTR", "DTR processing")}
-                      </div>
-                    </>
-                  ) : workspace ? (
-                    props.rosterProblem ? (
-                      <div className="card">{periodBox}</div>
-                    ) : calendar ? (
-                      <Empty
-                        title="Add your team first"
-                        icon={Users}
-                        action={link("Go to employees", "Employees")}
-                      >
-                        Once you have employees, you can assign shifts across
-                        multiple dates.
-                      </Empty>
+                    )}
+                    {master ? (
+                      <>
+                        <Roster
+                          staff={!!workspace}
+                          key={page + dates}
+                          master={master}
+                          calendar={calendar}
+                          edit={startEdit}
+                          canPay={canPay}
+                          locked={busy || !!run}
+                        />
+                        <div className="line mt-5">
+                          <em>
+                            {workspace
+                              ? "Employee and schedule edits save when you submit the form."
+                              : shifts.changed
+                                ? "Unsaved changes in this tab. Download the master to keep them."
+                                : "This directory includes every date in the master."}
+                          </em>
+                          {workspace && !run && !calendar
+                            ? link("Manage schedules", "Schedules")
+                            : link("Process DTR", "DTR processing")}
+                        </div>
+                      </>
+                    ) : workspace ? (
+                      props.rosterProblem ? (
+                        <div className="card">{periodBox}</div>
+                      ) : calendar ? (
+                        <Empty
+                          title="Add your team first"
+                          icon={Users}
+                          action={link("Go to employees", "Employees")}
+                        >
+                          Once you have employees, you can assign shifts across
+                          multiple dates.
+                        </Empty>
+                      ) : (
+                        <div className="mg-welcome">
+                          <div className="mg-kicker">Employee directory</div>
+                          <h2>Set up your team</h2>
+                          <p>
+                            Add one employee or import a list from Excel. Use
+                            the IDs from the biometric device, then assign
+                            shifts in Schedules.
+                          </p>
+                        </div>
+                      )
                     ) : (
-                      <div className="mg-welcome">
-                        <div className="mg-kicker">Employee directory</div>
-                        <h2>Set up your team</h2>
-                        <p>
-                          Add one employee or import a list from Excel. Use the
-                          IDs from the biometric device, then assign shifts in
-                          Schedules.
-                        </p>
-                      </div>
-                    )
-                  ) : (
-                    <>
-                      <div className="mg-welcome">
-                        <div className="mg-kicker">
-                          {calendar ? "Shift calendar" : "Employee directory"}
-                        </div>
-                        <h2>
-                          {calendar
-                            ? "Set up your shifts"
-                            : "Start with one employee"}
-                        </h2>
-                        <p>
-                          Add your own biometric ID, daily rate and shift to try
-                          a single workday. Or import an Excel master with your
-                          whole team.
-                        </p>
-                      </div>
-                      <div className="manage-pair">
-                        <div className="card">
+                      <>
+                        <div className="mg-welcome">
+                          <div className="mg-kicker">
+                            {calendar ? "Shift calendar" : "Employee directory"}
+                          </div>
                           <h2>
-                            <CalendarDays /> Schedule dates
+                            {calendar
+                              ? "Set up your shifts"
+                              : "Start with one employee"}
                           </h2>
-                          {periodBox}
                           <p>
-                            {cutoff === "Full file"
-                              ? "Choose a work date when adding the first employee. Imported masters keep all their dates."
-                              : "A new master will use these dates. For an imported master, this cutoff filters the DTR."}
+                            Add your own biometric ID, daily rate and shift to
+                            try a single workday. Or import an Excel master with
+                            your whole team.
                           </p>
-                          {!canCreate && (
-                            <p role="alert">
-                              Choose a valid cutoff of up to 10,049 dates.
+                        </div>
+                        <div className="manage-pair">
+                          <div className="card">
+                            <h2>
+                              <CalendarDays /> Schedule dates
+                            </h2>
+                            {periodBox}
+                            <p>
+                              {cutoff === "Full file"
+                                ? "Choose a work date when adding the first employee. Imported masters keep all their dates."
+                                : "A new master will use these dates. For an imported master, this cutoff filters the DTR."}
                             </p>
-                          )}
-                        </div>
-                        <div className="card">
-                          <h2>
-                            <FileSpreadsheet /> Import from Excel
-                          </h2>
-                          <p>
-                            Upload an .xlsx file with <strong>Employees</strong>{" "}
-                            and <strong>Schedules</strong> sheets. Enter{" "}
-                            <strong className="wrap-anywhere">{client}</strong>{" "}
-                            in the Client column and use the IDs from the
-                            biometric logs.
-                          </p>
-                          <p>
-                            In Schedules, add one row per employee for each
-                            date. Leave shift times blank for days off.
-                          </p>
-                          <div className="flex flex-wrap gap-2">
-                            {importButton}
-                            <button
-                              className="quiet"
-                              disabled={busy}
-                              onClick={download}
-                            >
-                              <Download /> Download blank template
-                            </button>
+                            {!canCreate && (
+                              <p role="alert">
+                                Choose a valid cutoff of up to 10,049 dates.
+                              </p>
+                            )}
+                          </div>
+                          <div className="card">
+                            <h2>
+                              <FileSpreadsheet /> Import from Excel
+                            </h2>
+                            <p>
+                              Upload an .xlsx file with{" "}
+                              <strong>Employees</strong> and{" "}
+                              <strong>Schedules</strong> sheets. Enter{" "}
+                              <strong className="wrap-anywhere">
+                                {client}
+                              </strong>{" "}
+                              in the Client column and use the IDs from the
+                              biometric logs.
+                            </p>
+                            <p>
+                              In Schedules, add one row per employee for each
+                              date. Leave shift times blank for days off.
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                              {importButton}
+                              <button
+                                className="quiet"
+                                disabled={busy}
+                                onClick={download}
+                              >
+                                <Download /> Download blank template
+                              </button>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    </>
-                  )}
-                </>
-              )}
+                      </>
+                    )}
+                  </>
+                )}
+              </ScheduleView>
               {page === "Overview" && (
                 <>
                   <div className="mg-welcome">
@@ -1206,13 +1229,6 @@ export function Management(props) {
                     {rules}
                   </fieldset>
                 </div>
-              )}
-              {workspace && page === "Settings" && !run && (
-                <workspace.Templates
-                  workspace={workspace}
-                  busy={busy}
-                  lock={lock}
-                />
               )}
               {page === "Corrections" &&
                 (data ? (

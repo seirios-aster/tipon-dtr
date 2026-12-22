@@ -395,12 +395,23 @@ for (const admin of [true, false]) {
         await button("Cancel").click();
       }
       await goto("Settings");
+      await expect(page.getByText("Shift templates")).toHaveCount(0);
+      await goto("Schedules");
+      const assignments = page.getByRole("tab", { name: "Assignments" });
+      await expect(assignments).toHaveAttribute("aria-selected", "true");
+      await assignments.press("ArrowRight");
+      await expect(
+        page.getByRole("tab", { name: "Shift templates" }),
+      ).toHaveAttribute("aria-selected", "true");
       if (admin) {
         await field("Shift name").fill("Early");
         await button("Add template").click();
         await expect(page.getByText("Shift template saved.")).toBeVisible();
       } else await expect(button("Add template")).toHaveCount(0);
-      await goto("Schedules");
+      await expect(
+        page.getByText("Schedule code (ID) · Not set"),
+      ).toBeVisible();
+      await assignments.click();
       await page.reload();
       await expect(button("Assign shift")).toBeVisible();
       await expect(button("Import employees")).toHaveCount(0);
