@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { parseScans } from "./imports.mjs";
 import { readSchedules, scheduleProfiles } from "./schedule.mjs";
 import Excel from "exceljs";
-import { periodFor } from "./cutoff.mjs";
+import { importRange, periodFor } from "./cutoff.mjs";
 import {
   readBook,
   filePreview,
@@ -647,4 +647,38 @@ test("File preview keeps sparse cells aligned and shows original Excel clock val
   assert.equal(filePreview(wide, 1).headings.length, 250);
   assert.equal(filePreview(wide, 1).truncated, true);
   assert.equal(wide[0].length, 251);
+});
+
+test("Import waits for a complete and ordered cutoff", () => {
+  const range = (cutoff, anchor = "", through = "") =>
+    importRange({ cutoff, anchor, through });
+  for (const kind of [
+    "",
+    "Weekly",
+    "Biweekly",
+    "Semi-monthly",
+    "Custom",
+    "Other",
+  ])
+    assert.equal(range(kind), null);
+  assert.equal(range("Custom", "2025-02-01"), null);
+  assert.equal(range("Custom", "2025-02-05", "2025-02-03"), null);
+  assert.equal(range("Weekly", "2025-02-29"), null);
+  assert.deepEqual(range("Full file"), { from: "", to: "" });
+  assert.deepEqual(range("Custom", "2025-02-03", "2025-02-03"), {
+    from: "2025-02-03",
+    to: "2025-02-03",
+  });
+  assert.deepEqual(range("Weekly", "2025-01-30"), {
+    from: "2025-01-30",
+    to: "2025-02-05",
+  });
+  assert.deepEqual(range("Biweekly", "2025-12-25"), {
+    from: "2025-12-25",
+    to: "2026-01-07",
+  });
+  assert.deepEqual(range("Semi-monthly", "2024-02-22"), {
+    from: "2024-02-16",
+    to: "2024-02-29",
+  });
 });

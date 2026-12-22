@@ -19,9 +19,9 @@ For a standalone copy, run `npm run offline` after the build. Copy `dist/Tipon-D
 
 ## Process a cutoff
 
-1. Choose **Try sample data** for a fictional walkthrough or download the biometric and schedule templates under **Templates**.
-2. Load one client's XLSX or CSV export. Provide the schedule file for rotating shifts or assign default and per-employee weekly shifts during review.
-3. Enter the client name and choose the cutoff. Weekly and biweekly periods repeat every 7 or 14 days from the cycle start you enter. Semi-monthly covers the 1st–15th and the 16th through month end. Custom dates can be set during review.
+1. Select **Froneri** in the client dropdown. It is the only configured client. Select the cutoff on the same screen.
+2. Choose the first day for Weekly or Biweekly, any date in the desired half for Semi-monthly, or both dates for Custom. Confirm the displayed range. **Entire file** uses all work dates and is useful for trying sample data.
+3. Once file import unlocks, load the client's XLSX or CSV export. Provide the schedule file for rotating shifts or assign default and per-employee weekly shifts during review. **Try sample data** uses fictional records.
 4. Check the worksheet, header row, columns and date order. Preview the shifts and verify each person's hours. Approve OT individually. An ID search only filters the display.
 5. Export the selected cutoff to Excel. Verify the download before choosing **Clear session**. Reloading or closing the page also discards the working data. Downloaded files stay on your device.
 

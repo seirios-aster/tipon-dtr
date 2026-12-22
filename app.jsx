@@ -26,7 +26,7 @@ import {
 import "./style.css";
 import { readBook, readRegister, registerSheet } from "./excel.mjs";
 import { readSchedules } from "./schedule.mjs";
-import { cutoffOptions } from "./cutoff.mjs";
+import { cutoffOptions, importRange } from "./cutoff.mjs";
 import { FlatReview } from "./flat.jsx";
 import { RegisterReview } from "./register.jsx";
 import { loadTemplate, templateSchedules } from "./template.mjs";
@@ -80,33 +80,33 @@ const example = {
     ]),
   },
 };
-const validCycle = (v) => v === "Weekly" || v === "Biweekly";
+const clients = ["Froneri"];
+const breakMinutes = z.number().int().min(0).max(180);
 const schema = z
   .object({
-    name: z
-      .string()
-      .trim()
-      .min(1, "Enter the client name for this export.")
-      .max(80),
+    name: z.enum(clients),
     cutoff: z.enum(cutoffOptions),
     anchor: z.string(),
+    through: z.string(),
     grace: z.number().int().min(0).max(60),
-    unpaid: z.number().int().min(0).max(180),
+    unpaid: breakMinutes,
     otStep: z.number().refine((n) => [1, 15, 30, 60].includes(n)),
   })
-  .refine(
-    (v) => !validCycle(v.cutoff) || z.iso.date().safeParse(v.anchor).success,
-    { path: ["anchor"], message: "Enter the first day of a pay cycle." },
-  );
+  .refine((values) => !!importRange(values), {
+    path: ["anchor"],
+    message: "Choose a valid cutoff period.",
+  });
 const defaults = {
   name: "",
-  cutoff: "Full file",
+  cutoff: "",
   anchor: "",
+  through: "",
   grace: 0,
   unpaid: 60,
   otStep: 30,
 };
-function FileInput({ isSchedule = false, item, busy, onFile, remove }) {
+function FileInput({ isSchedule = false, item, busy, locked, onFile, remove }) {
+  const disabled = busy || locked;
   const ref = useRef();
   const [drag, setDrag] = useState(false);
   const label = isSchedule ? "Schedule file" : "Biometric file";
@@ -120,13 +120,13 @@ function FileInput({ isSchedule = false, item, busy, onFile, remove }) {
       ].join(" ")}
       onDragOver={(e) => {
         e.preventDefault();
-        if (!busy) setDrag(true);
+        if (!disabled) setDrag(true);
       }}
       onDragLeave={() => setDrag(false)}
       onDrop={(e) => {
         e.preventDefault();
         setDrag(false);
-        if (!busy) onFile(e.dataTransfer.files);
+        if (!disabled) onFile(e.dataTransfer.files);
       }}
     >
       <input
@@ -135,7 +135,7 @@ function FileInput({ isSchedule = false, item, busy, onFile, remove }) {
         hidden
         aria-label={label}
         accept=".csv,.xlsx"
-        disabled={busy}
+        disabled={disabled}
         onChange={(e) => {
           if (e.target.files.length) onFile(e.target.files);
           e.target.value = "";
@@ -180,7 +180,7 @@ function FileInput({ isSchedule = false, item, busy, onFile, remove }) {
           <button
             type="button"
             className="quiet"
-            disabled={busy}
+            disabled={disabled}
             onClick={() => ref.current.click()}
           >
             <Plus />
@@ -191,14 +191,18 @@ function FileInput({ isSchedule = false, item, busy, onFile, remove }) {
         <button
           type="button"
           className="browse"
-          disabled={busy}
+          disabled={disabled}
           onClick={() => ref.current.click()}
         >
           <span className="icon">
-            <CloudUpload />
+            {locked ? <LockKeyhole /> : <CloudUpload />}
           </span>
-          <b>Drop biometric logs here</b>
-          <span>Excel (.xlsx) or CSV · Up to 10 MB</span>
+          <b>{locked ? "File import locked" : "Drop biometric logs here"}</b>
+          <span>
+            {locked
+              ? "Select a client and complete the cutoff first."
+              : "Excel (.xlsx) or CSV · Up to 10 MB"}
+          </span>
           <span className="browse-label">
             <FolderOpen />
             Choose file
@@ -231,9 +235,11 @@ function Guide() {
     <>
       <h3>1. Start with one client</h3>
       <p>
-        Export Excel or CSV from the biometric system. Keep employee IDs as text
-        so leading zeros survive. All times use Philippine time. Include the
-        next day’s exit for overnight shifts.
+        Select Froneri and choose the cutoff to unlock file import. Select
+        Entire file to include all available work dates. Export Excel or CSV
+        from the biometric system. Keep employee IDs as text so leading zeros
+        survive. All times use Philippine time. Include the next day’s exit for
+        overnight shifts.
       </p>
       <h3>2. Match the file format</h3>
       <p>
@@ -278,6 +284,41 @@ function Guide() {
     </>
   );
 }
+function Templates() {
+  return (
+    <Menu.Root>
+      <Menu.Trigger type="button">
+        <Download />
+        Templates
+        <ChevronDown />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Content align="end" sideOffset={8} className="menu">
+          <Menu.Item asChild>
+            <a href={import.meta.env.BASE_URL + "Tipon-template.xlsx"} download>
+              <FileSpreadsheet />
+              Biometric logs (.xlsx)
+            </a>
+          </Menu.Item>
+          <Menu.Item asChild>
+            <a
+              href={
+                "data:text/csv;charset=utf-8," +
+                encodeURIComponent(
+                  scheduleTemplate.map((r) => r.join(",")).join("\r\n"),
+                )
+              }
+              download="Tipon-schedules.csv"
+            >
+              <CalendarClock />
+              Schedules (.csv)
+            </a>
+          </Menu.Item>
+        </Menu.Content>
+      </Menu.Portal>
+    </Menu.Root>
+  );
+}
 function App() {
   const [logs, setLogs] = useState(null),
     [shifts, setShifts] = useState(null),
@@ -290,16 +331,31 @@ function App() {
     [notice, note] = useState("");
   const {
     register,
+    setValue,
     watch,
+    getValues,
     handleSubmit,
     reset,
-    formState: { errors, isDirty },
+    formState: { isDirty },
   } = useForm({ defaultValues: defaults, resolver: zodResolver(schema) });
-  const cutoff = watch("cutoff");
+  const [client, cutoff, anchor, through] = watch([
+    "name",
+    "cutoff",
+    "anchor",
+    "through",
+  ]);
+  const range = importRange({ cutoff, anchor, through });
+  const ready = clients.includes(client) && !!range;
+  const needsDate = !!cutoff && cutoff !== "Full file";
   const active = !!(logs || shifts || template || run || isDirty);
   function start(values, input = logs, assigned = shifts) {
-    if (!input) {
-      fail("Choose a biometric file to start.");
+    if (!ready || busy) return;
+    if (!input || (input.raw && !template)) {
+      fail(
+        input?.raw
+          ? "Choose the comparison workbook."
+          : "Choose a biometric file to start.",
+      );
       return;
     }
     const config = {
@@ -309,7 +365,10 @@ function App() {
           .replace(/[^a-z0-9_-]+/gi, "-")
           .replace(/^-+|-+$/g, "")
           .slice(0, 40) || "DTR",
-      anchor: validCycle(values.cutoff) ? values.anchor : "",
+      anchor: ["Weekly", "Biweekly"].includes(values.cutoff)
+        ? values.anchor
+        : "",
+      range: importRange(values),
     };
     try {
       const data = input.raw
@@ -332,6 +391,7 @@ function App() {
     }
   }
   async function load(files, schedule) {
+    if (!ready || busy) return;
     fail("");
     note("");
     if (files.length !== 1) {
@@ -344,6 +404,8 @@ function App() {
       const sheets = await readBook(file);
       if (schedule) {
         setShifts({ name: file.name, schedules: readSchedules(sheets) });
+        if (!breakMinutes.safeParse(getValues("unpaid")).success)
+          setValue("unpaid", defaults.unpaid);
       } else {
         const sheet = registerSheet(sheets);
         if (sheet && (shifts || template))
@@ -366,6 +428,7 @@ function App() {
     }
   }
   async function selectTemplate(e) {
+    if (!ready || busy) return;
     const file = e.target.files[0];
     e.target.value = "";
     if (!file) return;
@@ -381,15 +444,20 @@ function App() {
       lock(false);
     }
   }
-  function sample(workbook) {
-    const v = { ...defaults, name: "Demo Client" };
+  function invalidSettings(errors) {
+    if (errors.unpaid || errors.grace || errors.otStep)
+      fail("Check the minutes in Time rules.");
+  }
+  function sample(workbook, values) {
     const input = workbook
       ? { name: "Sample register.xlsx", sheet: sampleSheets()[0] }
       : example.logs;
-    setLogs(input);
-    setShifts(workbook ? null : example.shifts);
-    reset(v);
-    start(v, input, workbook ? null : example.shifts);
+    setLogs({ ...input, sample: true });
+    start(
+      { ...values, name: values.name + " (sample)" },
+      input,
+      workbook ? null : example.shifts,
+    );
   }
   function clear() {
     setLogs(null);
@@ -406,6 +474,7 @@ function App() {
   const step = dialog === "export" ? 3 : run ? 2 : 1;
   const onExport = () => open("export");
   function back() {
+    if (logs?.sample) setLogs(null);
     setRun(null);
     open("");
     window.scrollTo(0, 0);
@@ -418,7 +487,7 @@ function App() {
             <img src={import.meta.env.BASE_URL + "logo.webp"} alt="Tipon" />
           </div>
           <ol aria-label="Processing steps" className="progress">
-            {["Import files", "Review hours", "Export"].map((label, i) => (
+            {["Import", "Review hours", "Export"].map((label, i) => (
               <li
                 key={label}
                 aria-current={step === i + 1 ? "step" : undefined}
@@ -439,42 +508,7 @@ function App() {
                 Clear session
               </button>
             ) : (
-              <Menu.Root>
-                <Menu.Trigger>
-                  <Download />
-                  Templates
-                  <ChevronDown />
-                </Menu.Trigger>
-                <Menu.Portal>
-                  <Menu.Content align="end" sideOffset={8} className="menu">
-                    <Menu.Item asChild>
-                      <a
-                        href={import.meta.env.BASE_URL + "Tipon-template.xlsx"}
-                        download
-                      >
-                        <FileSpreadsheet />
-                        Biometric logs (.xlsx)
-                      </a>
-                    </Menu.Item>
-                    <Menu.Item asChild>
-                      <a
-                        href={
-                          "data:text/csv;charset=utf-8," +
-                          encodeURIComponent(
-                            scheduleTemplate
-                              .map((r) => r.join(","))
-                              .join("\r\n"),
-                          )
-                        }
-                        download="Tipon-schedules.csv"
-                      >
-                        <CalendarClock />
-                        Schedules (.csv)
-                      </a>
-                    </Menu.Item>
-                  </Menu.Content>
-                </Menu.Portal>
-              </Menu.Root>
+              <Templates />
             )}
           </div>
         </div>
@@ -488,12 +522,9 @@ function App() {
                 TIPON / TIMEKEEPING
               </div>
               <h1>Daily time records</h1>
-              <p>
-                Match biometric logs to shifts, review overtime and export to
-                Excel.
-              </p>
+              <p>Select a client and cutoff, then import the biometric logs.</p>
             </section>
-            {notice && (
+            {!active && notice && (
               <p role="status">
                 <Check />
                 {notice}
@@ -501,24 +532,180 @@ function App() {
             )}
             <form
               className="setup"
-              onSubmit={handleSubmit(
-                (v) => start(v),
-                (errors) => {
-                  if (!logs) fail("Choose a biometric file to start.");
-                  if (errors.unpaid || errors.grace || errors.otStep)
-                    fail("Check the minutes in Time rules.");
-                },
-              )}
+              noValidate
+              onSubmit={handleSubmit((v) => start(v), invalidSettings)}
               autoComplete="off"
             >
               <div className="setup-grid">
-                <div className="files">
+                <div className="settings">
+                  <label>
+                    <span className="step-label">
+                      <span className="step-number">1</span>Client
+                    </span>
+                    <select
+                      aria-label="Client"
+                      disabled={busy || !!(logs || shifts || template)}
+                      {...register("name")}
+                    >
+                      <option value="" disabled>
+                        Select client
+                      </option>
+                      {clients.map((name) => (
+                        <option key={name}>{name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span className="step-label">
+                      <span className="step-number">2</span>Cutoff
+                    </span>
+                    <select
+                      aria-label="Cutoff"
+                      disabled={!client || busy}
+                      {...register("cutoff", {
+                        onChange: () => {
+                          setValue("anchor", "");
+                          setValue("through", "");
+                        },
+                      })}
+                    >
+                      <option value="" disabled>
+                        Select cutoff
+                      </option>
+                      {cutoffOptions.map((value) => (
+                        <option key={value} value={value}>
+                          {value === "Full file"
+                            ? "Entire file"
+                            : value === "Custom"
+                              ? "Custom dates"
+                              : value}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {needsDate && (
+                    <div className="period-inputs">
+                      <label>
+                        {cutoff === "Semi-monthly"
+                          ? "Any date in the cutoff"
+                          : cutoff === "Custom"
+                            ? "From"
+                            : "First day of cutoff"}
+                        <input
+                          type="date"
+                          required
+                          disabled={busy}
+                          {...register("anchor")}
+                        />
+                      </label>
+                      {cutoff === "Custom" && (
+                        <label>
+                          Through
+                          <input
+                            type="date"
+                            min={anchor}
+                            required
+                            disabled={busy}
+                            {...register("through")}
+                          />
+                        </label>
+                      )}
+                    </div>
+                  )}
+                  <div className="period-hint" aria-live="polite">
+                    {ready ? (
+                      <>
+                        <Check />{" "}
+                        {range.from
+                          ? range.from + " – " + range.to
+                          : "All work dates in the file"}
+                      </>
+                    ) : !client ? (
+                      "Select a client to choose a cutoff."
+                    ) : !cutoff ? (
+                      "Choose the period to process."
+                    ) : cutoff === "Custom" &&
+                      anchor &&
+                      through &&
+                      through < anchor ? (
+                      <small role="alert">
+                        Through must be on or after From.
+                      </small>
+                    ) : cutoff === "Custom" ? (
+                      "Enter both dates to unlock file import."
+                    ) : (
+                      "Enter a valid date to unlock file import."
+                    )}
+                  </div>
+                  <details className="rules">
+                    <summary>
+                      <SlidersHorizontal />
+                      Time rules{" "}
+                      <span className="text-xs text-slate-500 font-normal">
+                        {watch("otStep")} min OT ·{" "}
+                        {Number.isFinite(watch("grace")) ? watch("grace") : "–"}{" "}
+                        min grace
+                      </span>
+                      <ChevronDown />
+                    </summary>
+                    <div className="mapping">
+                      <label>
+                        OT increment
+                        <select
+                          {...register("otStep", { valueAsNumber: true })}
+                        >
+                          {[1, 15, 30, 60].map((v) => (
+                            <option key={v} value={v}>
+                              {v} min
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Grace (min)
+                        <input
+                          type="number"
+                          min="0"
+                          max="60"
+                          required
+                          {...register("grace", { valueAsNumber: true })}
+                        />
+                      </label>
+                      {!shifts && (
+                        <label>
+                          Break (min)
+                          <input
+                            type="number"
+                            min="0"
+                            max="180"
+                            required
+                            {...register("unpaid", { valueAsNumber: true })}
+                          />
+                        </label>
+                      )}
+                    </div>
+                    <em>
+                      Grace affects late flags only. OT rounds down to complete
+                      increments.{" "}
+                      {shifts
+                        ? "Breaks follow your schedule file."
+                        : "Confirm unpaid breaks in review."}
+                    </em>
+                  </details>
+                  {active && (
+                    <div>
+                      <Templates />
+                    </div>
+                  )}
+                </div>
+                <div className="files" data-locked={!ready}>
                   <h2>
-                    <Files /> Attendance files
+                    <span className="step-number">3</span> Import files
                   </h2>
                   <FileInput
                     item={logs}
                     busy={busy}
+                    locked={!ready}
                     onFile={(f) => load(f, false)}
                     remove={() => {
                       setLogs(null);
@@ -541,6 +728,7 @@ function App() {
                       isSchedule
                       item={shifts}
                       busy={busy}
+                      locked={!ready}
                       onFile={(f) => load(f, true)}
                       remove={() => {
                         setShifts(null);
@@ -600,7 +788,7 @@ function App() {
                               }
                               type="file"
                               accept=".xlsx"
-                              disabled={busy}
+                              disabled={busy || !ready}
                               onChange={selectTemplate}
                             />
                             <FileSpreadsheet />{" "}
@@ -617,106 +805,13 @@ function App() {
                   )}
                   {busy && <p role="status">Reading file on this device…</p>}
                   {error && <p role="alert">{error}</p>}
-                </div>
-                <div className="settings">
-                  <h2>
-                    <SlidersHorizontal /> Processing settings
-                  </h2>
-                  <label>
-                    Client name
-                    <input
-                      placeholder="Enter client name"
-                      maxLength={80}
-                      {...register("name")}
-                    />
-                    {errors.name && (
-                      <small role="alert">{errors.name.message}</small>
-                    )}
-                  </label>
-                  <label>
-                    Cutoff
-                    <select aria-label="Cutoff" {...register("cutoff")}>
-                      {cutoffOptions.map((value) => (
-                        <option key={value} value={value}>
-                          {value === "Full file"
-                            ? "Entire file"
-                            : value === "Custom"
-                              ? "Custom dates"
-                              : value}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {validCycle(cutoff) && (
-                    <label>
-                      First day of a cycle
-                      <input type="date" {...register("anchor")} />
-                      {errors.anchor && (
-                        <small role="alert">{errors.anchor.message}</small>
-                      )}
-                    </label>
-                  )}
-                  {cutoff === "Custom" && (
-                    <em>Choose the dates during review.</em>
-                  )}
-                  <details className="rules">
-                    <summary>
-                      <SlidersHorizontal />
-                      Time rules{" "}
-                      <span className="text-xs text-slate-500 font-normal">
-                        {watch("otStep")} min OT ·{" "}
-                        {Number.isFinite(watch("grace")) ? watch("grace") : "–"}{" "}
-                        min grace
-                      </span>
-                      <ChevronDown />
-                    </summary>
-                    <div className="mapping">
-                      <label>
-                        OT increment
-                        <select
-                          {...register("otStep", { valueAsNumber: true })}
-                        >
-                          {[1, 15, 30, 60].map((v) => (
-                            <option key={v} value={v}>
-                              {v} min
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label>
-                        Grace (min)
-                        <input
-                          type="number"
-                          min="0"
-                          max="60"
-                          required
-                          {...register("grace", { valueAsNumber: true })}
-                        />
-                      </label>
-                      {!shifts && (
-                        <label>
-                          Break (min)
-                          <input
-                            type="number"
-                            min="0"
-                            max="180"
-                            required
-                            {...register("unpaid", { valueAsNumber: true })}
-                          />
-                        </label>
-                      )}
-                    </div>
-                    <em>
-                      Grace affects late flags only. OT rounds down to complete
-                      increments.{" "}
-                      {shifts
-                        ? "Breaks follow your schedule file."
-                        : "Confirm unpaid breaks in review."}
-                    </em>
-                  </details>
-                  <button className="primary next" disabled={busy}>
-                    Continue to review
-                    <ArrowRight />
+                  <button
+                    className="primary next"
+                    disabled={
+                      !ready || !logs || (logs.raw && !template) || busy
+                    }
+                  >
+                    Continue to review <ArrowRight />
                   </button>
                 </div>
               </div>
@@ -730,7 +825,7 @@ function App() {
                     <Menu.Trigger
                       type="button"
                       className="plain link"
-                      disabled={busy}
+                      disabled={!ready || busy}
                     >
                       <Files />
                       Try sample data
@@ -738,11 +833,25 @@ function App() {
                     </Menu.Trigger>
                     <Menu.Portal>
                       <Menu.Content className="menu" sideOffset={6} align="end">
-                        <Menu.Item onSelect={() => sample(false)}>
-                          Scans and schedules
+                        <Menu.Item
+                          onSelect={() =>
+                            handleSubmit(
+                              (v) => sample(false, v),
+                              invalidSettings,
+                            )()
+                          }
+                        >
+                          Scans and schedules · Feb 3–4, 2025
                         </Menu.Item>
-                        <Menu.Item onSelect={() => sample(true)}>
-                          Workbook comparison
+                        <Menu.Item
+                          onSelect={() =>
+                            handleSubmit(
+                              (v) => sample(true, v),
+                              invalidSettings,
+                            )()
+                          }
+                        >
+                          Workbook comparison · Oct 5–18, 2026
                         </Menu.Item>
                       </Menu.Content>
                     </Menu.Portal>
@@ -803,9 +912,11 @@ function App() {
           >
             {dialog === "back" ? (
               <p>
-                Your selected files will stay in this tab. Returning to settings
-                clears the current review, including any approved OT and
-                manually entered shifts.
+                {logs?.sample
+                  ? "The sample data will be removed."
+                  : "Your selected files will stay in this tab."}{" "}
+                Returning to settings clears the current review, including any
+                approved OT and manually entered shifts.
               </p>
             ) : (
               <p>

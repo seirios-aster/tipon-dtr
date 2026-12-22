@@ -387,8 +387,8 @@ function Results({ calculated, config, onExport, edit, sheet, supplied }) {
     first = dates[0],
     last = dates.at(-1);
   const [period, cycle] = useState(config.cutoff || "Full file"),
-    [start, setStart] = useState(first),
-    [end, setEnd] = useState(last),
+    [start, setStart] = useState(config.range.from || first),
+    [end, setEnd] = useState(config.range.to || last),
     [query, search] = useState(""),
     [approved, allow] = useState(new Set()),
     [busy, lock] = useState(false),

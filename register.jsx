@@ -363,7 +363,7 @@ export function RegisterReview({ data, clientConfig: config, onExport }) {
     last = days.at(-1);
   const { name, cutoff, grace, unpaid, otStep } = config;
   const anchor = config.anchor || first;
-  const initial = periodFor(cutoff, anchor, first);
+  const initial = config.range;
   const { register, watch, setValue } = useForm({
     defaultValues: {
       period: cutoff,

@@ -32,3 +32,18 @@ export function periodFor(cutoff, anchor, date) {
   const start = base + Math.floor((day - base) / length) * length;
   return { from: iso(start * dayMs), to: iso((start + length - 1) * dayMs) };
 }
+
+// A full-file import has no known bounds until the file is read.
+// All other selections must identify a specific period before import.
+export function importRange({ cutoff, anchor, through }) {
+  if (cutoff === "Full file") return { from: "", to: "" };
+  if (!Number.isFinite(dayNumber(anchor)) || anchor.startsWith("0000"))
+    return null;
+  if (cutoff === "Custom") {
+    return Number.isFinite(dayNumber(through)) && through >= anchor
+      ? { from: anchor, to: through }
+      : null;
+  }
+  const range = periodFor(cutoff, anchor, anchor);
+  return Number.isFinite(dayNumber(range.to)) ? range : null;
+}

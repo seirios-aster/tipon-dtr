@@ -288,26 +288,81 @@ h1 {
 }
 .setup-grid {
   display: grid;
-  grid-template-columns: 1.34fr 1fr;
+  grid-template-columns: 1fr 1.34fr;
   padding: 0;
   gap: 20px;
 }
 .setup-grid > div {
   min-width: 0;
 }
+.step-label,
 .setup h2 {
   display: flex;
   gap: 12px;
   align-items: center;
   font-size: 19px;
-  margin-bottom: 19px;
+}
+.setup h2 {
+  margin-bottom: 16px;
+}
+.step-label {
+  margin-bottom: 5px;
+  font-weight: 670;
+  letter-spacing: -0.036em;
+  line-height: 1.2;
+}
+.step-number {
+  @apply grid place-items-center rounded-lg bg-blue-50 text-blue-700 font-semibold;
+  width: 30px;
+  height: 30px;
+  font-size: 15px;
+}
+.step-label:has(+ select:disabled option[value=""]:checked) .step-number,
+.files[data-locked="true"] .step-number {
+  @apply bg-slate-100 text-slate-500;
+}
+.setup select:disabled {
+  @apply bg-slate-50 text-slate-600 cursor-default;
+}
+.files[data-locked="true"] .logs-file:not(.chosen) {
+  background: #f8fafd;
+  border-color: #c8d4e5;
+}
+.files[data-locked="true"] .browse:disabled {
+  opacity: 1;
+}
+.files[data-locked="true"] .browse .icon,
+.files[data-locked="true"] .browse b {
+  color: var(--muted);
+}
+.files[data-locked="true"] .browse-label {
+  background: #e4ebf5;
+  color: #526681;
+}
+.files[data-locked="true"] .template-picker,
+.files[data-locked="true"] .template-picker input {
+  cursor: default;
+  color: var(--muted);
+}
+.period-inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.period-hint {
+  @apply flex items-center gap-2 mt-3 text-slate-600;
+  font-size: 13px;
+}
+.period-hint:has(svg) {
+  @apply text-emerald-700 font-medium;
 }
 .settings {
   display: flex;
   flex-direction: column;
 }
-.settings label + label {
-  margin-top: 16px;
+.settings > label + label {
+  margin-top: 26px;
 }
 .settings .rules label {
   margin: 0;
@@ -316,14 +371,14 @@ h1 {
 .settings input {
   width: 100%;
 }
-.settings .next {
+.files .next {
   width: 100%;
-  margin-top: auto;
+  margin-top: 18px;
   height: 47px;
   gap: 13px;
   font-size: 15px;
 }
-.settings .next svg {
+.files .next svg {
   stroke-width: 2.3;
 }
 .rules {
@@ -799,7 +854,6 @@ tr:hover {
   @apply bg-white rounded-2xl border border-solid border-slate-200 shadow-sm;
   padding: 26px 28px;
 }
-.setup h2 svg,
 .flat-review h3 svg {
   background: #eaf2ff;
   color: var(--blue);
