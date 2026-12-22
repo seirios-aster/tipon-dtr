@@ -774,3 +774,56 @@ test("Client names are admin-only, unique and retain assigned access and identit
     { id: original.id, name: "New name" },
   ]);
 });
+
+test("Only active admins can search verified non-staff accounts and enroll the selected identity", async (t) => {
+  const { sql, rows, login, id } = await database(t);
+  const search = "select * from tipon_search_timekeepers('EXAMPLE')";
+  const add = `select tipon_add_timekeeper('${id(3)}','other@example.test')`;
+  await sql(`
+    insert into tipon_staff(email,is_admin) values ('admin@example.test',true),('staff@example.test',false);
+    insert into auth.users values
+      ('${id(5)}','removed@example.test',now(),now(),null),
+      ('${id(6)}','blocked@example.test',now(),null,now()+interval '1 day');
+    set role anon;
+  `);
+  await assert.rejects(rows(search), /permission denied/);
+  await assert.rejects(rows(add), /permission denied/);
+  for (const n of [2, 3]) {
+    await login(n);
+    await assert.rejects(rows(search), /Admin access/);
+    await assert.rejects(rows(add), /Admin access/);
+  }
+  await login(1);
+  assert.deepEqual(await rows(search), [
+    { user_id: id(3), email: "other@example.test" },
+  ]);
+  for (const term of ["  ", "e", "%%", "__"]) {
+    assert.deepEqual(
+      await rows(`select * from tipon_search_timekeepers('${term}')`),
+      [],
+    );
+  }
+  await assert.rejects(
+    rows(`select tipon_add_timekeeper('${id(4)}','other@example.test')`),
+    /eligible/,
+  );
+  await assert.rejects(
+    rows(`select tipon_add_timekeeper('${id(6)}','blocked@example.test')`),
+    /eligible/,
+  );
+  await sql(
+    "reset role; update auth.users set email='changed@example.test' where email='other@example.test'",
+  );
+  await login(1);
+  await assert.rejects(rows(add), /eligible/);
+  await rows(`select tipon_add_timekeeper('${id(3)}','changed@example.test')`);
+  assert.deepEqual(await rows(search), []);
+  assert.deepEqual(
+    await rows(`select is_admin from tipon_staff where user_id='${id(3)}'`),
+    [{ is_admin: false }],
+  );
+  assert.deepEqual(await rows("select * from tipon_assignments"), []);
+  await sql("reset role; delete from auth.sessions");
+  await login(1);
+  await assert.rejects(rows(search), /Admin access/);
+});

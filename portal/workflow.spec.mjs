@@ -78,7 +78,15 @@ test("Delegate correction rights, review a proposal and download both upload fil
           if (path === "tipon_staff" && url.searchParams.has("user_id"))
             data = data.find((r) => r.user_id === id(who));
         }
+        if (path === "tipon_search_timekeepers") {
+          data = (
+            await db.query("select * from tipon_search_timekeepers($1)", [
+              req.postDataJSON().p_search,
+            ])
+          ).rows;
+        }
         const calls = {
+          tipon_add_timekeeper: ["p_user_id", "p_email"],
           tipon_fill_ids: ["p_client", "p_id", "p_revision"],
           tipon_roster: ["p_client"],
           tipon_write_roster: ["p_client", "p_changes"],
@@ -149,6 +157,30 @@ test("Delegate correction rights, review a proposal and download both upload fil
     const day = "2026-12-01";
     await signIn(admin);
     await btn("Access").click();
+    await btn("Add timekeeper").click();
+    const accountPicker = page.getByRole("dialog", { name: "Add timekeeper" });
+    const email = accountPicker.getByRole("combobox");
+    const enroll = accountPicker.getByRole("button", {
+      name: "Add timekeeper",
+    });
+    await expect(email).toBeFocused();
+    await email.fill("pending");
+    await expect(accountPicker.getByText(/No matches/)).toBeVisible();
+    await email.fill("EXAMPLE");
+    await expect(accountPicker.getByRole("option")).toHaveCount(1);
+    await expect(enroll).toBeDisabled();
+    await accountPicker
+      .getByRole("option", { name: "other@example.test" })
+      .click();
+    await expect(enroll).toBeEnabled();
+    await email.fill("oth");
+    await expect(enroll).toBeDisabled();
+    await expect(accountPicker.getByRole("option")).toHaveCount(1);
+    await email.press("Enter");
+    await expect(email).toHaveValue("other@example.test");
+    await enroll.click();
+    await expect(accountPicker).toHaveCount(0);
+    await expect(btn("Assign other@example.test")).toBeVisible();
     await btn("Permissions for " + staff).click();
     await expect(field("Submit corrections")).toBeChecked();
     await expect(field("Track own requests")).toBeChecked();

@@ -155,6 +155,26 @@
 .staff-list:empty {
   display: none;
 }
+.staff-client-row {
+  position: relative;
+  min-width: 0;
+}
+.staff-client-row:has(.client-action) .staff-client {
+  padding-right: 46px;
+}
+.staff-client-row .client-action {
+  position: absolute;
+  right: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 38px;
+  min-height: 36px;
+  color: #526b8d;
+}
+.staff-client-row .client-action:hover:not(:disabled) {
+  color: var(--blue);
+  background: #dceaff;
+}
 .staff-client {
   width: 100%;
   padding: 12px;
@@ -306,29 +326,42 @@
 }
 
 .staff-delete {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  flex-wrap: wrap;
   border-top: 1px solid var(--line);
-  padding-top: 12px;
-  margin-top: 22px;
+  padding-top: 14px;
+  margin-top: 20px;
 }
 .staff-delete p {
-  margin: 0 auto 0 0;
+  margin: 0;
   font-size: 13px;
 }
 .staff-delete button.plain {
   color: #ad2333;
-  font-size: 13px;
+  font-size: 14px;
 }
 .staff-delete button.plain:disabled {
   color: #546780;
   opacity: 1;
 }
-.staff-delete-dialog {
+/* Show one surface while Radix keeps the settings form and focus target mounted. */
+.staff-add:has(.staff-delete button[aria-expanded="true"]) {
+  opacity: 0;
+}
+.shade.staff-delete-shade {
+  z-index: 11;
+  background: transparent;
+  backdrop-filter: none;
+}
+.modal.staff-delete-dialog {
+  z-index: 12;
+  width: min(440px, 93%);
   overflow-wrap: anywhere;
+}
+.staff-delete-dialog label {
+  display: block;
+  margin-top: 18px;
+}
+.staff-delete-dialog input {
+  margin-top: 8px;
 }
 .staff-delete-dialog button.primary {
   background: #b42334;
@@ -420,21 +453,9 @@
 .staff-client-head {
   gap: 14px;
 }
-.staff-title {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  min-width: 0;
-}
-.staff-title h2 {
+.staff-client-head h2 {
   font-size: 24px;
   min-width: 0;
-}
-.staff-title button {
-  flex: none;
-  color: #566c87;
-  min-height: 34px;
-  width: 34px;
 }
 .staff-shortcuts {
   display: grid;
@@ -504,37 +525,6 @@
 }
 .staff-saved :is(th, td) {
   padding: 9px;
-}
-.staff-delete {
-  display: block;
-  border-top: 1px solid var(--line);
-  padding-top: 14px;
-  margin-top: 24px;
-}
-.staff-delete summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 560;
-  color: #506581;
-  font-size: 13px;
-  padding-block: 6px;
-}
-.staff-delete summary:after {
-  content: "";
-  width: 7px;
-  height: 7px;
-  transform: rotate(45deg);
-  border-right: 1.5px solid;
-  border-bottom: 1.5px solid;
-  margin-left: auto;
-  margin-right: 5px;
-}
-.staff-delete[open] summary:after {
-  transform: rotate(225deg);
-}
-.staff-delete p {
-  margin: 10px 0 0;
 }
 @media (max-width: 920px) {
   .staff-shortcuts {

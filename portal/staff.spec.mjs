@@ -139,7 +139,9 @@ for (const admin of [true, false]) {
       await expect(button("Employees")).toBeVisible();
       await expect(button("Add client")).toHaveCount(admin ? 1 : 0);
       await expect(button("Access")).toHaveCount(admin ? 1 : 0);
-      await expect(button("Rename client")).toHaveCount(admin ? 1 : 0);
+      await expect(button("Client settings for Froneri")).toHaveCount(
+        admin ? 1 : 0,
+      );
       const back = button("Back to cutoffs");
       await button("Employees").click();
       await expect(button("Save cutoff")).toHaveCount(0);
@@ -577,6 +579,7 @@ test("Admin confirms only the selected unused client and sees linked records pro
       }));
     if (path === "tipon_clients") {
       if (request.method() === "DELETE") {
+        expect(url.searchParams.get("name")).toBe("eq.Unused");
         deletes.push(url.searchParams.get("id"));
         if (conflict)
           return route.fulfill({
@@ -585,11 +588,13 @@ test("Admin confirms only the selected unused client and sees linked records pro
           });
         data = { id: clients.pop().id };
       } else if (request.method() === "PATCH") {
-        expect(url.searchParams.get("id")).toBe("eq.created");
-        expect(url.searchParams.get("name")).toBe("eq.New Company");
-        expect(request.postDataJSON()).toEqual({ name: "Updated Company" });
-        clients.at(-1).name = request.postDataJSON().name;
-        data = { id: "created" };
+        const { name } = request.postDataJSON();
+        const id = name === "Updated Company" ? "created" : "group-0";
+        const target = clients.find((c) => c.id === id);
+        expect(url.searchParams.get("id")).toBe("eq." + id);
+        expect(url.searchParams.get("name")).toBe("eq." + target.name);
+        target.name = name;
+        data = { id };
       } else if (request.method() === "POST") {
         const { name } = request.postDataJSON();
         if (clients.some((c) => c.name === name))
@@ -607,9 +612,34 @@ test("Admin confirms only the selected unused client and sees linked records pro
   await page.getByLabel("Work email").fill(user.email);
   await page.locator("input[name=password]").fill("fictional-test");
   await button("Sign in").click();
-  await page.getByText("Client settings", { exact: true }).click();
+  async function settings(client) {
+    await button(client).hover();
+    await button("Client settings for " + client).click();
+  }
+  await settings("Assigned");
   await expect(button("Delete client")).toBeDisabled();
   await expect(page.getByText(/Unassign this client/)).toBeVisible();
+  await button("Close").click();
+  await settings("Office 0");
+  await expect(button("Delete client")).toBeDisabled();
+  await expect(page.getByText(/with saved cutoffs cannot/)).toBeVisible();
+  await button("Close").click();
+  await page.mouse.move(0, 0);
+  const editOffice = button("Client settings for Office 1");
+  await expect(editOffice).toHaveCSS("opacity", "0");
+  await button("Office 1").hover();
+  await expect(editOffice).toHaveCSS("opacity", "1");
+  await expect(button("Client settings for Assigned")).toHaveCSS(
+    "opacity",
+    "0",
+  );
+  await editOffice.click();
+  await expect(page.getByLabel("Client name", { exact: true })).toHaveValue(
+    "Office 1",
+  );
+  await page.keyboard.press("Escape");
+  await expect(editOffice).toBeFocused();
+  await expect(button("Assigned")).toHaveAttribute("aria-pressed", "true");
   await button("Office 0").click();
   await button("Sort Updated").click();
   await expect(
@@ -634,29 +664,82 @@ test("Admin confirms only the selected unused client and sees linked records pro
   await expect(
     page.getByRole("heading", { name: /Saved cutoffs/ }),
   ).toHaveCount(1);
+  await page.route("**/rpc/tipon_roster", (route) => route.abort(), {
+    times: 1,
+  });
   await button("Import biometric logs").click();
-  await button("Back to cutoffs").click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Couldn’t open biometric import",
+  );
+  await expect(button("Import biometric logs")).toBeEnabled();
+  // Clear the error to measure the normal loading layout.
+  await page.reload();
   await expect(button("Unused")).toHaveAttribute("aria-pressed", "true");
-  await page.getByText("Client settings", { exact: true }).click();
+  // Hold both reads until we can check the loading state and their concurrency.
+  const reads = new Set();
+  let release;
+  const waiting = new Promise((resolve) => {
+    release = resolve;
+  });
+  const load = /\/(tipon_roster|tipon_time_rules)(\?|$)/;
+  await page.route(load, async (route) => {
+    reads.add(new URL(route.request().url()).pathname.split("/").at(-1));
+    await waiting;
+    await route.fallback();
+  });
+  await page.evaluate(() => document.fonts.ready);
+  const start = button("Import biometric logs");
+  const position = await start.boundingBox();
+  await start.click();
+  try {
+    await expect.poll(() => reads.size).toBe(2);
+    const loading = button("Opening import…");
+    await expect(loading).toBeDisabled();
+    await expect(loading).toHaveAttribute("aria-busy", "true");
+    expect(await loading.boundingBox()).toEqual(position);
+    await expect(button("Office 0")).toBeDisabled();
+  } finally {
+    release();
+  }
+  await button("Back to cutoffs").click();
+  await page.unroute(load);
+  await expect(button("Unused")).toHaveAttribute("aria-pressed", "true");
+  await button("Assigned").click();
+  await settings("Unused");
   await button("Delete client").click();
   const dialog = page.getByRole("dialog", { name: "Delete Unused?" });
   await expect(dialog).toBeVisible();
-  await expect(button("Cancel")).toBeFocused();
+  const confirmName = dialog.getByLabel(
+    "Type Unused exactly as shown to confirm",
+  );
+  const confirmDelete = dialog.getByRole("button", { name: "Delete client" });
+  await expect(page.locator(".staff-add")).toHaveCSS("opacity", "0");
+  await expect(confirmName).toBeFocused();
+  await expect(confirmDelete).toBeDisabled();
+  for (const wrong of ["Assigned", "unused", "Unused "]) {
+    await confirmName.fill(wrong);
+    await expect(confirmDelete).toBeDisabled();
+  }
+  await confirmName.fill("Unused");
+  await expect(confirmDelete).toBeEnabled();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
+  await expect(page.locator(".staff-add")).toHaveCSS("opacity", "1");
   expect(deletes).toEqual([]);
   await button("Delete client").click();
-  await dialog.getByRole("button", { name: "Delete client" }).click();
-  await expect(page.getByRole("alert")).toContainText("linked record");
-  await expect(button("Unused")).toBeVisible();
+  await expect(confirmName).toHaveValue("");
+  await confirmName.fill("Unused");
+  await confirmDelete.click();
+  await expect(dialog.getByRole("alert")).toContainText("linked record");
+  await expect(confirmName).toHaveValue("");
+  await expect(confirmDelete).toBeDisabled();
   conflict = false;
   await page.setViewportSize({ width: 360, height: 780 });
-  await button("Delete client").click();
-  await expect(dialog).toBeVisible();
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
     true,
   );
-  await dialog.getByRole("button", { name: "Delete client" }).click();
+  await confirmName.fill("Unused");
+  await confirmDelete.click();
   await expect(page.getByRole("status")).toHaveText("Deleted Unused.");
   await expect(button("Unused")).toHaveCount(0);
   await expect(button("Assigned")).toHaveAttribute("aria-pressed", "true");
@@ -687,7 +770,12 @@ test("Admin confirms only the selected unused client and sees linked records pro
   await expect(search).toHaveValue("");
   await expect(button("New Company")).toHaveAttribute("aria-pressed", "true");
   await expect(button("New Company")).toBeInViewport();
-  await button("Rename client").click();
+  const rename = button("Client settings for New Company");
+  await button("New Company").focus();
+  await page.keyboard.press("Tab");
+  await expect(rename).toBeFocused();
+  await expect(rename).toHaveCSS("opacity", "1");
+  await page.keyboard.press("Enter");
   await expect(name).toHaveValue("New Company");
   await name.fill("Updated Company");
   await button("Save name").click();
@@ -695,9 +783,39 @@ test("Admin confirms only the selected unused client and sees linked records pro
     "aria-pressed",
     "true",
   );
+  await button("Office 0").hover();
+  await button("Client settings for Office 0").click();
+  await name.fill("Office West");
+  await button("Save name").click();
+  await expect(button("Office West")).toHaveAttribute("aria-pressed", "false");
+  await expect(button("Updated Company")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await button("Access").click();
   await button("Add timekeeper").click();
-  await expect(page.getByLabel("Timekeeper email")).toBeFocused();
+  const searchEmail = page.getByLabel("Timekeeper email");
+  await expect(searchEmail).toBeFocused();
+  const picker = page.getByRole("dialog", { name: "Add timekeeper" });
+  await page.route("**/rpc/tipon_search_timekeepers", (route) =>
+    route.fulfill({
+      json: [{ email: "office@example.test", user_id: "user" }],
+    }),
+  );
+  await page.route("**/rpc/tipon_add_timekeeper", (route) =>
+    route.fulfill({ status: 409, json: { code: "PT409" } }),
+  );
+  await searchEmail.fill("off");
+  await picker.getByRole("option", { name: "office@example.test" }).click();
+  await picker.getByRole("button", { name: "Add timekeeper" }).click();
+  await expect(picker.getByRole("alert")).toContainText("no longer available");
+  await expect(searchEmail).toHaveValue("");
+  await expect(
+    picker.getByRole("button", { name: "Add timekeeper" }),
+  ).toBeDisabled();
+  expect(await picker.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
   await button("Cancel").click();
   await expect(button("Add timekeeper")).toBeFocused();
 });

@@ -1,3 +1,4 @@
+import { TimekeeperDialog } from "./TimekeeperDialog.jsx";
 import { RecordDialog } from "../RecordDialog.jsx";
 import { useGrid } from "../Grid.jsx";
 import { DailyShifts } from "./DailyShifts.jsx";
@@ -19,8 +20,8 @@ import {
   LogOut,
   LockKeyhole,
   Fingerprint,
+  LoaderCircle,
   Users,
-  Settings2,
   UserRoundCog,
   Trash2,
   Eye,
@@ -238,22 +239,30 @@ async function directory(user) {
   return { user, role, clients, periods, staff, assignments, changes };
 }
 
-function DeleteClient({ client, assigned, hasCutoffs, busy, remove }) {
+function DeleteClient({ client, assignments, periods, busy, remove }) {
+  const hasCutoffs = periods.some((p) => p.client_id === client.id);
+  const assigned = assignments.some((a) => a.client_id === client.id);
+  const [typed, typeName] = useState("");
+  const [error, fail] = useState("");
+  const [open, show] = useState(false);
   const blocked = hasCutoffs
     ? "Clients with saved cutoffs cannot be deleted."
     : assigned
       ? "Unassign this client’s timekeepers under Access before deleting it."
       : "";
+  const confirmed = !blocked && !busy && typed === client.name;
+  function change(next) {
+    if (busy) return;
+    typeName("");
+    fail("");
+    show(next);
+  }
   return (
-    <details className="staff-delete">
-      <summary>
-        <Settings2 />
-        Client settings
-      </summary>
-      {blocked && <p id="client-delete-reason">{blocked}</p>}
-      <Dialog.Root>
+    <div className="staff-delete">
+      <Dialog.Root open={open} onOpenChange={change}>
         <Dialog.Trigger asChild>
           <button
+            type="button"
             className="plain"
             disabled={busy || !!blocked}
             aria-describedby={blocked ? "client-delete-reason" : undefined}
@@ -262,31 +271,49 @@ function DeleteClient({ client, assigned, hasCutoffs, busy, remove }) {
           </button>
         </Dialog.Trigger>
         <Dialog.Portal>
-          <Dialog.Overlay className="shade" />
+          <Dialog.Overlay className="shade staff-delete-shade" />
           <Dialog.Content className="modal staff-delete-dialog">
             <Dialog.Title>Delete {client.name}?</Dialog.Title>
             <Dialog.Description>
               This permanently removes the client from the directory. The
               activity log keeps a record of the deletion.
             </Dialog.Description>
+            <label>
+              Type <strong>{client.name}</strong> exactly as shown to confirm
+              <input
+                value={typed}
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                readOnly={busy}
+                onChange={(event) => typeName(event.target.value)}
+              />
+            </label>
+            {error && <p role="alert">{error}</p>}
             <div className="dialog-actions">
               <Dialog.Close asChild>
-                <button>Cancel</button>
+                <button disabled={busy}>Cancel</button>
               </Dialog.Close>
-              <Dialog.Close asChild>
-                <button
-                  className="primary"
-                  disabled={busy || !!blocked}
-                  onClick={remove}
-                >
-                  Delete client
-                </button>
-              </Dialog.Close>
+              <button
+                type="button"
+                className="primary"
+                disabled={!confirmed}
+                onClick={() => {
+                  if (confirmed)
+                    remove((message) => {
+                      typeName("");
+                      fail(message);
+                    });
+                }}
+              >
+                {busy ? "Deleting…" : "Delete client"}
+              </button>
             </div>
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
-    </details>
+      {blocked && <p id="client-delete-reason">{blocked}</p>}
+    </div>
   );
 }
 
@@ -410,13 +437,15 @@ function SavedCutoffs({ records, open, busy }) {
 function Directory({
   account,
   perform,
-  busy,
+  pending,
   open,
   logout,
   error,
   selected,
   pick,
 }) {
+  const busy = !!pending;
+  const importing = pending === "import";
   const { user, role, clients, periods, staff, assignments, changes } = account;
   const [tab, select] = useState(() =>
     role.is_admin && ["Activity", "Access"].includes(history.state?.tab)
@@ -480,7 +509,9 @@ function Directory({
     : clients;
   useEffect(() => {
     const container = list.current;
-    const active = container?.querySelector('[aria-pressed="true"]');
+    const active = container?.querySelector(
+      '[aria-pressed="true"]',
+    )?.parentElement;
     if (active)
       container.scrollTop =
         active.offsetTop - (container.clientHeight - active.offsetHeight) / 2;
@@ -491,18 +522,21 @@ function Directory({
       await checked(request);
     }, onError);
   };
-  async function removeClient() {
+  async function removeClient(target, onError) {
     const ok = await update(
       db
         .from("tipon_clients")
         .delete()
-        .eq("id", client.id)
+        .eq("id", target.id)
+        .eq("name", target.name)
         .select("id")
         .single(),
+      onError,
     );
     if (ok) {
-      setRemoved(client.name);
-      pick("");
+      setRemoved(target.name);
+      pick(client.id === target.id ? "" : client.id);
+      search("");
     }
   }
   return (
@@ -530,6 +564,7 @@ function Directory({
             <button
               key={name}
               aria-pressed={tab === name}
+              disabled={busy}
               onClick={() => select(name)}
             >
               <Icon />
@@ -538,7 +573,12 @@ function Directory({
           ))}
         </nav>
         {error && <p role="alert">{error}</p>}
-        {busy && <p role="status">Updating workspace…</p>}
+        {busy && !importing && <p role="status">Updating workspace…</p>}
+        {importing && (
+          <span className="sr-only" role="status">
+            Opening biometric import…
+          </span>
+        )}
         {removed && !error && !busy && <p role="status">Deleted {removed}.</p>}
         {tab === "Activity" ? (
           <section className="card">
@@ -572,7 +612,6 @@ function Directory({
                 <h2>Clients</h2>
                 {role.is_admin && (
                   <RecordDialog
-                    kind="Client name"
                     busy={busy}
                     add={async (name, onError) => {
                       let added;
@@ -611,17 +650,55 @@ function Directory({
               )}
               <div ref={list} className="staff-list">
                 {visible.map((c) => (
-                  <button
-                    key={c.id}
-                    className="staff-client"
-                    disabled={busy}
-                    aria-pressed={client === c}
-                    onClick={() => pick(c.id)}
-                  >
-                    <Building2 />
-                    <span>{c.name}</span>
-                    {client === c && <Check />}
-                  </button>
+                  <div className="staff-client-row" key={c.id}>
+                    <button
+                      className="staff-client"
+                      disabled={busy}
+                      aria-pressed={client === c}
+                      onClick={() => pick(c.id)}
+                    >
+                      <Building2 />
+                      <span>{c.name}</span>
+                      {client === c && <Check />}
+                    </button>
+                    {role.is_admin && (
+                      <RecordDialog
+                        original={c.name}
+                        busy={busy}
+                        add={async (name, onError) => {
+                          const ok = await update(
+                            db
+                              .from("tipon_clients")
+                              .update({ name })
+                              .eq("id", c.id)
+                              .eq("name", c.name)
+                              .select("id")
+                              .single(),
+                            onError,
+                          );
+                          if (ok) {
+                            // Keep the current workspace even if renaming changes the sort order.
+                            pick(client.id);
+                            if (
+                              !name
+                                .toLowerCase()
+                                .includes(query.trim().toLowerCase())
+                            )
+                              search("");
+                          }
+                          return ok;
+                        }}
+                      >
+                        <DeleteClient
+                          client={c}
+                          periods={periods}
+                          assignments={assignments}
+                          busy={busy}
+                          remove={(onError) => removeClient(c, onError)}
+                        />
+                      </RecordDialog>
+                    )}
+                  </div>
                 ))}
               </div>
               {searchable && !visible.length && (
@@ -643,40 +720,25 @@ function Directory({
               ) : tab === "Cutoffs" ? (
                 <>
                   <div className="staff-client-head line">
-                    <div className="staff-title">
-                      <h2>{client.name}</h2>
-                      {role.is_admin && (
-                        <RecordDialog
-                          key={client.id}
-                          original={client.name}
-                          busy={busy}
-                          add={async (name, onError) => {
-                            const ok = await update(
-                              db
-                                .from("tipon_clients")
-                                .update({ name })
-                                .eq("id", client.id)
-                                .eq("name", client.name)
-                                .select("id")
-                                .single(),
-                              onError,
-                            );
-                            if (ok) {
-                              search("");
-                              pick(client.id);
-                            }
-                            return ok;
-                          }}
-                        />
-                      )}
-                    </div>
+                    <h2>{client.name}</h2>
                     <button
                       disabled={busy}
-                      className="primary"
+                      aria-busy={importing}
+                      className="primary relative"
                       onClick={() => open(client, null, true)}
                     >
-                      <Fingerprint />
-                      Import biometric logs
+                      <span
+                        className={`inline-flex items-center gap-2 ${importing ? "invisible" : ""}`}
+                      >
+                        <Fingerprint />
+                        Import biometric logs
+                      </span>
+                      {importing && (
+                        <span className="absolute inset-0 inline-flex items-center justify-center gap-2">
+                          <LoaderCircle className="motion-safe:animate-spin" />
+                          Opening import…
+                        </span>
+                      )}
                     </button>
                   </div>
                   <div className="staff-shortcuts">
@@ -709,29 +771,19 @@ function Directory({
                     open={(p) => open(client, p)}
                     busy={busy}
                   />
-                  {role.is_admin && (
-                    <DeleteClient
-                      key={client.id}
-                      client={client}
-                      hasCutoffs={records.length > 0}
-                      assigned={assignments.some(
-                        (a) => a.client_id === client.id,
-                      )}
-                      busy={busy}
-                      remove={removeClient}
-                    />
-                  )}
                 </>
               ) : (
                 <>
                   <div className="line">
                     <h2>Access to {client.name}</h2>
-                    <RecordDialog
-                      kind="Timekeeper email"
+                    <TimekeeperDialog
                       busy={busy}
-                      add={(email, onError) =>
+                      add={({ user_id, email }, onError) =>
                         update(
-                          db.from("tipon_staff").insert({ email }),
+                          db.rpc("tipon_add_timekeeper", {
+                            p_user_id: user_id,
+                            p_email: email,
+                          }),
                           onError,
                         )
                       }
@@ -857,7 +909,7 @@ export function Staff({ App }) {
   const [account, setAccount] = useState(null),
     [work, setWork] = useState(null),
     [selected, pick] = useState(""),
-    [busy, lock] = useState(false),
+    [pending, lock] = useState(null),
     [error, fail] = useState("");
   async function logout(reason = "") {
     setAccount(null);
@@ -921,7 +973,7 @@ export function Staff({ App }) {
     return next;
   }
   async function perform(task, onError = fail) {
-    lock(true);
+    lock("update");
     fail("");
     try {
       await task();
@@ -933,32 +985,34 @@ export function Staff({ App }) {
           ? "A linked record prevents deletion. Check employees, attendance rules, cutoffs and assignments."
           : e.code === "PGRST116"
             ? "The record is no longer available. Refresh the page to see the latest changes."
-            : e.code === "PT422"
-              ? "Create and verify this account in Supabase Auth before assigning access."
-              : e.code === "23505"
-                ? "This entry already exists."
-                : "Could not update the workspace. Check access and connection, then refresh.",
+            : e.code === "PT409"
+              ? "That account is no longer available. Search again and choose a verified account."
+              : e.code === "PT422"
+                ? "Create and verify this account in Supabase Auth before assigning access."
+                : e.code === "23505"
+                  ? "This entry already exists."
+                  : "Could not update the workspace. Check access and connection, then refresh.",
       );
       return false;
     } finally {
-      lock(false);
+      lock(null);
     }
   }
   async function open(client, period, processing = false, page = null) {
-    lock(true);
+    lock(processing ? "import" : "open");
     fail("");
     try {
-      const roster = await checked(
-        db.rpc("tipon_roster", { p_client: client.id }),
-      );
+      const [roster, rules] = await Promise.all([
+        checked(db.rpc("tipon_roster", { p_client: client.id })),
+        checked(
+          db
+            .from("tipon_time_rules")
+            .select("grace,ot_step")
+            .eq("client_id", client.id)
+            .maybeSingle(),
+        ),
+      ]);
       if (!roster?.employees) throw Error();
-      const rules = await checked(
-        db
-          .from("tipon_time_rules")
-          .select("grace,ot_step")
-          .eq("client_id", client.id)
-          .maybeSingle(),
-      );
       let saved;
       if (period) {
         const record = await checked(
@@ -980,10 +1034,12 @@ export function Staff({ App }) {
       window.scrollTo(0, 0);
     } catch {
       fail(
-        "Cannot open this cutoff. Check access or contact your admin to review the saved data.",
+        processing
+          ? "Couldn’t open biometric import. Check your connection and client access, then try again."
+          : "Cannot open this cutoff. Check access or contact your admin to review the saved data.",
       );
     } finally {
-      lock(false);
+      lock(null);
     }
   }
   if (checking)
@@ -1219,7 +1275,7 @@ export function Staff({ App }) {
   }
   return (
     <Directory
-      {...{ account, perform, busy, open, logout, error, selected, pick }}
+      {...{ account, perform, pending, open, logout, error, selected, pick }}
     />
   );
 }
