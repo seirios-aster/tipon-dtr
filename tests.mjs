@@ -1,3 +1,4 @@
+import JSZip from "jszip";
 import { compareRegister } from "./comparison.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -792,4 +793,56 @@ test("Register context scans without any work rows are ignored", () => {
 test("An Employees tab alone does not force the master workflow", () => {
   assert.equal(isMaster([{ name: "Employees", rows: punches }]), false);
   assert.equal(isMaster(masterFixture()), true);
+});
+
+test("XLSX import handles prefixed SpreadsheetML and absolute table links", async () => {
+  const source = new Excel.Workbook();
+  const scan = source.addWorksheet("RAWLOGS");
+  const time = new Date("2026-12-02T05:48:56Z");
+  scan.addTable({
+    name: "Scans",
+    ref: "A1",
+    columns: [{ name: "Employee ID" }, { name: "Timestamp" }],
+    rows: [["001", time]],
+  });
+  scan.getCell("B2").numFmt = "yyyy-mm-dd hh:mm:ss";
+  source.addWorksheet("Employees").addRow(["001", "<x:sheet> & test"]);
+  const zip = await JSZip.loadAsync(await source.xlsx.writeBuffer());
+  const rel = "xl/worksheets/_rels/sheet1.xml.rels";
+  const links = await zip.file(rel).async("string");
+  assert.match(links, /\.\.\/tables\//);
+  zip.file(rel, links.replace("../tables/", "/xl/tables/"));
+  for (const part of zip.file(/^xl\/.*\.xml$/)) {
+    const xml = await part.async("string");
+    if (
+      !xml.includes(
+        'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"',
+      )
+    )
+      continue;
+    zip.file(
+      part.name,
+      xml
+        .replace('xmlns="', 'xmlns:x="')
+        .replace(/<(\/?)([a-zA-Z][\w.-]*)(?=[ />])/g, "<$1x:$2"),
+    );
+  }
+  const bytes = await zip.generateAsync({ type: "uint8array" });
+  const [logs, people] = await readBook({
+    name: "data.xlsx",
+    arrayBuffer: () => bytes,
+  });
+  assert.equal(logs.name, "RAWLOGS");
+  assert.deepEqual(logs.rows[1], ["001", time]);
+  assert.deepEqual(people.rows[0], ["001", "<x:sheet> & test"]);
+});
+
+test("Unreadable Excel files show recovery instructions instead of parser errors", async () => {
+  await assert.rejects(
+    readBook({
+      name: "broken.xlsx",
+      arrayBuffer: () => new Uint8Array([0, 1]),
+    }),
+    /save an unprotected .xlsx copy/,
+  );
 });

@@ -62,6 +62,68 @@ async function workbook() {
   const Excel = (await import("exceljs")).default;
   return new Excel.Workbook();
 }
+// Some Open XML writers use explicit SpreadsheetML prefixes (e.g. x:sheet)
+// and package-absolute table links. ExcelJS expects bare element names and
+// worksheet-relative links. Retry only in memory and leave the file untouched.
+async function compatibleXlsx(bytes) {
+  const JSZip = (await import("jszip")).default;
+  const zip = await JSZip.loadAsync(bytes);
+  if (!zip.file("xl/workbook.xml")) return null;
+  const parts = zip.file(
+    /^xl\/(?:workbook|styles|sharedStrings|worksheets\/sheet\d+|tables\/table\d+)\.xml$/,
+  );
+  let changed = false;
+  for (const part of parts) {
+    const xml = await part.async("string");
+    const declaration = xml.match(
+      /\bxmlns:([\w.-]+)\s*=\s*["']http:\/\/schemas\.openxmlformats\.org\/spreadsheetml\/2006\/main["']/,
+    );
+    if (!declaration) continue;
+    const prefix = declaration[1] + ":";
+    // Keep attributes, escaped cell text and unrelated namespaces intact.
+    const normalized = xml.replace(
+      /<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->|<(\/?)([\w.-]+:)/g,
+      (tag, slash, ns) => (ns === prefix ? "<" + slash : tag),
+    );
+    if (normalized === xml) continue;
+    zip.file(part.name, normalized);
+    changed = true;
+  }
+  for (const part of zip.file(/^xl\/worksheets\/_rels\/sheet\d+\.xml\.rels$/)) {
+    const xml = await part.async("string");
+    const relative = xml.replace(
+      /(\bTarget\s*=\s*["'])\/xl\/tables\//g,
+      "$1../tables/",
+    );
+    if (relative === xml) continue;
+    zip.file(part.name, relative);
+    changed = true;
+  }
+  return changed ? zip.generateAsync({ type: "uint8array" }) : null;
+}
+
+async function loadWorkbook(bytes) {
+  const book = await workbook();
+  try {
+    await book.xlsx.load(bytes);
+    return book;
+  } catch {
+    try {
+      const normalized = await compatibleXlsx(bytes);
+      if (normalized) {
+        const retry = await workbook();
+        await retry.xlsx.load(normalized);
+        return retry;
+      }
+    } catch {
+      // Provide one actionable error for malformed or encrypted workbooks.
+    }
+    throw Error(
+      "Unable to read this Excel workbook. Open it in Excel and save an unprotected .xlsx copy, then try again.",
+    );
+  }
+}
+
 function value(c) {
   const v = c.formula ? c.result : c.value;
   if (v instanceof Date) return new Date(Math.round(v.getTime() / 1000) * 1000);
@@ -80,8 +142,7 @@ export async function readBook(file) {
   }
   if (!/\.xlsx$/i.test(file.name))
     throw Error("Save the file as .xlsx or .csv first.");
-  const book = await workbook();
-  await book.xlsx.load(await file.arrayBuffer());
+  const book = await loadWorkbook(await file.arrayBuffer());
   const sheets = book.worksheets
     .filter((s) => s.actualRowCount)
     .map((s) => {
