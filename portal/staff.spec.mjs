@@ -5,6 +5,7 @@ for (const admin of [true, false]) {
       " saves and reopens one employee without storing a browser session",
     async ({ page }) => {
       let saved;
+      let refuseSave = false;
       let complete;
       const pendingSave = new Promise((resolve) => {
         complete = resolve;
@@ -16,6 +17,10 @@ for (const admin of [true, false]) {
       const client = { id: "client", name: "Froneri" };
       const member = { email: user.email, is_admin: admin };
       const errors = [];
+      page.on("dialog", async (dialog) => {
+        errors.push("Unexpected browser dialog");
+        await dialog.dismiss();
+      });
       page.on("pageerror", (e) => errors.push(e.message));
       await page.route("https://*.supabase.co/**", async (route) => {
         const request = route.request();
@@ -36,6 +41,11 @@ for (const admin of [true, false]) {
           else data = saved ? [saved] : [];
         }
         if (path === "tipon_save") {
+          if (refuseSave)
+            return route.fulfill({
+              status: 409,
+              json: { code: "PT409", message: "Revision changed" },
+            });
           const p = request.postDataJSON();
           saved = {
             id: "key",
@@ -69,16 +79,40 @@ for (const admin of [true, false]) {
       await button("Sign in").click();
       await expect(button("Access")).toHaveCount(admin ? 1 : 0);
       await expect(button("Delete client")).toHaveCount(admin ? 1 : 0);
+      const back = button("Back to cutoffs");
+      const discard = page.getByRole("alertdialog", {
+        name: "Discard unsaved changes?",
+      });
+      await button("New cutoff").click();
+      await goto("Settings");
+      await field("Grace (min)").fill("5");
+      await back.click();
+      await expect(discard).toBeVisible();
+      await expect(button("Keep editing")).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(back).toBeFocused();
+      await expect(field("Grace (min)")).toHaveValue("5");
+      await field("Grace (min)").fill("0");
+      await back.click();
       await button("New cutoff").click();
       await button("Add employee").click();
       await field("Employee ID").fill("007");
       await field("Name").fill("Alex");
+      await button("Cancel").click();
+      await expect(
+        page.getByRole("alertdialog", { name: "Discard employee changes?" }),
+      ).toBeVisible();
+      await button("Keep editing").click();
+      await expect(field("Name")).toHaveValue("Alex");
       await field("Work date").fill("2025-02-03");
       await field("Start").fill("08:00");
       await field("End").fill("17:00");
       if (admin) await field("Daily rate (PHP)").fill("700");
       else await expect(field("Daily rate (PHP)")).toHaveCount(0);
       await button("Save employee").click();
+      await back.click();
+      await expect(discard).toBeVisible();
+      await button("Keep editing").click();
       await button("Process DTR").click();
       await field("Biometric file").setInputFiles({
         name: "test.csv",
@@ -111,8 +145,7 @@ for (const admin of [true, false]) {
         admin ? [["007", "2025-02-03", true, 30]] : [],
       );
       if (!admin) expect(saved.tipon_pay).toBeNull();
-      page.once("dialog", (d) => d.accept());
-      await button("Cutoffs").click();
+      await back.click();
       if (admin) {
         await expect(button("Delete client")).toBeDisabled();
         await expect(
@@ -126,7 +159,54 @@ for (const admin of [true, false]) {
       if (admin)
         await expect(page.getByText("₱754.69", { exact: true })).toBeVisible();
       else await expect(pay).toHaveCount(0);
-      await page.setViewportSize({ width: 360, height: 780 });
+      await back.click();
+      await page.getByText(/Revision 1/).click();
+      if (admin) {
+        await approval.click();
+        await back.click();
+        await expect(discard).toBeVisible();
+        await button("Keep editing").click();
+        await approval.click();
+        await goto("Reports");
+        await field("OT multiplier").fill("1.4");
+        refuseSave = true;
+        await button("Save cutoff").click();
+        await expect(page.getByRole("alert")).toContainText(
+          "The cutoff changed",
+        );
+        await back.click();
+        await expect(discard).toBeVisible();
+        await button("Keep editing").click();
+        await field("OT multiplier").fill("1.25");
+      }
+      await page.setViewportSize({ width: 320, height: 780 });
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+      await back.click();
+      await expect(button("New cutoff")).toBeVisible();
+      await button("New cutoff").click();
+      await back.click();
+      await page.getByText(/Revision 1/).click();
+      await button("Return to inputs").click();
+      const reset = page.getByRole("alertdialog", {
+        name: "Return to inputs?",
+      });
+      await reset.getByRole("button", { name: "Return to inputs" }).click();
+      await back.click();
+      await expect(discard).toBeVisible();
+      await button("Discard changes").click();
+      await button("New cutoff").click();
+      await field("Cutoff").selectOption("Weekly");
+      await back.click();
+      await expect(discard).toBeVisible();
+      expect(
+        await discard.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+      await button("Discard changes").click();
+      await expect(button("New cutoff")).toBeVisible();
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
@@ -195,6 +275,9 @@ test("Admin confirms only the selected unused client and sees linked records pro
   await expect(button("Delete client")).toBeDisabled();
   await expect(page.getByText(/Unassign this client/)).toBeVisible();
   await button("Unused").click();
+  await button("New cutoff").click();
+  await button("Back to cutoffs").click();
+  await expect(button("Unused")).toHaveAttribute("aria-pressed", "true");
   await button("Delete client").click();
   const dialog = page.getByRole("dialog", { name: "Delete Unused?" });
   await expect(dialog).toBeVisible();

@@ -1,3 +1,4 @@
+import { useConfirmation } from "./Confirmation.jsx";
 import { validDailyRate } from "./pay.mjs";
 import React, { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -69,9 +70,17 @@ function EmployeeEditor({
       fail(e.message);
     }
   }
+  const [ask, confirmation] = useConfirmation();
   function cancel() {
-    if (!isDirty || window.confirm("Discard the changes to this employee?"))
-      close();
+    if (!isDirty) return close();
+    ask({
+      title: "Discard employee changes?",
+      description:
+        "Your edits to this employee and their schedule will be lost.",
+      cancel: "Keep editing",
+      action: "Discard changes",
+      onConfirm: close,
+    });
   }
   return (
     <Dialog.Root
@@ -217,6 +226,7 @@ function EmployeeEditor({
               </div>
             </div>
           </form>
+          {confirmation}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

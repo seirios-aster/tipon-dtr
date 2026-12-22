@@ -1,3 +1,4 @@
+import { useConfirmation } from "../Confirmation.jsx";
 import React, { useState, useEffect } from "react";
 import { z } from "zod";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -315,10 +316,19 @@ function DeleteClient({ client, assigned, hasCutoffs, busy, remove }) {
   );
 }
 
-function Directory({ account, perform, busy, open, logout, error }) {
+function Directory({
+  account,
+  perform,
+  busy,
+  open,
+  logout,
+  error,
+  selected,
+  pick,
+}) {
   const { user, role, clients, periods, staff, assignments, changes } = account;
-  const [tab, select] = useState("Cutoffs"),
-    [selected, pick] = useState("");
+  const [tab, select] = useState("Cutoffs");
+  const [ask, confirmation] = useConfirmation();
   const [removed, setRemoved] = useState("");
   const client = clients.find((c) => c.id === selected) || clients[0];
   const records = periods.filter((p) => p.client_id === client?.id);
@@ -353,6 +363,7 @@ function Directory({ account, perform, busy, open, logout, error }) {
   }
   return (
     <div className="staff-home">
+      {confirmation}
       <header>
         <div className="wrap bar">
           <img src={logo} alt="Tipon" />
@@ -561,19 +572,22 @@ function Directory({ account, perform, busy, open, logout, error }) {
                           <button
                             disabled={busy}
                             aria-label={"Remove staff " + email}
-                            onClick={() => {
-                              if (
-                                confirm(
-                                  "Remove this timekeeper from all clients?",
-                                )
-                              )
-                                update(
-                                  db
-                                    .from("tipon_staff")
-                                    .delete()
-                                    .eq("email", email),
-                                );
-                            }}
+                            onClick={() =>
+                              ask({
+                                title: "Remove timekeeper?",
+                                description:
+                                  email +
+                                  " will lose staff access to all clients.",
+                                action: "Remove staff",
+                                onConfirm: () =>
+                                  update(
+                                    db
+                                      .from("tipon_staff")
+                                      .delete()
+                                      .eq("email", email),
+                                  ),
+                              })
+                            }
                           >
                             Remove staff
                           </button>
@@ -605,6 +619,7 @@ function Directory({ account, perform, busy, open, logout, error }) {
 export function Staff({ App }) {
   const [account, setAccount] = useState(null),
     [work, setWork] = useState(null),
+    [selected, pick] = useState(""),
     [busy, lock] = useState(false),
     [error, fail] = useState("");
   async function logout(reason = "") {
@@ -635,6 +650,7 @@ export function Staff({ App }) {
       if (event === "SIGNED_OUT") {
         setAccount(null);
         setWork(null);
+        pick("");
       }
     });
     return () => {
@@ -696,6 +712,7 @@ export function Staff({ App }) {
         period = record;
       }
       setWork({ client, period, saved });
+      window.scrollTo(0, 0);
     } catch {
       fail(
         "Cannot open this cutoff. Check access or contact your admin to review the saved data.",
@@ -716,13 +733,9 @@ export function Staff({ App }) {
       locked: !isAdmin && !!work.saved?.decisions.size,
       exported: () => {},
       close: async () => {
-        if (
-          !confirm(
-            "Return to cutoffs? Changes since the last save will be discarded.",
-          )
-        )
-          return;
+        pick(work.client.id);
         setWork(null);
+        window.scrollTo(0, 0);
         await perform(async () => {});
       },
       save: async (values) => {
@@ -752,5 +765,9 @@ export function Staff({ App }) {
     };
     return <App workspace={workspace} />;
   }
-  return <Directory {...{ account, perform, busy, open, logout, error }} />;
+  return (
+    <Directory
+      {...{ account, perform, busy, open, logout, error, selected, pick }}
+    />
+  );
 }

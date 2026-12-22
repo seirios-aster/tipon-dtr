@@ -1,3 +1,4 @@
+import { useConfirmation } from "./Confirmation.jsx";
 import React, { useRef, useState } from "react";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useForm } from "react-hook-form";
@@ -340,6 +341,33 @@ function Empty({ icon: Icon, title, children, action }) {
   );
 }
 
+// Compare editable content only. Navigation, filters and file names aren't edits.
+function cutoffSnapshot({ master, settings, result, decisions, payRules }) {
+  const { cutoff, anchor, through, grace, otStep } = settings;
+  const { Employees, Schedules } = masterSheets(master, "");
+  return JSON.stringify([
+    cutoff,
+    anchor,
+    through,
+    grace,
+    otStep,
+    Employees,
+    Schedules,
+    result?.punches,
+    result?.deviceSheet,
+    // Employee edits can renumber source lines. Compare decisions by shift.
+    result?.rows
+      .filter((r) => decisions.has(r.line))
+      .map((r) => [r.id, r.date, decisions.get(r.line)]),
+    payRules && [
+      payRules.hours,
+      payRules.multiplier,
+      payRules.shortBreak,
+      payRules.longBreak,
+    ],
+  ]);
+}
+
 export function Management(props) {
   const {
     workspace,
@@ -407,17 +435,62 @@ export function Management(props) {
     fail("");
     window.scrollTo(0, 0);
   }
+  const [ask, confirmation] = useConfirmation();
+  function cutoffValues() {
+    return {
+      master,
+      settings: settings(),
+      result: data,
+      decisions,
+      payRules: data ? payRef.current?.pay?.rules : null,
+    };
+  }
+  const [baseline, markSaved] = useState(
+    () =>
+      workspace &&
+      cutoffSnapshot({
+        master,
+        settings: settings(),
+        result: data,
+        decisions,
+        payRules: workspace.saved?.payRules,
+      }),
+  );
+  function returnToCutoffs() {
+    if (busy) return;
+    const pendingImport = logs && !data;
+    const invalidPay = data && payRef.current?.enabled && !payRef.current.pay;
+    if (
+      !pendingImport &&
+      !invalidPay &&
+      baseline === cutoffSnapshot(cutoffValues())
+    )
+      return workspace.close();
+    ask({
+      title: "Discard unsaved changes?",
+      description:
+        "Returning to cutoffs will discard your unsaved changes for " +
+        client +
+        ".",
+      cancel: "Keep editing",
+      action: "Discard changes",
+      onConfirm: workspace.close,
+    });
+  }
   function restart() {
     if (busy || workspace?.locked) return;
-    if (
-      data &&
-      !window.confirm(
-        "Return to inputs? This clears the current review, OT decisions and pay options. Employees and files stay in this tab.",
-      )
-    )
-      return;
-    decide(new Map());
-    resetReview();
+    function reset() {
+      decide(new Map());
+      resetReview();
+    }
+    if (!data) return reset();
+    ask({
+      title: "Return to inputs?",
+      description:
+        "This clears the current review, OT decisions and pay options. Employees and files stay in this tab.",
+      action: "Return to inputs",
+      onConfirm: reset,
+    });
   }
   async function saveCutoff() {
     if (!workspace || busy || !master) return;
@@ -432,22 +505,24 @@ export function Management(props) {
     const outside =
       range?.from &&
       (master.days[0] < range.from || master.days.at(-1) > range.to);
-    if (
-      (outside || data?.imported > data?.scans.length) &&
-      !window.confirm(
-        "Save all master dates and processed punches, including those outside the report cutoff? Use a smaller import to exclude additional dates.",
-      )
-    )
-      return;
+    if (outside || data?.imported > data?.scans.length)
+      return ask({
+        title: "Save dates outside this cutoff?",
+        description:
+          "This saves all employee schedules and processed punches, including dates outside the report. Use a smaller import to exclude them.",
+        action: "Save all dates",
+        destructive: false,
+        onConfirm: persist,
+      });
+    await persist();
+  }
+  async function persist() {
     lock(true);
     try {
-      await workspace.save({
-        master,
-        settings: settings(),
-        result: data,
-        decisions,
-        payRules: data ? payRef.current?.pay?.rules : null,
-      });
+      const values = cutoffValues();
+      const snapshot = cutoffSnapshot(values);
+      await workspace.save(values);
+      markSaved(snapshot);
       notify("Cutoff saved. Later edits need another save.");
     } catch (e) {
       fail(e.message);
@@ -541,6 +616,7 @@ export function Management(props) {
   const count = master?.people.size || 0;
   return (
     <div className="management">
+      {confirmation}
       <aside className="mg-side">
         <div className="mg-brand">
           <img alt="Tipon" src={logo} />
@@ -590,29 +666,48 @@ export function Management(props) {
                     {navEntry(item)}
                   </Menu.Item>
                 ))}
-                <Menu.Item
-                  disabled={busy || (!workspace && !!run)}
-                  onSelect={workspace ? workspace.close : goBack}
-                >
-                  <ArrowLeft />
-                  {workspace ? "Cutoffs" : "Quick import"}
-                </Menu.Item>
+                {!workspace && (
+                  <Menu.Item disabled={busy || !!run} onSelect={goBack}>
+                    <ArrowLeft /> Quick import
+                  </Menu.Item>
+                )}
               </Menu.Content>
             </Menu.Portal>
           </Menu.Root>
-          <div className="mg-client-picker">
-            <Building2 />
+          {workspace && (
+            <button
+              className="plain link shrink-0 text-sm"
+              aria-label="Back to cutoffs"
+              disabled={busy}
+              onClick={returnToCutoffs}
+            >
+              <ArrowLeft aria-hidden="true" />
+              <span className="mg-desktop">Back to cutoffs</span>
+              <span className="mg-mobile">Cutoffs</span>
+            </button>
+          )}
+          <div
+            className={
+              workspace
+                ? "mg-client-picker mr-auto ml-1 border-l border-slate-200 pl-3 text-slate-700!"
+                : "mg-client-picker"
+            }
+          >
+            <Building2
+              className={workspace ? "max-[400px]:hidden" : undefined}
+            />
             {clientPicker}
           </div>
           <div className="mg-tools">
-            <button
-              className="plain mg-desktop"
-              disabled={busy || (!workspace && !!run)}
-              onClick={workspace ? workspace.close : goBack}
-            >
-              <ArrowLeft />
-              {workspace ? "Cutoffs" : "Quick import"}
-            </button>
+            {!workspace && (
+              <button
+                className="plain mg-desktop"
+                disabled={busy || !!run}
+                onClick={goBack}
+              >
+                <ArrowLeft /> Quick import
+              </button>
+            )}
             <button className="plain" aria-label="File guide" onClick={help}>
               <CircleHelp />
             </button>

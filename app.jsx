@@ -1,3 +1,4 @@
+import { useConfirmation } from "./Confirmation.jsx";
 import "./portal/validation.mjs";
 import { Management } from "./Management.jsx";
 import React, { useRef, useState } from "react";
@@ -585,16 +586,19 @@ function App({ workspace }) {
     fail("");
     note("");
   }
+  const [ask, confirmation] = useConfirmation();
   function removeShifts() {
-    if (
-      shifts?.changed &&
-      !window.confirm(
-        "Remove the edited master? Any changes you haven't downloaded will be lost.",
-      )
-    )
-      return;
-    setShifts(null);
-    fail("");
+    function remove() {
+      setShifts(null);
+      fail("");
+    }
+    if (!shifts?.changed) return remove();
+    ask({
+      title: "Remove the edited master?",
+      description: "Any changes you haven’t downloaded will be lost.",
+      action: "Remove master",
+      onConfirm: remove,
+    });
   }
   function start(values, input = logs, assigned = shifts) {
     if (!ready || busy) return;
@@ -1390,6 +1394,7 @@ function App({ workspace }) {
           </main>
         </>
       )}
+      {confirmation}
       {dialog === "help" ? (
         <Popup title="File guide" close={() => open("")}>
           {workspace ? (
