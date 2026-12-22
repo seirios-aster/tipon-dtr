@@ -1,3 +1,5 @@
+import { RecordDialog } from "./RecordDialog.jsx";
+import { useGrid } from "./Grid.jsx";
 import { ShiftAssignment } from "./ShiftAssignment.jsx";
 import { shiftChanges } from "./portal/daily.mjs";
 import { saveError } from "./portal/saveError.mjs";
@@ -72,7 +74,14 @@ const clientSchema = z.object({
     .min(1, "Enter a client name.")
     .max(60, "Use up to 60 characters."),
 });
-function Clients({ client, clients, switchClient, locked, period }) {
+function Clients({
+  client,
+  clients,
+  switchClient,
+  renameClient,
+  locked,
+  period,
+}) {
   const {
     register,
     handleSubmit,
@@ -122,7 +131,28 @@ function Clients({ client, clients, switchClient, locked, period }) {
             <Building2 />
             <strong>{c}</strong>
             {c === client ? (
-              <span className="mg-tag">Active</span>
+              <>
+                <span className="mg-tag">Active</span>
+                <RecordDialog
+                  original={c}
+                  busy={locked}
+                  demo
+                  add={(name, fail) => {
+                    if (
+                      clients.some(
+                        (other) =>
+                          other !== c &&
+                          other.toLowerCase() === name.toLowerCase(),
+                      )
+                    ) {
+                      fail("That client already exists.");
+                      return false;
+                    }
+                    renameClient(name);
+                    return true;
+                  }}
+                />
+              </>
             ) : (
               <button disabled={locked} onClick={() => switchClient(c)}>
                 Select
@@ -151,7 +181,7 @@ function Roster({ master, calendar, edit, locked, canPay, staff }) {
   const days = master.days.slice(offset, offset + 7);
   const byId = new Map([...master.people].map(([id]) => [id, new Map()]));
   for (const row of master.entries) byId.get(row.id).set(row.date, row);
-  const employees = [...master.people]
+  const candidates = [...master.people]
     .map(([id, p]) => {
       const shifts = byId.get(id);
       const count = [...shifts.values()].filter((r) => r.scheduled).length;
@@ -165,6 +195,45 @@ function Roster({ master, calendar, edit, locked, canPay, staff }) {
           .includes(query.trim().toLowerCase()) &&
         (filter === "all" || (filter === "rate" ? issue(p) : !count)),
     );
+  const grid = useGrid(candidates, [
+    ["Employee", (r) => r.p.name + " · " + r.id],
+    ...(calendar
+      ? days.map((d) => [
+          d,
+          ({ shifts }) => {
+            const r = shifts.get(d);
+            return r.scheduled
+              ? [r.schedule, r.scheduleId].filter(Boolean).join(" · ")
+              : r.remark || "Unassigned";
+          },
+          null,
+          <>
+            {weekLabel.format(new Date(d))}
+            <em>{dayLabel.format(new Date(d))}</em>
+          </>,
+        ])
+      : [
+          ...(staff ? [["Member ID", (r) => r.p.memberId]] : []),
+          ["Position", (r) => r.p.position],
+          ["Scheduled days", (r) => r.count, "number"],
+          ...(canPay
+            ? [
+                [
+                  "Daily rate",
+                  ({ p }) => (validDailyRate(p.rate) ? Number(p.rate) : null),
+                  "number",
+                ],
+                [
+                  "Rate status",
+                  ({ p }) =>
+                    issue(p) ? p.check || "Check rate" : "Rate entered",
+                ],
+              ]
+            : []),
+          ["Actions", null],
+        ]),
+  ]);
+  const employees = grid.rows;
   return (
     <div className="mg-panel">
       <div className="mg-toolbar">
@@ -218,6 +287,7 @@ function Roster({ master, calendar, edit, locked, canPay, staff }) {
           </em>
         )}
       </div>
+      {grid.chips}
       <div
         className="mg-table"
         role="region"
@@ -225,25 +295,7 @@ function Roster({ master, calendar, edit, locked, canPay, staff }) {
         tabIndex={0}
       >
         <table>
-          <thead>
-            <tr>
-              <th>Employee</th>
-              {calendar
-                ? days.map((d) => (
-                    <th key={d}>
-                      {weekLabel.format(new Date(d))}
-                      <em>{dayLabel.format(new Date(d))}</em>
-                    </th>
-                  ))
-                : [
-                    ...(staff ? ["Member ID"] : []),
-                    "Position",
-                    "Scheduled days",
-                    ...(canPay ? ["Daily rate", "Rate status"] : []),
-                  ].map((h) => <th key={h}>{h}</th>)}
-              {!calendar && <th>Actions</th>}
-            </tr>
-          </thead>
+          {grid.header}
           <tbody>
             {employees.map(({ id, p, count, shifts }) => (
               <tr key={id}>
@@ -1219,6 +1271,7 @@ export function Management(props) {
                   client={client}
                   clients={clients}
                   switchClient={switchClient}
+                  renameClient={props.renameClient}
                   locked={records || busy}
                   period={periodBox}
                 />

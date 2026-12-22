@@ -1,3 +1,4 @@
+import { useGrid } from "../Grid.jsx";
 import { saveError } from "./saveError.mjs";
 import { useConfirmation } from "../Confirmation.jsx";
 import React, { useState, useMemo } from "react";
@@ -28,9 +29,35 @@ export function Uploads({ data, config, busy, onBusy, fillIds, blockFill }) {
     [error, fail] = useState("");
   const issues = rows.filter((row) => row.issue);
   const held = rows.filter(({ r }) => r.hold).length;
-  const visible = filter && issues.length ? issues : rows;
+  const grid = useGrid(
+    filter && issues.length ? issues : rows,
+    [
+      ["Employee", (v) => v.r.name + " · " + v.r.id],
+      ["Member ID", (v) => v.member],
+      ["Date", (v) => v.r.date, "date"],
+      ["No work", (v) => v.off],
+      ["Shift code", (v) => v.schedule],
+      ["Time in", (v) => v.timeIn, "time"],
+      ["Time out", (v) => v.timeOut, "time"],
+      ["Exit date", (v) => v.exit, "date"],
+      [
+        "Review",
+        ({ issue, r }) =>
+          issue ||
+          r.hold ||
+          (r.correction
+            ? "Corrected"
+            : r.paired
+              ? "Matched"
+              : r.note || "No shift"),
+      ],
+    ],
+    { resetPage: move },
+  );
+  const visible = grid.rows;
   const size = 50;
-  const first = page * size;
+  const first =
+    Math.min(page, Math.max(0, Math.ceil(visible.length / size) - 1)) * size;
   async function download(kind) {
     onBusy(true);
     fail("");
@@ -117,6 +144,7 @@ export function Uploads({ data, config, busy, onBusy, fillIds, blockFill }) {
         ))}
       </div>
       {error && <p role="alert">{error}</p>}
+      {grid.chips}
       <div
         className="scroll max-h-96"
         role="region"
@@ -124,23 +152,7 @@ export function Uploads({ data, config, busy, onBusy, fillIds, blockFill }) {
         aria-label="Combined upload preview"
       >
         <table>
-          <thead className="sticky top-0 bg-white">
-            <tr>
-              {[
-                "Employee",
-                "Member ID",
-                "Date",
-                "No work",
-                "Shift code",
-                "Time in",
-                "Time out",
-                "Exit date",
-                "Review",
-              ].map((h) => (
-                <th key={h}>{h}</th>
-              ))}
-            </tr>
-          </thead>
+          {grid.header}
           <tbody>
             {visible
               .slice(first, first + size)

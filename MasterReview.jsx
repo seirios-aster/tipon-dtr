@@ -1,3 +1,4 @@
+import { useGrid } from "./Grid.jsx";
 import { missingShiftCode } from "./portal/uploads.mjs";
 import { PayEstimate, usePayEstimate } from "./PayEstimate.jsx";
 import React, { useState, useEffect } from "react";
@@ -87,7 +88,7 @@ export function MasterReview({
     "No schedule": (r) => !r.scheduled,
   };
   const term = query.trim().toLowerCase();
-  const visible = rows.filter(
+  const candidates = rows.filter(
     (r) =>
       (overtime ? r.rawOT > 0 : (filters[view] ?? needsReview)(r)) &&
       [r.id, r.name, data.people.get(r.id)?.memberId]
@@ -95,6 +96,34 @@ export function MasterReview({
         .toLowerCase()
         .includes(term),
   );
+  const grid = useGrid(
+    candidates,
+    [
+      ["Employee", (r) => r.name + " · " + r.id],
+      ["Date", (r) => r.date, "date"],
+      [
+        "Schedule",
+        (r) => [r.schedule, r.scheduleId].filter(Boolean).join(" · "),
+      ],
+      ["In / Out", (r) => [r.rawIn || "—", r.rawOut || "—"].join(" / ")],
+      ["Status", (r) => statusFor(r, config.grace)],
+      ["Regular", (r) => r.rawRegular, "minutes"],
+      ["Potential OT", (r) => r.rawOT, "minutes"],
+      [
+        "Approval",
+        (r) =>
+          !r.rawOT
+            ? "No OT"
+            : approved.has(r.line)
+              ? "Approved"
+              : choices.has(r.line)
+                ? "Rejected"
+                : "Pending",
+      ],
+    ],
+    { resetPage: move, scope: section },
+  );
+  const visible = grid.rows;
   useEffect(() => {
     if (!filters[view]) filter("Exceptions and OT");
     if (page && page * size >= visible.length)
@@ -219,6 +248,7 @@ export function MasterReview({
             )}
             {!overtime && corrections?.history}
           </div>
+          {grid.chips}
           <div
             className="scroll"
             tabIndex={0}
@@ -226,22 +256,7 @@ export function MasterReview({
             aria-label="Daily records"
           >
             <table>
-              <thead>
-                <tr>
-                  {[
-                    "Employee",
-                    "Date",
-                    "Schedule",
-                    "In / Out",
-                    "Status",
-                    "Regular",
-                    "Potential OT",
-                    "Approval",
-                  ].map((k) => (
-                    <th key={k}>{k}</th>
-                  ))}
-                </tr>
-              </thead>
+              {grid.header}
               <tbody>
                 {visible.slice(page * size, (page + 1) * size).map((r) => (
                   <tr key={r.line}>

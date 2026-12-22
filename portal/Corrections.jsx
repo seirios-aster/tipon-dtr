@@ -1,3 +1,4 @@
+import { useGrid } from "../Grid.jsx";
 import React, { useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useForm } from "react-hook-form";
@@ -18,6 +19,12 @@ const display = (m) => (m == null ? "—" : at(m));
 const pair = (x, y) => display(x) + " / " + display(y);
 
 export function CorrectionHistory({ events }) {
+  const grid = useGrid([...(events || [])].reverse(), [
+    ["Biometric No.", (r) => r.employee_id],
+    ["Work date", (r) => r.work_date, "date"],
+    ["Type", (r) => r.kind],
+    ["Staff", (r) => r.actor],
+  ]);
   return (
     <Dialog.Root>
       <Dialog.Trigger asChild>
@@ -31,11 +38,13 @@ export function CorrectionHistory({ events }) {
         <Dialog.Content className="modal">
           <Dialog.Title>Correction history</Dialog.Title>
           <Dialog.Description>
-            Newest first · Philippine time. Archived entries belong to a
-            previous import.
+            Times are in Philippine time. Archived entries belong to a previous
+            import.
           </Dialog.Description>
+          {grid.toolbar}
+          {grid.chips}
           <ol className="divide-y divide-slate-200 wrap-anywhere">
-            {[...events].reverse().map((e) => (
+            {grid.rows.map((e) => (
               <li key={e.revision} className="py-4">
                 <div className="font-semibold text-blue-900">
                   {e.kind}
@@ -416,6 +425,19 @@ export function Requests({
       Number(b.status === "Pending" && !b.archived) -
       Number(a.status === "Pending" && !a.archived),
   );
+  const grid = useGrid(sorted, [
+    [
+      "Employee",
+      (q) =>
+        ((!q.archived && rows.get(q.employee_id + "@" + q.work_date)?.name) ||
+          "Bio") +
+        " · " +
+        q.employee_id,
+    ],
+    ["Date", (q) => q.work_date, "date"],
+    ["Status", (q) => (q.archived ? "Archived · " : "") + q.status],
+    ["Type", (q) => q.kind],
+  ]);
   return (
     <section className="card">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -433,7 +455,9 @@ export function Requests({
       </button>
       {!requests.length && <p>No requests to show for this cutoff.</p>}
       <div className="mt-5 divide-y divide-slate-200">
-        {sorted.map((q) => {
+        {requests.length > 0 && grid.toolbar}
+        {grid.chips}
+        {grid.rows.map((q) => {
           const row =
             !q.archived && rows.get(q.employee_id + "@" + q.work_date);
           const pending = row && q.status === "Pending";

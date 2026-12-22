@@ -136,12 +136,12 @@ for (const admin of [true, false]) {
       await field("Work email").fill(user.email);
       await page.locator("input[name=password]").fill("fictional-test");
       await button("Sign in").click();
-      await expect(button("Employees & schedules")).toBeVisible();
+      await expect(button("Employees")).toBeVisible();
       await expect(button("Add client")).toHaveCount(admin ? 1 : 0);
       await expect(button("Access")).toHaveCount(admin ? 1 : 0);
-      await expect(button("Delete client")).toHaveCount(admin ? 1 : 0);
+      await expect(button("Rename client")).toHaveCount(admin ? 1 : 0);
       const back = button("Back to cutoffs");
-      await button("Employees & schedules").click();
+      await button("Employees").click();
       await expect(button("Save cutoff")).toHaveCount(0);
       await expect(button("Finalize cutoff")).toHaveCount(0);
       await button("Import employees").click();
@@ -236,7 +236,7 @@ for (const admin of [true, false]) {
       await field("Grace (min)").fill("3");
       await expect.poll(() => timeRules?.grace).toBe(3);
       await back.click();
-      await button("New cutoff").click();
+      await button("Import biometric logs").click();
       await goto("DTR processing");
       await expect(field("Grace (min)")).toHaveValue("3");
       const outage = button("Power outage without scans");
@@ -360,13 +360,13 @@ for (const admin of [true, false]) {
         ),
       ).toBeTruthy();
       await back.click();
-      await expect(button("New cutoff")).toBeVisible();
+      await expect(button("Import biometric logs")).toBeVisible();
       expect(await page.evaluate(() => localStorage.length)).toBe(0);
       expect(
         await page.evaluate(() => JSON.stringify(sessionStorage)),
       ).not.toMatch(/Alex|Assembly|2025-02-03|fictional-test/);
       await page.setViewportSize({ width: 1280, height: 800 });
-      await button("Employees & schedules").click();
+      await button("Employees").click();
       await button("Import employees").click();
       const row = book.worksheets[0].addRow([
         "008",
@@ -401,6 +401,35 @@ for (const admin of [true, false]) {
         [null, ["008", "Morgan", "Clerk", "000202"]],
       ]);
       expect(writes.at(-1).rates.length).toBe(admin ? 1 : 0);
+      const table = page.getByRole("region", { name: "Employee directory" });
+      const order = table.getByRole("button", {
+        name: "Sort Employee",
+        exact: true,
+      });
+      await order.click();
+      await expect(table.locator("tbody tr").first()).toContainText("Alex");
+      await order.click();
+      await expect(table.locator("tbody tr").first()).toContainText("Morgan");
+      await order.click();
+      await expect(table.locator("th").first()).not.toHaveAttribute(
+        "aria-sort",
+        "descending",
+      );
+      await button("Filter Position").click();
+      const panel = page.getByRole("dialog", { name: "Filter Position" });
+      await expect(panel.getByRole("button", { name: /sort/i })).toHaveCount(0);
+      await panel.getByLabel("Select all").uncheck();
+      await panel.getByRole("checkbox", { name: /Clerk/ }).check();
+      await panel.getByRole("button", { name: "Apply" }).click();
+      await expect(button("Edit employee 007")).toHaveCount(0);
+      await button("Filter Scheduled days").click();
+      await page.getByLabel("Minimum").fill("1");
+      await button("Apply").click();
+      await expect(table.locator("tbody tr")).toHaveCount(0);
+      await button("Remove Scheduled days filter").click();
+      await expect(button("Edit employee 008")).toBeVisible();
+      await button("Clear filters").click();
+      await expect(table.locator("tbody tr")).toHaveCount(2);
       await field("Find employee").fill("000202");
       await expect(button("Edit employee 007")).toHaveCount(0);
       await expect(button("Edit employee 008")).toBeVisible();
@@ -488,7 +517,7 @@ for (const admin of [true, false]) {
       expect(writes.at(-1).employees).toBeUndefined();
       expect(saved.attendance.schedules.length).toBe(1);
       await back.click();
-      await expect(button("New cutoff")).toBeVisible();
+      await expect(button("Import biometric logs")).toBeVisible();
       if (admin) active = false;
       else
         await page.evaluate(() =>
@@ -537,6 +566,15 @@ test("Admin confirms only the selected unused client and sees linked records pro
       data = { employees: [], rates: [], shifts: [] };
     if (path === "tipon_assignments")
       data = [{ client_id: "one", email: "assigned@example.test" }];
+    if (path === "tipon_cutoffs")
+      data = [2, 1].map((i) => ({
+        id: "test-" + i,
+        client_id: "group-0",
+        starts: "2026-12-0" + i,
+        ends: "2026-12-1" + i,
+        revision: i,
+        updated_at: "2026-12-15T0" + i + ":00:00Z",
+      }));
     if (path === "tipon_clients") {
       if (request.method() === "DELETE") {
         deletes.push(url.searchParams.get("id"));
@@ -546,6 +584,12 @@ test("Admin confirms only the selected unused client and sees linked records pro
             json: { code: "23503", message: "Linked records" },
           });
         data = { id: clients.pop().id };
+      } else if (request.method() === "PATCH") {
+        expect(url.searchParams.get("id")).toBe("eq.created");
+        expect(url.searchParams.get("name")).toBe("eq.New Company");
+        expect(request.postDataJSON()).toEqual({ name: "Updated Company" });
+        clients.at(-1).name = request.postDataJSON().name;
+        data = { id: "created" };
       } else if (request.method() === "POST") {
         const { name } = request.postDataJSON();
         if (clients.some((c) => c.name === name))
@@ -563,12 +607,37 @@ test("Admin confirms only the selected unused client and sees linked records pro
   await page.getByLabel("Work email").fill(user.email);
   await page.locator("input[name=password]").fill("fictional-test");
   await button("Sign in").click();
+  await page.getByText("Client settings", { exact: true }).click();
   await expect(button("Delete client")).toBeDisabled();
   await expect(page.getByText(/Unassign this client/)).toBeVisible();
+  await button("Office 0").click();
+  await button("Sort Updated").click();
+  await expect(
+    page
+      .getByRole("region", { name: "Saved cutoffs" })
+      .locator("tbody tr")
+      .first(),
+  ).toContainText("Dec 1, 2026");
+  await button("Filter From").click();
+  await page.getByLabel("From", { exact: true }).fill("2026-12-02");
+  await button("Apply").click();
+  await expect(
+    page.getByRole("region", { name: "Saved cutoffs" }).locator("tbody tr"),
+  ).toHaveCount(1);
   await button("Unused").click();
-  await button("New cutoff").click();
+  await expect(button("Filter From")).toHaveCount(0);
+  await button("Office 0").click();
+  await expect(
+    page.getByRole("region", { name: "Saved cutoffs" }).locator("tbody tr"),
+  ).toHaveCount(2);
+  await button("Unused").click();
+  await expect(
+    page.getByRole("heading", { name: /Saved cutoffs/ }),
+  ).toHaveCount(1);
+  await button("Import biometric logs").click();
   await button("Back to cutoffs").click();
   await expect(button("Unused")).toHaveAttribute("aria-pressed", "true");
+  await page.getByText("Client settings", { exact: true }).click();
   await button("Delete client").click();
   const dialog = page.getByRole("dialog", { name: "Delete Unused?" });
   await expect(dialog).toBeVisible();
@@ -618,6 +687,14 @@ test("Admin confirms only the selected unused client and sees linked records pro
   await expect(search).toHaveValue("");
   await expect(button("New Company")).toHaveAttribute("aria-pressed", "true");
   await expect(button("New Company")).toBeInViewport();
+  await button("Rename client").click();
+  await expect(name).toHaveValue("New Company");
+  await name.fill("Updated Company");
+  await button("Save name").click();
+  await expect(button("Updated Company")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await button("Access").click();
   await button("Add timekeeper").click();
   await expect(page.getByLabel("Timekeeper email")).toBeFocused();

@@ -1,3 +1,4 @@
+import { useGrid } from "../Grid.jsx";
 import { EmployeePicker } from "./EmployeePicker.jsx";
 import React, { useMemo, useState } from "react";
 import { ArrowRight, CalendarClock } from "lucide-react";
@@ -29,9 +30,9 @@ export function DailyShifts({ workspace, input, config, busy, lock, onReady }) {
       return { error: e.message };
     }
   }, [roster, input, config]);
-  if (plan.error) return <p role="alert">{plan.error}</p>;
+
   const { employees, suggestions, settings, result, outside } = plan;
-  const selected = employees.find((e) => e.id === id) || employees[0];
+  const selected = employees?.find((e) => e.id === id) || employees?.[0];
   const shifts = roster.templates || [];
   const size = 31;
   const filters = {
@@ -43,13 +44,30 @@ export function DailyShifts({ workspace, input, config, busy, lock, onReady }) {
         ? d.r.hold || d.r.note
         : d.scans.length && !d.suggestion),
   };
-  const visible = selected.days.filter(filters[filter]);
+  const grid = useGrid(
+    selected?.days.filter(filters[filter]) || [],
+    [
+      ["Work date", (d) => d.r.date, "date"],
+      ["Punches", (d) => d.scans.map((s) => s.at).join(" / ")],
+      ["Shift code", (d) => d.r.scheduleId],
+      [
+        "Review",
+        (d) =>
+          missingShiftCode(d.r)
+            ? "Needs shift code"
+            : statusFor(d.r, config.grace),
+      ],
+    ],
+    { scope: selected?.id, resetPage: move },
+  );
+  if (plan.error) return <p role="alert">{plan.error}</p>;
+  const visible = grid.rows;
   const currentPage = Math.min(
     page,
     Math.max(0, Math.ceil(visible.length / size) - 1),
   );
   const displayed = visible.slice(currentPage * size, (currentPage + 1) * size);
-  const scoped = filter !== "All days";
+  const scoped = filter !== "All days" || grid.active;
   const applicable = scoped
     ? displayed.flatMap((d) => (d.suggestion ? [d.suggestion] : []))
     : suggestions;
@@ -153,18 +171,15 @@ export function DailyShifts({ workspace, input, config, busy, lock, onReady }) {
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
       <div className="mt-4 divide-y divide-slate-200 border-y border-slate-200">
-        <div className="hidden gap-3 bg-slate-50 p-3 text-sm font-semibold lg:grid lg:grid-cols-[8rem_1fr_1.4fr_9rem]">
-          <span>Work date</span>
-          <span>Punches</span>
-          <span>Shift code</span>
-          <span>Review</span>
-        </div>
+        {grid.toolbar}
+        {grid.chips}{" "}
         {!visible.length && (
           <div className="p-4 text-sm">
             No matching workdays.{" "}
             <button
               className="plain link"
               onClick={() => {
+                grid.clear();
                 choose("All days");
                 move(0);
               }}

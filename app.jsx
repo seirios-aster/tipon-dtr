@@ -595,7 +595,7 @@ function App({ workspace }) {
   }
   function navigate(toAdmin) {
     if (toAdmin) {
-      if (!client) setValue("name", "Froneri", { shouldDirty: true });
+      if (!client) setValue("name", clients[0], { shouldDirty: true });
       if (!cutoff) setValue("cutoff", "Full file", { shouldDirty: true });
     }
     setAdmin(toAdmin);
@@ -1149,6 +1149,13 @@ function App({ workspace }) {
           client={client}
           clients={clients}
           switchClient={switchClient}
+          renameClient={(name) => {
+            if (workspace || logs || shifts || template || run || busy) return;
+            preferences.current.delete(client);
+            preferences.current.set(name, { ...getValues(), name });
+            setClients(clients.map((c) => (c === client ? name : c)));
+            setValue("name", name, { shouldDirty: true });
+          }}
           shifts={shifts}
           logs={logs}
           run={run}

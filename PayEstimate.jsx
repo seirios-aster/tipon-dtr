@@ -1,3 +1,4 @@
+import { useGrid } from "./Grid.jsx";
 import React, { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Calculator } from "lucide-react";
@@ -31,6 +32,15 @@ export function usePayEstimate(data, approved, initialRules) {
 
 export function PayEstimate({ state, busy, duration }) {
   const { enabled, setEnabled, register, pay, issues } = state;
+  const grid = useGrid(pay?.items || [], [
+    ["Employee", (r) => r.name + " · " + r.id],
+    ["Daily rate", (r) => r.rate, "number"],
+    ["Breaks", (r) => r.breaks, "minutes"],
+    ["Regular after breaks", (r) => r.regular, "minutes"],
+    ["Approved OT", (r) => r.ot, "minutes"],
+    ["Est. gross", (r) => r.gross, "number"],
+    ["Review status", (r) => r.status],
+  ]);
   const included = pay?.items.filter((r) => r.gross != null) || [];
   const flagged = pay?.items.filter((r) => r.status !== "Estimated").length;
   return (
@@ -125,6 +135,7 @@ export function PayEstimate({ state, busy, duration }) {
                   and missing dates are excluded. Blank amounts are omitted.
                 </p>
               )}
+              {grid.chips}
               <div
                 className="scroll bg-white"
                 tabIndex={0}
@@ -132,23 +143,9 @@ export function PayEstimate({ state, busy, duration }) {
                 aria-label="Gross pay preview"
               >
                 <table className="tabular-nums">
-                  <thead>
-                    <tr>
-                      {[
-                        "Employee",
-                        "Daily rate",
-                        "Breaks",
-                        "Regular after breaks",
-                        "Approved OT",
-                        "Est. gross",
-                        "Review status",
-                      ].map((k) => (
-                        <th key={k}>{k}</th>
-                      ))}
-                    </tr>
-                  </thead>
+                  {grid.header}
                   <tbody>
-                    {pay.items.map((r) => (
+                    {grid.rows.map((r) => (
                       <tr key={r.id}>
                         <td>
                           {r.name}

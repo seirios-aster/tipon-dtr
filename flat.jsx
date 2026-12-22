@@ -1,3 +1,4 @@
+import { useGrid } from "./Grid.jsx";
 import { ReviewTotals } from "./ReviewTotals.jsx";
 import React, { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -47,8 +48,16 @@ function makeRoster(rows, header, map, daily, order, schedules) {
 
 export function FilePreview({ rows, header }) {
   const preview = filePreview(rows, header);
+  const grid = useGrid(
+    preview?.records || [],
+    (preview?.headings || []).map((h, i) => [
+      h || "Column " + (i + 1),
+      (r) => r[i],
+    ]),
+    { scope: header },
+  );
   if (!preview) return null;
-  const { headings, records, truncated } = preview;
+  const { truncated } = preview;
   return (
     <div className="rounded-xl bg-slate-50 border border-solid border-slate-200 px-4 py-3 my-5">
       <div className="flex flex-wrap items-center gap-2 font-semibold text-sm mb-2">
@@ -58,6 +67,7 @@ export function FilePreview({ rows, header }) {
           First 3 rows{truncated && " · first 250 columns"}
         </span>
       </div>
+      {grid.chips}
       <div
         className="overflow-x-auto"
         role="region"
@@ -65,17 +75,9 @@ export function FilePreview({ rows, header }) {
         tabIndex={0}
       >
         <table aria-label="File preview">
-          <thead>
-            <tr>
-              {headings.map((field, i) => (
-                <th key={i} scope="col">
-                  {field || `Column ${i + 1}`}
-                </th>
-              ))}
-            </tr>
-          </thead>
+          {grid.header}
           <tbody>
-            {records.map((row, i) => (
+            {grid.rows.map((row, i) => (
               <tr key={i}>
                 {row.map((cell, j) => (
                   <td key={j}>{cell}</td>
@@ -415,9 +417,25 @@ function Results({ calculated, config, onExport, edit, sheet, supplied }) {
       const ot = approved.has(r.key) ? r.eligible : 0;
       return { ...r, approved: ot, payable: r.regular + ot };
     });
-  const visible = rows.filter((r) =>
+  const found = rows.filter((r) =>
     r.code.toLowerCase().includes(query.trim().toLowerCase()),
   );
+  const grid = useGrid(found, [
+    ["Employee ID", (r) => r.code],
+    ["Work date", (r) => r.date, "date"],
+    ["In / Out", (r) => time(r.record.start) + " – " + time(r.record.end)],
+    ["Shift", (r) => schedule(r.plan)],
+    ["Break", (r) => r.mins, "minutes"],
+    ["Regular", (r) => r.regular, "minutes"],
+    ["Potential OT", (r) => r.eligible, "minutes"],
+    [
+      "Approval",
+      (r) =>
+        r.eligible ? (approved.has(r.key) ? "Approved" : "Pending") : "No OT",
+    ],
+    ["Total", (r) => r.payable, "minutes"],
+  ]);
+  const visible = grid.rows;
   function toggle(key) {
     const next = new Set(approved);
     if (!next.delete(key)) next.add(key);
@@ -551,25 +569,10 @@ function Results({ calculated, config, onExport, edit, sheet, supplied }) {
           ["Total hours", total("payable")],
         ]}
       />
+      {grid.chips}
       <div className="scroll">
         <table>
-          <thead>
-            <tr>
-              {[
-                "Employee ID",
-                "Work date",
-                "In / Out",
-                "Shift",
-                "Break",
-                "Regular",
-                "Potential OT",
-                "Approval",
-                "Total",
-              ].map((t) => (
-                <th key={t}>{t}</th>
-              ))}
-            </tr>
-          </thead>
+          {grid.header}
           <tbody>
             {visible.map((r) => (
               <tr key={r.key}>
@@ -696,6 +699,35 @@ function Roster({ roster, config, onExport, back, sheet }) {
     ),
     [query, search] = useState("");
   const employee = roster.employees.find((e) => e.id === edit);
+  const shift = (e) => overrides.get(e.id) || base;
+  const grid = useGrid(
+    base
+      ? roster.employees.filter((e) =>
+          e.code.toLowerCase().includes(query.trim().toLowerCase()),
+        )
+      : [],
+    [
+      ["Employee ID", (e) => e.code],
+      [
+        "First in / out",
+        (e) => {
+          const f = Object.values(e.records)[0];
+          return f ? time(f.start) + " – " + time(f.end) : null;
+        },
+      ],
+      ["Shift", (e) => shift(e).start + " – " + shift(e).end],
+      ["Unpaid min", (e) => +shift(e).unpaid, "number"],
+      [
+        "Rest days",
+        (e) =>
+          shift(e)
+            .rest.map((i) => dayNames[i])
+            .join(", ") || "None",
+      ],
+      ["Assignment", (e) => (overrides.has(e.id) ? "Override" : "Default")],
+      ["Actions", null],
+    ],
+  );
   function save(v) {
     if (employee) change(new Map(overrides).set(employee.id, v));
     else setBase(v);
@@ -758,81 +790,59 @@ function Roster({ roster, config, onExport, back, sheet }) {
                   Edit default shift
                 </button>
               </div>
+              {grid.chips}
               <div className="scroll">
                 <table>
-                  <thead>
-                    <tr>
-                      {[
-                        "Employee ID",
-                        "First in / out",
-                        "Shift",
-                        "Unpaid min",
-                        "Rest days",
-                        "Assignment",
-                        "",
-                      ].map((t) => (
-                        <th key={t}>{t}</th>
-                      ))}
-                    </tr>
-                  </thead>
+                  {grid.header}
                   <tbody>
-                    {roster.employees
-                      .filter((e) =>
-                        e.code
-                          .toLowerCase()
-                          .includes(query.trim().toLowerCase()),
-                      )
-                      .map((e) => {
-                        const s = overrides.get(e.id) || base;
-                        const first = Object.values(e.records)[0];
-                        return (
-                          <tr key={e.id}>
-                            <td>{e.code}</td>
-                            <td>
-                              {first
-                                ? time(first.start) +
-                                  " – " +
-                                  time(first.end) +
-                                  (localDay(first.end) !== localDay(first.start)
-                                    ? " +1"
-                                    : "")
-                                : "—"}
-                            </td>
-                            <td>
-                              {s.start} – {s.end}
-                              {s.end < s.start ? " +1" : ""}
-                            </td>
-                            <td>{s.unpaid}</td>
-                            <td>
-                              {s.rest.map((i) => dayNames[i]).join(", ") ||
-                                "None"}
-                            </td>
-                            <td>
-                              {overrides.has(e.id) ? "Override" : "Default"}
-                            </td>
-                            <td>
+                    {grid.rows.map((e) => {
+                      const s = overrides.get(e.id) || base;
+                      const first = Object.values(e.records)[0];
+                      return (
+                        <tr key={e.id}>
+                          <td>{e.code}</td>
+                          <td>
+                            {first
+                              ? time(first.start) +
+                                " – " +
+                                time(first.end) +
+                                (localDay(first.end) !== localDay(first.start)
+                                  ? " +1"
+                                  : "")
+                              : "—"}
+                          </td>
+                          <td>
+                            {s.start} – {s.end}
+                            {s.end < s.start ? " +1" : ""}
+                          </td>
+                          <td>{s.unpaid}</td>
+                          <td>
+                            {s.rest.map((i) => dayNames[i]).join(", ") ||
+                              "None"}
+                          </td>
+                          <td>
+                            {overrides.has(e.id) ? "Override" : "Default"}
+                          </td>
+                          <td>
+                            <button type="button" onClick={() => choose(e.id)}>
+                              Edit shift
+                            </button>
+                            {overrides.has(e.id) && (
                               <button
                                 type="button"
-                                onClick={() => choose(e.id)}
+                                onClick={() => {
+                                  const m = new Map(overrides);
+                                  m.delete(e.id);
+                                  change(m);
+                                }}
                               >
-                                Edit shift
+                                Use default
                               </button>
-                              {overrides.has(e.id) && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const m = new Map(overrides);
-                                    m.delete(e.id);
-                                    change(m);
-                                  }}
-                                >
-                                  Use default
-                                </button>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

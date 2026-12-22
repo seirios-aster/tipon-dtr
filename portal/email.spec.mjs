@@ -87,7 +87,7 @@ test.describe("Staff email codes", () => {
         }
         await code.fill("01234567");
         await btn("Verify code").click();
-        if (member) await expect(btn("New cutoff")).toBeVisible();
+        if (member) await expect(btn("Import biometric logs")).toBeVisible();
         else {
           await expect(page.getByRole("alert")).toContainText(
             "doesn’t have Tipon staff access",
@@ -95,7 +95,7 @@ test.describe("Staff email codes", () => {
           expect(signedOut).toBe(true);
           await btn("Change email").click();
           await expect(page.getByRole("alert")).toHaveCount(0);
-          await expect(btn("New cutoff")).toHaveCount(0);
+          await expect(btn("Import biometric logs")).toHaveCount(0);
         }
         expect(checks.at(-1)).toMatchObject({
           email: user.email,

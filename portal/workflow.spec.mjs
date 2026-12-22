@@ -134,11 +134,16 @@ test("Delegate correction rights, review a proposal and download both upload fil
       await field("Work email").fill(email);
       await page.locator("input[name=password]").fill("fictional-test");
       await btn("Sign in").click();
-      await expect(btn("New cutoff")).toBeVisible();
+      await expect(btn("Import biometric logs")).toBeVisible();
     }
     async function signOut() {
       await btn("Back to cutoffs").click();
+      const reloaded = page.waitForEvent(
+        "framenavigated",
+        (frame) => frame === page.mainFrame(),
+      );
       await btn("Sign out").click();
+      await reloaded;
       await expect(field("Work email")).toBeVisible();
     }
     const day = "2026-12-01";
@@ -152,7 +157,7 @@ test("Delegate correction rights, review a proposal and download both upload fil
     await btn("Save permissions").click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await btn("Cutoffs").click();
-    await btn("Employees & schedules").click();
+    await btn("Employees").click();
     await btn("Add employee").click();
     await field("Biometric No.").fill("01");
     await field("Member ID").fill("123");
@@ -165,7 +170,7 @@ test("Delegate correction rights, review a proposal and download both upload fil
     await signOut();
     await signIn(staff);
     await expect(btn("Access")).toHaveCount(0);
-    await btn("New cutoff").click();
+    await btn("Import biometric logs").click();
     await field("Biometric file").setInputFiles({
       name: "file.csv",
       mimeType: "text/csv",
@@ -185,7 +190,7 @@ test("Delegate correction rights, review a proposal and download both upload fil
     await expect(btn("Approve request for 01 on " + day)).toHaveCount(0);
     await signOut();
     await signIn(admin);
-    await btn("Employees & schedules").click();
+    await btn("Employees").click();
     await nav("Schedules");
     await page.getByRole("tab", { name: "Shifts" }).click();
     await field("Shift name").fill("Day shift");
@@ -250,7 +255,7 @@ test("Delegate correction rights, review a proposal and download both upload fil
         }),
       ],
     );
-    await btn("New cutoff").click();
+    await btn("Import biometric logs").click();
     await field("Biometric file").setInputFiles({
       name: "shift.DAT",
       mimeType: "application/octet-stream",
@@ -317,6 +322,23 @@ test("Delegate correction rights, review a proposal and download both upload fil
     await expect(btn("Schedule (.xlsx)")).toBeEnabled();
     await page.reload();
     await expect(btn("Timekeeping (.xlsx)")).toBeEnabled();
+    const combined = page.getByRole("region", {
+      name: "Combined upload preview",
+    });
+    await combined.getByRole("button", { name: "Filter Member ID" }).click();
+    await page.getByRole("checkbox", { name: "9876" }).uncheck();
+    await btn("Apply").click();
+    await expect(combined).not.toContainText("River Sample");
+    for (const name of ["Schedule (.xlsx)", "Timekeeping (.xlsx)"]) {
+      const [dl] = await Promise.all([
+        page.waitForEvent("download"),
+        btn(name).click(),
+      ]);
+      const book = await new Excel.Workbook().xlsx.readFile(await dl.path());
+      expect(book.worksheets[0].getColumn(1).values.slice(2)).toEqual([
+        9876, 9876, 123, 123,
+      ]);
+    }
     expect(errors).toEqual([]);
   } finally {
     await cleanup();

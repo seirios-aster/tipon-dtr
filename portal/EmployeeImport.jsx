@@ -1,3 +1,4 @@
+import { useGrid } from "../Grid.jsx";
 import React, { useState, useRef } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Download, Upload, X } from "lucide-react";
@@ -18,6 +19,15 @@ export function EmployeeImport({ workspace, busy, lock, done }) {
   const [error, fail] = useState("");
   const input = useRef(null);
   const { client, roster, isAdmin } = workspace;
+  const grid = useGrid(
+    batch ? [...batch.list.people] : [],
+    [
+      ["Biometric No.", (r) => r[0]],
+      ["Member ID", (r) => r[1].memberId],
+      ["Member Name", (r) => r[1].name],
+    ],
+    { scope: !!batch },
+  );
   function toggle(value) {
     if (busy) return;
     setBatch(null);
@@ -114,6 +124,8 @@ export function EmployeeImport({ workspace, busy, lock, done }) {
                 {batch.list.people.size - batch.matched} new · {batch.matched}{" "}
                 matching IDs
               </strong>
+              {grid.chips}
+              {grid.active && <p>Import includes all rows in the file.</p>}
               <div
                 className="my-3 max-h-52 overflow-auto"
                 tabIndex={0}
@@ -121,15 +133,9 @@ export function EmployeeImport({ workspace, busy, lock, done }) {
                 aria-label="Employee preview"
               >
                 <table>
-                  <thead>
-                    <tr>
-                      <th>Biometric No.</th>
-                      <th>Member ID</th>
-                      <th>Member Name</th>
-                    </tr>
-                  </thead>
+                  {grid.header}
                   <tbody>
-                    {[...batch.list.people].map(([id, p]) => (
+                    {grid.rows.map(([id, p]) => (
                       <tr key={id}>
                         <td>{id}</td>
                         <td>{p.memberId || "—"}</td>

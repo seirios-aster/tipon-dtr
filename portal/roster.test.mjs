@@ -301,7 +301,26 @@ test("Device matching uses Biometric No. and the original Member ID survives cut
     attendance: p_attendance,
     decisions: [],
   });
-  const report = masterReport(restored.run.result, config, new Set());
+  const renamed = { ...client, name: "Renamed" };
+  const snapshot = {
+    client_id: client.id,
+    starts: date,
+    ends: date,
+    attendance: p_attendance,
+    decisions: [],
+  };
+  const after = restore(renamed, snapshot);
+  assert.equal(after.config.name, "Renamed");
+  assert.equal(
+    after.run.result.rows[0].rawRegular,
+    restored.run.result.rows[0].rawRegular,
+  );
+  assert.equal(p_attendance.employees[0][2], client.name);
+  assert.throws(
+    () => restore({ ...renamed, id: "other" }, snapshot),
+    /Client mismatch/,
+  );
+  const report = masterReport(after.run.result, config, new Set());
   for (const sheet of ["Summary", "Daily records", "Scan evidence"]) {
     assert.deepEqual(report[sheet][0].slice(0, 2), [
       "Biometric No.",

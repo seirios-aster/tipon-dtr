@@ -1,3 +1,4 @@
+import { useGrid } from "./Grid.jsx";
 import { breakOverlap } from "./pay.mjs";
 import { ReviewTotals } from "./ReviewTotals.jsx";
 import "./register.css";
@@ -62,26 +63,32 @@ function simulate(r, policy, approved) {
   const otOK = approved[r.line] ? r.rawOT : 0;
   return { ...r, unpaid, deduction, net, otOK, total: net + otOK };
 }
+
 function Comparison({ rows }) {
+  const grid = useGrid(
+    comparison.map(([label, file, raw]) => [
+      label,
+      ...compare(rows, file, raw),
+    ]),
+    [
+      "Before breaks",
+      "Paired rows",
+      "Workbook",
+      "Raw scans",
+      "Scans − file",
+    ].map((h, i) => [
+      h,
+      (r) => r[i],
+      i === 0 ? null : i === 1 ? "number" : "minutes",
+    ]),
+  );
   return (
     <div className="scroll">
+      {grid.chips}
       <table>
-        <thead>
-          <tr>
-            {[
-              "Before breaks",
-              "Paired rows",
-              "Workbook",
-              "Raw scans",
-              "Scans − file",
-            ].map((h) => (
-              <th key={h}>{h}</th>
-            ))}
-          </tr>
-        </thead>
+        {grid.header}
         <tbody>
-          {comparison.map(([label, file, raw]) => {
-            const [n, a, b, d] = compare(rows, file, raw);
+          {grid.rows.map(([label, n, a, b, d]) => {
             return (
               <tr key={label}>
                 <td>{label}</td>
@@ -402,12 +409,39 @@ export function RegisterReview({ data, clientConfig: config, onExport }) {
   const lengths = [...new Set(rows.filter(clearRow).map((r) => r.span))].sort(
     (a, b) => a - b,
   );
-  const visible = focused.filter(
+  const candidates = focused.filter(
     (r) =>
       matches(r, view) &&
       r.id.toLowerCase().includes(query.trim().toLowerCase()),
   );
   const ready = rows.filter((r) => num(r.total));
+  const grid = useGrid(
+    candidates,
+    [
+      ["Employee / row", (r) => r.id],
+      ["Work date", (r) => r.date, "date"],
+      [
+        "File → scans",
+        (r) => [r.inTime, r.outTime, r.rawIn, r.rawOut].join(" · "),
+      ],
+      ["File K → raw", (r) => fmt(r.fileK) + " → " + fmt(r.rawRegular)],
+      ["File OT → raw", (r) => fmt(r.ot) + " → " + fmt(r.rawOT)],
+      [
+        "Review",
+        (r) =>
+          r.hold
+            ? "Held"
+            : reason(r)
+              ? "Review"
+              : r.paired
+                ? "Paired"
+                : "No shift",
+      ],
+      ["Scenario", (r) => r.total, "minutes"],
+    ],
+    { resetPage: move },
+  );
+  const visible = grid.rows;
   const pageSize = 40;
   function reset() {
     move(0);
@@ -707,23 +741,10 @@ export function RegisterReview({ data, clientConfig: config, onExport }) {
               }}
             />
           </div>
+          {grid.chips}
           <div className="scroll">
             <table className="reg-daily">
-              <thead>
-                <tr>
-                  {[
-                    "Employee / row",
-                    "Work date",
-                    "File → scans",
-                    "File K → raw",
-                    "File OT → raw",
-                    "Review",
-                    "Scenario",
-                  ].map((v) => (
-                    <th key={v}>{v}</th>
-                  ))}
-                </tr>
-              </thead>
+              {grid.header}
               <tbody>
                 {visible
                   .slice(page * pageSize, (page + 1) * pageSize)

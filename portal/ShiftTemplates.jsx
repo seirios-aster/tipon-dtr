@@ -1,3 +1,4 @@
+import { useGrid } from "../Grid.jsx";
 import React, { useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -76,6 +77,12 @@ function Templates({ workspace, busy, lock }) {
     formState: { errors },
   } = useForm({ defaultValues: empty, resolver: zodResolver(schema) });
   const list = workspace.roster.templates || [];
+  const shifts = useGrid(list, [
+    ["Shift name", (r) => r.name],
+    ["Shift code", (r) => r.schedule_id],
+    ["Start", (r) => r.starts, "time"],
+    ["End", (r) => r.ends, "time"],
+  ]);
   function start(row) {
     reset({ ...empty, ...row, schedule_id: row?.schedule_id || "" });
     edit(row);
@@ -117,7 +124,9 @@ function Templates({ workspace, busy, lock }) {
         numeric shift code from the receiving system for Excel exports. Edits
         leave assigned hours and processed cutoffs unchanged.
       </p>
-      {list.map((t) => (
+      {list.length > 0 && shifts.toolbar}
+      {shifts.chips}
+      {shifts.rows.map((t) => (
         <div key={t.id} className="flex flex-wrap items-center gap-2 py-2">
           <div className="mr-auto min-w-0 wrap-anywhere">
             <strong>
@@ -304,6 +313,16 @@ function Assignment({ workspace, master, busy, lock, list, done }) {
       .toLowerCase()
       .includes(filter.trim().toLowerCase()),
   );
+  const grid = useGrid(
+    plan?.preview || [],
+    [
+      ["Employee", (r) => r.name + " · " + r.id],
+      ["Date", (r) => r.day, "date"],
+      ["Current", ({ old }) => (old?.[2] ? hours(old[2], old[3]) : old?.[5])],
+      ["Action", (r) => r.action],
+    ],
+    { scope: !!plan },
+  );
   function check() {
     const next = planShifts(
       roster,
@@ -474,6 +493,11 @@ function Assignment({ workspace, master, busy, lock, list, done }) {
               replacements · {plan.preview.length - plan.changes.shifts.length}{" "}
               skipped
             </strong>
+            {grid.chips}
+            {grid.active && (
+              <p>Applying shifts includes all planned changes.</p>
+            )}
+            <div className="sm:hidden">{grid.toolbar}</div>
             <div
               className="mg-table assignment-preview mt-4 max-h-[42dvh]! overflow-auto"
               role="region"
@@ -481,16 +505,9 @@ function Assignment({ workspace, master, busy, lock, list, done }) {
               aria-label="Assignment preview"
             >
               <table>
-                <thead>
-                  <tr>
-                    <th>Employee</th>
-                    <th>Date</th>
-                    <th>Current</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
+                {grid.header}
                 <tbody>
-                  {plan.preview.map(({ id, day, name, old, action }) => (
+                  {grid.rows.map(({ id, day, name, old, action }) => (
                     <tr key={id + day}>
                       <td>
                         {name}

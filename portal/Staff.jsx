@@ -1,3 +1,5 @@
+import { RecordDialog } from "../RecordDialog.jsx";
+import { useGrid } from "../Grid.jsx";
 import { DailyShifts } from "./DailyShifts.jsx";
 import { Uploads } from "./Uploads.jsx";
 import { useConfirmation } from "../Confirmation.jsx";
@@ -11,13 +13,14 @@ import {
   Building2,
   Search,
   CalendarDays,
-  X,
   Check,
   ClipboardList,
   History,
   LogOut,
   LockKeyhole,
-  Plus,
+  Fingerprint,
+  Users,
+  Settings2,
   UserRoundCog,
   Trash2,
   Eye,
@@ -235,123 +238,6 @@ async function directory(user) {
   return { user, role, clients, periods, staff, assignments, changes };
 }
 
-function AddRecord({ kind, add, busy }) {
-  const people = kind === "Timekeeper email";
-  const [open, show] = useState(false);
-  const title = people ? "Add timekeeper" : "Add client";
-  const Icon = people ? UserRoundCog : Building2;
-  const errorId = React.useId();
-  const {
-    register,
-    setError,
-    setFocus,
-    handleSubmit,
-    reset,
-    formState: { errors, isSubmitting },
-  } = useForm({
-    defaultValues: { value: "" },
-    resolver: zodResolver(
-      z.object({
-        value: people
-          ? credentials.shape.email
-          : z
-              .string()
-              .trim()
-              .min(1, "Enter a client name.")
-              .max(60, "Use up to 60 characters.")
-              .transform((s) => s.replace(/\s+/g, " ")),
-      }),
-    ),
-  });
-  const saving = busy || isSubmitting;
-  function change(next) {
-    if (saving) return;
-    reset();
-    show(next);
-  }
-  return (
-    <Dialog.Root open={open} onOpenChange={change}>
-      <Dialog.Trigger asChild>
-        <button className="quiet" disabled={busy}>
-          <Plus />
-          {title}
-        </button>
-      </Dialog.Trigger>
-      <Dialog.Portal>
-        <Dialog.Overlay className="shade" />
-        <Dialog.Content
-          className="modal staff-add"
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            setFocus("value");
-          }}
-          onInteractOutside={(e) => e.preventDefault()}
-        >
-          <div className="line">
-            <Dialog.Title className="flex items-center gap-3">
-              <Icon />
-              {title}
-            </Dialog.Title>
-            <Dialog.Close asChild>
-              <button className="plain" aria-label="Close" disabled={saving}>
-                <X />
-              </button>
-            </Dialog.Close>
-          </div>
-          <Dialog.Description>
-            {people
-              ? "Use an existing verified account. Assign clients separately after adding the timekeeper. No invitation is sent."
-              : "This client will have its own employees, shifts and cutoffs."}
-          </Dialog.Description>
-          <form
-            noValidate
-            onSubmit={handleSubmit(async ({ value }) => {
-              const ok = await add(value, (message) =>
-                setError("value", { message }, { shouldFocus: true }),
-              );
-              if (ok) show(false);
-            })}
-          >
-            <label>
-              {kind}
-              <input
-                autoComplete="off"
-                readOnly={saving}
-                type={people ? "email" : "text"}
-                placeholder={
-                  people ? "name@company.com" : "Enter the company name"
-                }
-                aria-invalid={!!errors.value}
-                aria-describedby={errors.value ? errorId : undefined}
-                {...register("value")}
-              />
-            </label>
-            {errors.value && (
-              <small className="block mt-2" id={errorId} role="alert">
-                {errors.value.message}
-              </small>
-            )}
-            <div className="dialog-actions">
-              <Dialog.Close asChild>
-                <button type="button" disabled={saving}>
-                  Cancel
-                </button>
-              </Dialog.Close>
-              <button className="primary" disabled={saving}>
-                {saving
-                  ? "Adding…"
-                  : people
-                    ? "Add timekeeper"
-                    : "Create client"}
-              </button>
-            </div>
-          </form>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
-  );
-}
-
 function DeleteClient({ client, assigned, hasCutoffs, busy, remove }) {
   const blocked = hasCutoffs
     ? "Clients with saved cutoffs cannot be deleted."
@@ -359,7 +245,11 @@ function DeleteClient({ client, assigned, hasCutoffs, busy, remove }) {
       ? "Unassign this client’s timekeepers under Access before deleting it."
       : "";
   return (
-    <div className="staff-delete">
+    <details className="staff-delete">
+      <summary>
+        <Settings2 />
+        Client settings
+      </summary>
       {blocked && <p id="client-delete-reason">{blocked}</p>}
       <Dialog.Root>
         <Dialog.Trigger asChild>
@@ -396,7 +286,124 @@ function DeleteClient({ client, assigned, hasCutoffs, busy, remove }) {
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
-    </div>
+    </details>
+  );
+}
+
+const philippineDate = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Manila",
+});
+const dayLabel = (day) =>
+  new Date(day + "T00:00:00Z").toLocaleDateString("en-PH", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+function SavedCutoffs({ records, open, busy }) {
+  const [term, search] = useState("");
+  const grid = useGrid(
+    records.filter((p) =>
+      [p.starts, p.ends, dayLabel(p.starts), dayLabel(p.ends)]
+        .join(" ")
+        .toLowerCase()
+        .includes(term.trim().toLowerCase()),
+    ),
+    [
+      ["From", (p) => p.starts, "date"],
+      ["Through", (p) => p.ends, "date"],
+      [
+        "Updated",
+        (p) => philippineDate.format(new Date(p.updated_at)),
+        "date",
+        null,
+        (p) => Date.parse(p.updated_at),
+      ],
+      ["Revision", (p) => p.revision, "number"],
+      ["", null],
+    ],
+  );
+  return (
+    <section className="staff-saved">
+      <div className="line">
+        <h3>
+          Saved cutoffs <span>{records.length}</span>
+        </h3>
+        {records.length > 0 && (
+          <label className="mg-search">
+            <Search />
+            <input
+              type="search"
+              aria-label="Search cutoffs"
+              placeholder="Search dates"
+              value={term}
+              onChange={(e) => search(e.target.value)}
+            />
+          </label>
+        )}
+      </div>
+      {!records.length ? (
+        <div className="staff-empty">
+          <CalendarDays />
+          <div>
+            <strong>No saved cutoffs yet</strong>
+            <p>
+              Check the employee list, then import biometric logs. Processed
+              cutoffs will appear here.
+            </p>
+          </div>
+        </div>
+      ) : (
+        <>
+          {grid.chips}
+          <div className="cutoff-mobile-controls">{grid.toolbar}</div>
+          <div
+            className="scroll"
+            role="region"
+            aria-label="Saved cutoffs"
+            tabIndex={0}
+          >
+            <table>
+              {grid.header}
+              <tbody>
+                {grid.rows.map((p) => (
+                  <tr key={p.id}>
+                    <td>{dayLabel(p.starts)}</td>
+                    <td>
+                      <span className="cutoff-mobile-controls"> – </span>
+                      {dayLabel(p.ends)}
+                    </td>
+                    <td>{when.format(new Date(p.updated_at))}</td>
+                    <td>
+                      <span className="cutoff-mobile-controls">Revision </span>
+                      {p.revision}
+                    </td>
+                    <td>
+                      <button
+                        className="quiet"
+                        aria-label={
+                          "Open " +
+                          p.starts +
+                          " – " +
+                          p.ends +
+                          " Revision " +
+                          p.revision
+                        }
+                        disabled={busy}
+                        onClick={() => open(p)}
+                      >
+                        Open <ArrowRight />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {!grid.rows.length && !grid.active && <p>No matching cutoffs.</p>}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -432,9 +439,40 @@ function Directory({
         ]
       : []),
   ];
+  const activity = useGrid(changes, [
+    [
+      "Time",
+      (r) => philippineDate.format(new Date(r.happened_at)),
+      "date",
+      null,
+      (r) => Date.parse(r.happened_at),
+    ],
+    ["Action", (r) => r.action],
+    ["Record", (r) => r.resource.replace("tipon_", "")],
+    [
+      "Account ID",
+      (r) => (r.actor === user.id ? "You" : r.actor || "Database setup"),
+    ],
+  ]);
+  const access = useGrid(
+    staff.filter((s) => !s.is_admin),
+    [
+      ["Timekeeper", (r) => r.email],
+      [
+        "Access",
+        (r) =>
+          assignments.some(
+            (a) => a.email === r.email && a.client_id === client?.id,
+          )
+            ? "Assigned"
+            : "Unassigned",
+      ],
+    ],
+    { scope: client?.id },
+  );
   const [query, search] = useState("");
   const list = React.useRef(null);
-  const searchable = clients.length > 5;
+  const searchable = clients.length > 1;
   const visible = searchable
     ? clients.filter((c) =>
         c.name.toLowerCase().includes(query.trim().toLowerCase()),
@@ -485,12 +523,7 @@ function Directory({
       <main className="wrap">
         <div className="mg-welcome">
           <div className="mg-kicker">Staff workspace</div>
-          <h1>Client timekeeping</h1>
-          <p>
-            {role.is_admin
-              ? "Manage access and review attendance for each cutoff."
-              : "Prepare employee schedules and biometric records for your assigned clients."}
-          </p>
+          <h1>Timekeeping</h1>
         </div>
         <nav aria-label="Staff tools">
           {tabs.map(([name, Icon]) => (
@@ -511,18 +544,12 @@ function Directory({
           <section className="card">
             <h2>Latest 50 changes</h2>
             <p>Philippine time · Admin access only</p>
+            {activity.chips}
             <div className="scroll" tabIndex={0}>
               <table>
-                <thead>
-                  <tr>
-                    <th>Time</th>
-                    <th>Action</th>
-                    <th>Record</th>
-                    <th>Account ID</th>
-                  </tr>
-                </thead>
+                {activity.header}
                 <tbody>
-                  {changes.map((c) => (
+                  {activity.rows.map((c) => (
                     <tr key={c.id}>
                       <td>{when.format(new Date(c.happened_at))}</td>
                       <td>{c.action}</td>
@@ -544,7 +571,7 @@ function Directory({
               <div className="line">
                 <h2>Clients</h2>
                 {role.is_admin && (
-                  <AddRecord
+                  <RecordDialog
                     kind="Client name"
                     busy={busy}
                     add={async (name, onError) => {
@@ -610,61 +637,78 @@ function Directory({
               {!client ? (
                 <p>
                   {role.is_admin
-                    ? "No clients yet. Add a client to start a cutoff."
+                    ? "Add a client to set up employees and import biometric logs."
                     : "Ask your administrator for a client assignment."}
                 </p>
               ) : tab === "Cutoffs" ? (
                 <>
-                  <div className="line">
-                    <h2>{client.name}</h2>
+                  <div className="staff-client-head line">
+                    <div className="staff-title">
+                      <h2>{client.name}</h2>
+                      {role.is_admin && (
+                        <RecordDialog
+                          key={client.id}
+                          original={client.name}
+                          busy={busy}
+                          add={async (name, onError) => {
+                            const ok = await update(
+                              db
+                                .from("tipon_clients")
+                                .update({ name })
+                                .eq("id", client.id)
+                                .eq("name", client.name)
+                                .select("id")
+                                .single(),
+                              onError,
+                            );
+                            if (ok) {
+                              search("");
+                              pick(client.id);
+                            }
+                            return ok;
+                          }}
+                        />
+                      )}
+                    </div>
                     <button
                       disabled={busy}
                       className="primary"
                       onClick={() => open(client, null, true)}
                     >
-                      <Plus />
-                      New cutoff
+                      <Fingerprint />
+                      Import biometric logs
                     </button>
                   </div>
-                  <button
-                    className="quiet mt-3"
-                    disabled={busy}
-                    onClick={() => open(client)}
-                  >
-                    <UserRoundCog /> Employees &amp; schedules
-                  </button>
-                  {!records.length ? (
-                    <div className="staff-empty">
-                      <CalendarDays />
-                      <div>
-                        <strong>No cutoffs yet</strong>
-                        <p>
-                          Set up employees and shifts, then start a new cutoff
-                          to import biometric logs.
-                        </p>
-                      </div>
-                    </div>
-                  ) : (
-                    <h3 className="staff-subhead">Saved cutoffs</h3>
-                  )}
-                  {records.map((p) => (
+                  <div className="staff-shortcuts">
                     <button
-                      className="staff-period"
                       disabled={busy}
-                      key={p.id}
-                      onClick={() => open(client, p)}
+                      onClick={() => open(client, null, false, "Employees")}
+                      aria-label="Employees"
                     >
-                      <CalendarDays />
+                      <Users />
                       <span>
-                        {p.starts} – {p.ends}
-                        <em>
-                          Revision {p.revision} ·{" "}
-                          {when.format(new Date(p.updated_at))}
-                        </em>
+                        Employees<em>Manage the employee list</em>
                       </span>
                       <ArrowRight />
                     </button>
-                  ))}
+                    <button
+                      disabled={busy}
+                      onClick={() => open(client, null, false, "Schedules")}
+                      aria-label="Schedules"
+                    >
+                      <CalendarDays />
+                      <span>
+                        Schedules<em>Set up shifts and assignments</em>
+                      </span>
+                      <ArrowRight />
+                    </button>
+                  </div>
+                  <SavedCutoffs
+                    key={"cutoffs-" + client.id}
+                    records={records}
+                    open={(p) => open(client, p)}
+                    busy={busy}
+                  />
                   {role.is_admin && (
                     <DeleteClient
                       key={client.id}
@@ -682,7 +726,7 @@ function Directory({
                 <>
                   <div className="line">
                     <h2>Access to {client.name}</h2>
-                    <AddRecord
+                    <RecordDialog
                       kind="Timekeeper email"
                       busy={busy}
                       add={(email, onError) =>
@@ -699,75 +743,75 @@ function Directory({
                     requests by default. Adjust permissions for this client
                     only.
                   </p>
-                  {staff
-                    .filter((r) => !r.is_admin)
-                    .map(({ email }) => {
-                      const assigned = assignments.find(
-                        (a) => a.email === email && a.client_id === client.id,
-                      );
-                      const table = db.from("tipon_assignments");
-                      const pair = { email, client_id: client.id };
-                      return (
-                        <div className="staff-person" key={email}>
-                          <span>{email}</span>
-                          <button
-                            disabled={busy}
-                            aria-label={
-                              (assigned ? "Unassign " : "Assign ") + email
-                            }
-                            aria-pressed={!!assigned}
-                            onClick={() =>
+                  {staff.some((s) => !s.is_admin) && access.toolbar}
+                  {access.chips}
+                  {access.rows.map(({ email }) => {
+                    const assigned = assignments.find(
+                      (a) => a.email === email && a.client_id === client.id,
+                    );
+                    const table = db.from("tipon_assignments");
+                    const pair = { email, client_id: client.id };
+                    return (
+                      <div className="staff-person" key={email}>
+                        <span>{email}</span>
+                        <button
+                          disabled={busy}
+                          aria-label={
+                            (assigned ? "Unassign " : "Assign ") + email
+                          }
+                          aria-pressed={!!assigned}
+                          onClick={() =>
+                            update(
+                              assigned
+                                ? table.delete().match(pair)
+                                : table.insert(pair),
+                            )
+                          }
+                        >
+                          {assigned ? "Unassign" : "Assign"}
+                        </button>
+                        {assigned && (
+                          <Permissions
+                            key={client.id + email}
+                            assignment={assigned}
+                            client={client}
+                            busy={busy}
+                            save={(current, values) =>
                               update(
-                                assigned
-                                  ? table.delete().match(pair)
-                                  : table.insert(pair),
+                                table
+                                  .update(values)
+                                  .match({ ...pair, ...current })
+                                  .select("email")
+                                  .single(),
                               )
                             }
-                          >
-                            {assigned ? "Unassign" : "Assign"}
-                          </button>
-                          {assigned && (
-                            <Permissions
-                              key={client.id + email}
-                              assignment={assigned}
-                              client={client}
-                              busy={busy}
-                              save={(current, values) =>
+                          />
+                        )}
+                        <button
+                          disabled={busy}
+                          aria-label={"Remove staff " + email}
+                          onClick={() =>
+                            ask({
+                              title: "Remove timekeeper?",
+                              description:
+                                email +
+                                " will lose staff access to all clients.",
+                              action: "Remove staff",
+                              onConfirm: () =>
                                 update(
-                                  table
-                                    .update(values)
-                                    .match({ ...pair, ...current })
-                                    .select("email")
-                                    .single(),
-                                )
-                              }
-                            />
-                          )}
-                          <button
-                            disabled={busy}
-                            aria-label={"Remove staff " + email}
-                            onClick={() =>
-                              ask({
-                                title: "Remove timekeeper?",
-                                description:
-                                  email +
-                                  " will lose staff access to all clients.",
-                                action: "Remove staff",
-                                onConfirm: () =>
-                                  update(
-                                    db
-                                      .from("tipon_staff")
-                                      .delete()
-                                      .eq("email", email),
-                                  ),
-                              })
-                            }
-                          >
-                            Remove staff
-                          </button>
-                        </div>
-                      );
-                    })}
+                                  db
+                                    .from("tipon_staff")
+                                    .delete()
+                                    .eq("email", email),
+                                ),
+                            })
+                          }
+                        >
+                          Remove staff
+                        </button>
+                      </div>
+                    );
+                  })}
                 </>
               )}
             </section>

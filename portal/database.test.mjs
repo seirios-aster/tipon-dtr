@@ -735,3 +735,42 @@ test("Fill only missing IDs on a saved outage while preserving corrected hours a
   await sql("update tipon_shift_templates set schedule_id='8'");
   await assert.rejects(fill(4), /No matching/);
 });
+
+test("Client names are admin-only, unique and retain assigned access and identity", async (t) => {
+  const { sql, rows, login } = await database(t);
+  await sql(
+    "insert into tipon_staff(email,is_admin) values ('admin@example.test',true),('staff@example.test',false); insert into tipon_assignments(client_id,email) select id,'staff@example.test' from tipon_clients",
+  );
+  await login(2);
+  const [original] = await rows("select id,name from tipon_clients");
+  assert.deepEqual(
+    await rows("update tipon_clients set name='Blocked' returning id"),
+    [],
+  );
+  await login(1);
+  await sql("insert into tipon_clients(name) values ('Other client')");
+  await assert.rejects(
+    sql("update tipon_clients set name='other CLIENT' where name='Froneri'"),
+    /unique/,
+  );
+  await assert.rejects(
+    sql("update tipon_clients set id=gen_random_uuid()"),
+    /permission denied/,
+  );
+  assert.deepEqual(
+    await rows(
+      "update tipon_clients set name='New name' where name='Froneri' returning id",
+    ),
+    [{ id: original.id }],
+  );
+  assert.deepEqual(
+    await rows(
+      "update tipon_clients set name='Stale' where name='Froneri' returning id",
+    ),
+    [],
+  );
+  await login(2);
+  assert.deepEqual(await rows("select id,name from tipon_clients"), [
+    { id: original.id, name: "New name" },
+  ]);
+});

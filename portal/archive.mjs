@@ -99,11 +99,17 @@ export function restore(client, period, details) {
       { name, rate, check },
     ]),
   );
+  // The stored label may predate a rename. Only trust the current label for a matching client UUID.
+  if (period.client_id != null && period.client_id !== client.id)
+    throw Error("Client mismatch");
   const sheets = masterSheets(null, client.name);
   for (const row of employees) {
     const rate = rates.get(row[0]);
     sheets.Employees.push([
-      ...row.slice(0, 4),
+      row[0],
+      row[1],
+      period.client_id && period.client_id === client.id ? client.name : row[2],
+      row[3],
       ...(rate && rate.name === row[1] ? [rate.rate, rate.check] : [null, ""]),
       row[4] || "",
     ]);
