@@ -547,7 +547,7 @@ function App() {
                       disabled={busy || !!(logs || shifts || template)}
                       {...register("name")}
                     >
-                      <option value="" disabled>
+                      <option value="" disabled hidden>
                         Select client
                       </option>
                       {clients.map((name) => (
@@ -569,7 +569,7 @@ function App() {
                         },
                       })}
                     >
-                      <option value="" disabled>
+                      <option value="" disabled hidden>
                         Select cutoff
                       </option>
                       {cutoffOptions.map((value) => (
