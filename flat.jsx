@@ -1,9 +1,10 @@
+import { ReviewTotals } from "./ReviewTotals.jsx";
 import React, { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowRight, CalendarClock, Download, FileCheck2 } from "lucide-react";
-import { columns, convert, detect, saveBook } from "./excel.mjs";
+import { columns, convert, detect, filePreview, saveBook } from "./excel.mjs";
 import { parseScans } from "./imports.mjs";
 import { stats, localDay, weekday } from "./hours.mjs";
 import { periodFor, cutoffOptions } from "./cutoff.mjs";
@@ -42,6 +43,45 @@ function makeRoster(rows, header, map, daily, order, schedules) {
   const { result, duplicates } = parseScans(csv, employees, Date.now());
   if (!result.length) throw Error("No complete shifts found.");
   return { employees, result, duplicates, supplied: !!schedules };
+}
+
+function FilePreview({ rows, header }) {
+  const preview = filePreview(rows, header);
+  if (!preview) return null;
+  const { headings, records, truncated } = preview;
+  return (
+    <div className="rounded-xl bg-slate-50 border border-solid border-slate-200 px-4 py-3 my-5">
+      <div className="flex flex-wrap items-center gap-2 font-semibold text-sm mb-2">
+        <FileCheck2 className="text-emerald-600" />
+        File preview
+        <span className="text-slate-600 font-normal text-xs">
+          First 3 rows{truncated && " · first 250 columns"}
+        </span>
+      </div>
+      <div className="overflow-x-auto">
+        <table aria-label="File preview">
+          <thead>
+            <tr>
+              {headings.map((field, i) => (
+                <th key={i} scope="col">
+                  {field || `Column ${i + 1}`}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {records.map((row, i) => (
+              <tr key={i}>
+                {row.map((cell, j) => (
+                  <td key={j}>{cell}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
 }
 
 function Mapper({ rows, onReady, schedules }) {
@@ -100,7 +140,7 @@ function Mapper({ rows, onReady, schedules }) {
           </select>
         </label>
       </div>
-      <h3>Match columns</h3>
+      <h3>Column assignments</h3>
       <div className="mapping">
         {columns(daily).map(([k, title, required]) => (
           <label key={k}>
@@ -123,6 +163,7 @@ function Mapper({ rows, onReady, schedules }) {
           </label>
         ))}
       </div>
+      <FilePreview rows={rows} header={header} />
       <p>
         {daily
           ? "An earlier time out is treated as next day."
@@ -493,20 +534,14 @@ function Results({ calculated, config, onExport, edit, sheet, supplied }) {
           </p>
         )
       )}
-      <p>
-        For flat files, potential OT includes early arrivals, late departures
-        and rest-day work after breaks, rounded down to {config.otStep}-minute
-        blocks. Only checked OT counts. The {config.grace}-minute grace period
-        changes the late marker only.
-      </p>
-      <div className="flat-totals">
-        <b>
-          {rows.length} {rows.length === 1 ? "shift" : "shifts"}
-        </b>
-        <span>Regular {total("regular")}</span>
-        <span>Approved OT {total("approved")}</span>
-        <b>Total {total("payable")}</b>
-      </div>
+      <ReviewTotals
+        items={[
+          ["Shifts", rows.length],
+          ["Regular hours", total("regular")],
+          ["Approved OT", total("approved")],
+          ["Total hours", total("payable")],
+        ]}
+      />
       <div className="scroll">
         <table>
           <thead>
@@ -532,7 +567,17 @@ function Results({ calculated, config, onExport, edit, sheet, supplied }) {
                 <td>{r.code}</td>
                 <td>
                   {r.date}
-                  <em className={r.mismatch ? "warn" : ""}>{r.status}</em>
+                  <em>
+                    <span
+                      className={
+                        r.status === "On time"
+                          ? "rounded bg-emerald-50 px-2 py-0.5 text-emerald-700 font-semibold"
+                          : "rounded bg-amber-50 px-2 py-0.5 text-amber-800 font-semibold"
+                      }
+                    >
+                      {r.status}
+                    </span>
+                  </em>
                 </td>
                 <td>
                   {time(r.record.start)} – {time(r.record.end)}
@@ -578,6 +623,12 @@ function Results({ calculated, config, onExport, edit, sheet, supplied }) {
         </table>
       </div>
       {!visible.length && <p>No shifts match these filters.</p>}
+      <p>
+        Only checked overtime counts. Potential OT includes early arrivals, late
+        departures and rest-day work after breaks, rounded down to{" "}
+        {config.otStep}-minute blocks. The {config.grace}-minute grace period
+        only affects the late marker.
+      </p>
       <p>
         Export includes all IDs in the cutoff. Editing columns, shifts or the
         worksheet clears OT selections.
@@ -643,7 +694,7 @@ function Roster({ roster, config, onExport, back, sheet }) {
   }
   return (
     <>
-      <p>
+      <p className="text-xs">
         {roster.employees.length} employee{" "}
         {roster.employees.length === 1 ? "ID" : "IDs"} · {roster.result.length}{" "}
         {roster.result.length === 1 ? "shift" : "shifts"}
@@ -798,7 +849,12 @@ export function FlatReview({ sheets, config, onExport, schedules }) {
   const sheet = sheets[index];
   return (
     <section className="card flat-review">
-      <h2>Review attendance · {config.name}</h2>
+      <div className="flex items-center gap-3 flex-wrap">
+        <h2>{!roster ? "Match your columns" : "Attendance review"}</h2>
+        <span className="rounded-md bg-blue-50 px-3 py-1 text-blue-700 text-sm font-semibold">
+          {config.name}
+        </span>
+      </div>
       <p>
         {schedules
           ? "Schedules come from your file. Dated assignments override recurring shifts."

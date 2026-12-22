@@ -6,6 +6,7 @@ import Excel from "exceljs";
 import { periodFor } from "./cutoff.mjs";
 import {
   readBook,
+  filePreview,
   convert,
   detect,
   readRegister,
@@ -619,4 +620,31 @@ test("CSV round trip keeps all original timestamps and never fills deleted punch
     /does not match/,
   );
   assert.deepEqual(readRegister(sheet).entries, full.entries);
+});
+
+test("File preview keeps sparse cells aligned and shows original Excel clock values", () => {
+  const rows = [
+    [],
+    ["ID", , "Time"],
+    ["001", , new Date("1899-12-30T08:04:23Z")],
+    ["002", 0, new Date("2025-01-01T17:15:10Z")],
+    ["003"],
+    ["004"],
+  ];
+  const preview = filePreview(rows, 2);
+  assert.deepEqual(preview.headings, ["ID", "", "Time"]);
+  assert.deepEqual(preview.records, [
+    ["001", "", "08:04:23"],
+    ["002", "0", "2025-01-01 17:15:10"],
+    ["003", "", ""],
+  ]);
+  assert.equal(filePreview(rows, 0), null);
+  assert.equal(
+    filePreview([["Date"], [new Date(NaN)]], 1).records[0][0],
+    "Invalid date",
+  );
+  const wide = [Array(251).fill("x")];
+  assert.equal(filePreview(wide, 1).headings.length, 250);
+  assert.equal(filePreview(wide, 1).truncated, true);
+  assert.equal(wide[0].length, 251);
 });

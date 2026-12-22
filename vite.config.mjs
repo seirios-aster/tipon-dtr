@@ -1,3 +1,4 @@
+import tailwindcss from "@tailwindcss/vite";
 import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 
@@ -5,6 +6,7 @@ import { defineConfig } from "vite";
 // starts from the source entry, independent of the last published build.
 export default defineConfig({
   plugins: [
+    tailwindcss(),
     {
       name: "source-entry",
       transformIndexHtml: {

@@ -1,3 +1,4 @@
+import tailwindcss from "@tailwindcss/vite";
 // Build the same app as a single HTML document that can run directly from disk.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -25,6 +26,7 @@ const { output: bundle } = await build({
   publicDir: false,
   logLevel: "error",
   plugins: [
+    tailwindcss(),
     {
       name: "embedded-public-assets",
       enforce: "pre",

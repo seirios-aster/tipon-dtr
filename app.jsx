@@ -199,7 +199,7 @@ function FileInput({ isSchedule = false, item, busy, onFile, remove }) {
           </span>
           <b>Drop biometric logs here</b>
           <span>Excel (.xlsx) or CSV · Up to 10 MB</span>
-          <span className="outline">
+          <span className="browse-label">
             <FolderOpen />
             Choose file
           </span>
@@ -403,6 +403,7 @@ function App() {
     note("Session cleared. You can start a new import.");
     window.scrollTo(0, 0);
   }
+  const step = dialog === "export" ? 3 : run ? 2 : 1;
   const onExport = () => open("export");
   function back() {
     setRun(null);
@@ -415,8 +416,18 @@ function App() {
         <div className="wrap bar">
           <div className="brand">
             <img src={import.meta.env.BASE_URL + "logo.webp"} alt="Tipon" />
-            <span>Timekeeping</span>
           </div>
+          <ol aria-label="Processing steps" className="progress">
+            {["Import files", "Review hours", "Export"].map((label, i) => (
+              <li
+                key={label}
+                aria-current={step === i + 1 ? "step" : undefined}
+              >
+                <b aria-hidden="true">{step > i + 1 ? <Check /> : i + 1}</b>
+                {label}
+              </li>
+            ))}
+          </ol>
           <div className="tools">
             <button className="plain guide" onClick={() => open("help")}>
               <CircleHelp />
@@ -474,7 +485,7 @@ function App() {
             <section className="hero">
               <div className="eyebrow">
                 <span />
-                ATTENDANCE PROCESSOR
+                TIPON / TIMEKEEPING
               </div>
               <h1>Daily time records</h1>
               <p>
@@ -489,7 +500,7 @@ function App() {
               </p>
             )}
             <form
-              className="card setup"
+              className="setup"
               onSubmit={handleSubmit(
                 (v) => start(v),
                 (errors) => {
@@ -503,7 +514,7 @@ function App() {
               <div className="setup-grid">
                 <div className="files">
                   <h2>
-                    <span>1</span> Attendance files
+                    <Files /> Attendance files
                   </h2>
                   <FileInput
                     item={logs}
@@ -609,7 +620,7 @@ function App() {
                 </div>
                 <div className="settings">
                   <h2>
-                    <span>2</span> Processing settings
+                    <SlidersHorizontal /> Processing settings
                   </h2>
                   <label>
                     Client name
@@ -651,7 +662,12 @@ function App() {
                   <details className="rules">
                     <summary>
                       <SlidersHorizontal />
-                      Time rules
+                      Time rules{" "}
+                      <span className="text-xs text-slate-500 font-normal">
+                        {watch("otStep")} min OT ·{" "}
+                        {Number.isFinite(watch("grace")) ? watch("grace") : "–"}{" "}
+                        min grace
+                      </span>
                       <ChevronDown />
                     </summary>
                     <div className="mapping">

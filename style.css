@@ -1,3 +1,6 @@
+@import "tailwindcss/theme.css";
+@import "tailwindcss/utilities.css" source(none);
+@source "./*.jsx";
 @font-face {
   font-family: Inter;
   src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2")
@@ -14,10 +17,10 @@
     system-ui,
     sans-serif;
   letter-spacing: -0.016em;
-  color: #152847;
-  background: #f4f7fc;
-  --blue: #105bcc;
-  --muted: #5e6f87;
+  color: #0e2344;
+  background: #eff4fa;
+  --blue: #0b59d5;
+  --muted: #536780;
   --line: #dfe6f0;
   --pale: #eff6ff;
   font-variant-numeric: tabular-nums;
@@ -84,7 +87,7 @@ svg {
   vertical-align: middle;
 }
 button,
-.outline,
+.browse-label,
 [role="menuitem"] {
   display: inline-flex;
   align-items: center;
@@ -99,7 +102,7 @@ button,
     color 0.17s;
 }
 button,
-.outline {
+.browse-label {
   min-height: 40px;
   padding: 0 15px;
   border: 1px solid #d3ddea;
@@ -191,7 +194,7 @@ input:read-only:not([type="checkbox"]) {
   background: #f6f9fe;
 }
 .wrap {
-  width: min(1096px, 91%);
+  width: min(1144px, 92%);
   margin: auto;
 }
 .line,
@@ -224,24 +227,13 @@ header {
   border-bottom: 1px solid var(--line);
 }
 .bar {
-  min-height: 78px;
-}
-.brand {
-  gap: 22px;
+  min-height: 70px;
 }
 .brand img {
-  width: 119px;
-}
-.brand span {
-  border-left: 1px solid #d7e0ef;
-  padding-left: 21px;
-  font-size: 16px;
-  font-weight: 590;
-  color: #3c506e;
-  letter-spacing: -0.03em;
+  width: 106px;
 }
 .tools {
-  gap: 20px;
+  gap: 13px;
 }
 .tools button {
   font-size: 13px;
@@ -250,11 +242,11 @@ header {
   color: var(--muted);
 }
 .hero {
-  margin: 32px 0 22px;
-  padding: 36px 40px 38px;
-  border-radius: 19px;
+  margin: 25px 0 20px;
+  padding: 31px 35px;
+  border-radius: 16px;
   background:
-    linear-gradient(90deg, #0950c3 55%, transparent 71%),
+    linear-gradient(90deg, #0a2b63, #074fbf 48%, transparent 72%),
     #0950c3 url(/manila.png) right center/auto 100% no-repeat;
   color: white;
   overflow: hidden;
@@ -263,7 +255,7 @@ header {
   font-size: 11px;
   font-weight: 710;
   letter-spacing: 0.135em;
-  color: #f5faff;
+  color: #ffdc82;
   line-height: 18px;
 }
 .eyebrow > span {
@@ -282,48 +274,35 @@ h1 {
   margin: 0;
   color: #edf6ff;
 }
-.card {
-  background: white;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  box-shadow:
-    0 4px 12px #21345005,
-    0 1px 3px #21345005;
-  padding: 30px;
+.card,
+.setup {
   overflow-wrap: anywhere;
 }
-.setup {
-  padding: 0;
+.flat-review h2,
+.register h2 {
+  font-size: 26px;
+}
+.flat-review p,
+.register p {
+  font-size: 13px;
 }
 .setup-grid {
   display: grid;
-  grid-template-columns: 1.18fr 1fr;
-  padding: 34px 0;
+  grid-template-columns: 1.34fr 1fr;
+  padding: 0;
+  gap: 20px;
 }
 .setup-grid > div {
   min-width: 0;
-  padding: 0 36px;
 }
 .setup h2 {
   display: flex;
   gap: 12px;
   align-items: center;
   font-size: 19px;
-  margin-bottom: 24px;
-}
-.setup h2 span {
-  background: #e8f1ff;
-  color: var(--blue);
-  font-size: 14px;
-  font-weight: 690;
-  width: 28px;
-  height: 28px;
-  border-radius: 9px;
-  display: grid;
-  place-items: center;
+  margin-bottom: 19px;
 }
 .settings {
-  border-left: 1px solid var(--line);
   display: flex;
   flex-direction: column;
 }
@@ -365,8 +344,8 @@ summary::-webkit-details-marker {
   display: none;
 }
 .rules summary {
-  width: fit-content;
-  color: #445a77;
+  width: 100%;
+  color: #203756;
 }
 .rules summary svg {
   width: 16px;
@@ -392,19 +371,19 @@ summary::-webkit-details-marker {
   border-radius: 13px;
 }
 .logs-file {
-  min-height: 214px;
-  background: #f6faff;
-  border: 1.5px dashed #9fbfe9;
+  min-height: 200px;
+  background: #f4f8ff;
+  border: 1.5px dashed #87b4ff;
 }
 .browse {
   width: 100%;
-  min-height: 212px;
+  min-height: 200px;
   border: 0;
   display: flex;
   flex-direction: column;
   background: transparent;
   gap: 6px;
-  padding: 18px 12px;
+  padding: 14px;
 }
 .browse b {
   font-size: 16px;
@@ -430,12 +409,15 @@ summary::-webkit-details-marker {
   width: 27px;
   height: 27px;
 }
-.browse .outline {
-  color: var(--blue);
+.browse .browse-label {
+  color: white;
   min-height: 37px;
   font-size: 13px;
   margin-top: 10px;
   border-color: #c1d5ee;
+  background: #115cd5;
+  border: none;
+  padding: 0 18px;
 }
 .file-info {
   min-width: 0;
@@ -477,9 +459,8 @@ summary::-webkit-details-marker {
   flex: none;
 }
 .setup-bottom {
-  border-top: 1px solid var(--line);
-  padding: 12px 36px;
-  min-height: 65px;
+  padding: 10px 4px;
+  min-height: 54px;
   color: var(--muted);
   font-size: 13px;
 }
@@ -491,6 +472,8 @@ footer {
   color: #697a94;
   font-size: 12px;
   padding: 24px 2px 35px;
+  border-top: 1px solid #d8e2ee;
+  padding-top: 14px;
 }
 [role="alert"],
 small {
@@ -552,12 +535,13 @@ p[role="alert"] {
   margin-top: 22px;
 }
 .review-header {
-  margin: 18px 0;
+  margin: 14px 0;
 }
 .review-header span {
   color: var(--muted);
   font-size: 13px;
   overflow-wrap: anywhere;
+  font-weight: 530;
 }
 .register h2 svg {
   width: 23px;
@@ -582,6 +566,8 @@ p[role="alert"] {
   max-height: 65vh;
   overflow: auto;
   margin: 14px 0;
+  border: 1px solid #dce4ee;
+  border-radius: 11px;
 }
 table {
   width: 100%;
@@ -596,11 +582,13 @@ td {
   border-bottom: 1px solid var(--line);
 }
 th {
-  background: #f3f7fd;
-  color: #4a5e79;
+  background: #f2f6fb;
+  color: #465872;
   font-weight: 620;
   position: sticky;
   top: 0;
+  padding: 11px 12px;
+  font-size: 12px;
 }
 tr:hover {
   background: #f7faff;
@@ -609,14 +597,6 @@ tr:hover {
   color: #a1430b;
 }
 @media (max-width: 990px) {
-  .setup-grid > div {
-    padding: 0 24px;
-  }
-  .hero {
-    background-image:
-      linear-gradient(90deg, #0950c3 25%, #0950c3aa 54%, transparent 74%),
-      url(/manila.png);
-  }
   .hero p {
     max-width: 52%;
     font-size: 14px;
@@ -625,66 +605,20 @@ tr:hover {
     padding: 12px;
     gap: 9px;
   }
-  .setup-bottom {
-    padding-inline: 24px;
-  }
   .mapping {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 760px) {
-  .wrap {
-    width: 93%;
-  }
-  .brand span {
-    display: none;
-  }
-  .bar {
-    min-height: 68px;
-  }
-  .brand img {
-    width: 96px;
-  }
-  .tools {
-    gap: 7px;
-  }
   .tools button {
     padding: 0 9px;
     gap: 6px;
-  }
-  .hero {
-    margin: 18px 0 16px;
-    padding: 28px;
-    background-image:
-      linear-gradient(90deg, #0950c3 25%, #0950c3bd 51%, transparent 77%),
-      url(/manila.png);
-  }
-  .card {
-    padding: 20px;
-  }
-  .setup {
-    padding: 0;
-  }
-  .setup-grid {
-    grid-template-columns: 1fr;
-    gap: 25px;
-    padding: 24px 0;
-  }
-  .setup-grid > div {
-    padding: 0 20px;
-  }
-  .settings {
-    border-left: 0;
-  }
-  .setup h2 {
-    margin-bottom: 17px;
   }
   .logs-file,
   .browse {
     min-height: 170px;
   }
   .setup-bottom {
-    padding: 10px 20px;
     font-size: 12px;
     flex-wrap: wrap;
     gap: 0;
@@ -706,15 +640,6 @@ tr:hover {
   .tools .guide svg {
     display: none;
   }
-  .hero {
-    padding: 23px 18px;
-    background-size:
-      100% 100%,
-      auto 100%;
-    background-position:
-      center,
-      right -10px center;
-  }
   .eyebrow {
     font-size: 9px;
     gap: 6px;
@@ -729,12 +654,6 @@ tr:hover {
     font-size: clamp(20px, 5.9vw, 28px);
     max-width: 68%;
     margin: 6px 0;
-  }
-  .setup h2 {
-    font-size: 17px;
-  }
-  .setup-grid > div {
-    padding: 0 16px;
   }
   .browse {
     padding: 12px;
@@ -765,15 +684,9 @@ tr:hover {
   .file-info em {
     font-size: 11px;
   }
-  .setup-bottom {
-    padding: 12px 16px;
-  }
   .setup-bottom > span {
     gap: 4px;
     font-size: 11px;
-  }
-  .brand img {
-    width: 84px;
   }
   .tools button {
     font-size: 12px;
@@ -787,9 +700,6 @@ tr:hover {
   }
   .mapping {
     gap: 9px;
-  }
-  .card:not(.setup) {
-    padding: 16px;
   }
   h2 {
     font-size: 18px;
@@ -850,4 +760,163 @@ tr:hover {
 }
 .template-summary h3 {
   margin-top: 0;
+}
+.progress {
+  @apply flex items-center gap-3 p-0 list-none text-slate-600 font-medium;
+  margin: 0 0 0 8%;
+  font-size: 13px;
+}
+.progress li {
+  @apply flex items-center gap-2 whitespace-nowrap;
+}
+.progress li + li::before {
+  content: "";
+  width: 36px;
+  height: 1px;
+  background: #dce4ef;
+  margin-right: 4px;
+}
+.progress b {
+  @apply grid place-items-center rounded-full border border-solid border-slate-200;
+  width: 25px;
+  height: 25px;
+  font-size: 12px;
+}
+.progress [aria-current] {
+  color: var(--blue);
+}
+.progress [aria-current] b {
+  color: white;
+  background: var(--blue);
+  border-color: var(--blue);
+}
+.hero h1 {
+  font-size: 39px;
+  font-weight: 650;
+}
+.setup-grid > div,
+.card {
+  @apply bg-white rounded-2xl border border-solid border-slate-200 shadow-sm;
+  padding: 26px 28px;
+}
+.setup h2 svg,
+.flat-review h3 svg {
+  background: #eaf2ff;
+  color: var(--blue);
+  width: 33px;
+  height: 33px;
+  border-radius: 10px;
+  padding: 7px;
+}
+.browse .icon {
+  background: transparent;
+  margin: 0;
+  width: 44px;
+  height: 44px;
+}
+.browse .icon svg {
+  width: 33px;
+  height: 33px;
+  stroke-width: 1.6;
+}
+.schedule-file {
+  min-height: 65px;
+  padding: 13px 17px;
+}
+.output-template {
+  padding: 13px 17px;
+  border: 1px solid #dfe6f0;
+  border-radius: 13px;
+  margin-top: 10px;
+}
+.template-picker {
+  color: #182e4e;
+  gap: 14px;
+}
+.template-picker svg {
+  width: 23px;
+  height: 23px;
+  color: #117958;
+}
+.output-template em {
+  margin-left: 37px;
+  font-size: 12px;
+  margin-top: 0;
+}
+.settings .rules {
+  border-block: 1px solid #e3e9f2;
+  padding: 10px 0;
+  margin: 20px 0;
+}
+.rules summary svg:last-child {
+  margin-left: auto;
+}
+input,
+select {
+  border-color: #d5dfeb;
+  box-shadow: 0 1px 2px #0f172a08;
+}
+.review-header button {
+  padding-left: 0;
+}
+.card {
+  margin-bottom: 24px;
+}
+td {
+  padding: 11px 12px;
+}
+tr:last-child td {
+  border-bottom: 0;
+}
+@media (max-width: 900px) {
+  .progress {
+    display: none;
+  }
+  .setup-grid {
+    grid-template-columns: 1fr;
+  }
+  .hero p {
+    max-width: 54%;
+  }
+}
+@media (max-width: 650px) {
+  .hero {
+    padding: 20px 16px;
+    margin-top: 15px;
+    background-size:
+      100% 100%,
+      auto 100%;
+  }
+  .hero h1 {
+    font-size: 23px;
+  }
+  .wrap {
+    width: 94%;
+  }
+  .setup-grid > div,
+  .card {
+    padding: 16px;
+  }
+  .brand img {
+    width: 87px;
+  }
+  .setup-grid {
+    gap: 12px;
+  }
+  .tools {
+    gap: 6px;
+  }
+  .setup h2 {
+    margin-bottom: 12px;
+  }
+  .template-picker {
+    font-size: 13px;
+  }
+  .output-template {
+    padding-inline: 11px;
+  }
+  .flat-review h2,
+  .register h2 {
+    font-size: 21px;
+  }
 }

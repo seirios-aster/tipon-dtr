@@ -3,7 +3,6 @@
 }
 .flat-review h3,
 .flat-review .flat-actions,
-.flat-review .flat-totals,
 .flat-review .flat-check {
   display: flex;
   align-items: center;
@@ -26,8 +25,7 @@
 .flat-review .line,
 .flat-review .scroll,
 .flat-review .flat-actions,
-.flat-review fieldset,
-.flat-review .flat-totals {
+.flat-review fieldset {
   margin-block: 16px;
 }
 .flat-review .mapping select,
@@ -45,16 +43,10 @@
 }
 .flat-review td em {
   display: block;
+  font-size: 11.5px;
 }
 .flat-review td button {
   margin-right: 5px;
-}
-.flat-review .flat-totals {
-  background: #edf6ff;
-  color: #0f508e;
-  padding: 14px;
-  border-radius: 10px;
-  gap: 20px;
 }
 .flat-review .flat-actions input {
   max-width: 220px;
@@ -63,6 +55,7 @@
   display: inline-flex;
   gap: 6px;
   flex-wrap: nowrap;
+  color: var(--blue);
 }
 .flat-review input[type="checkbox"] {
   width: 17px;
@@ -74,7 +67,7 @@
   border: 1px solid #d8e3ef;
   border-radius: 10px;
   display: flex;
-  gap: 14px;
+  gap: 10px;
   flex-wrap: wrap;
   padding: 14px;
 }
@@ -82,6 +75,7 @@
   font-size: 13px;
   font-weight: 600;
   padding-inline: 4px;
+  color: #455975;
 }
 .flat-review small {
   color: #b43116;
@@ -93,7 +87,53 @@
   .flat-review .flat-actions input {
     max-width: 100%;
   }
-  .flat-review .flat-totals {
-    gap: 8px 18px;
-  }
+}
+.flat-review h3 {
+  margin: 0;
+  font-size: 18px;
+}
+.flat-review tbody td:first-child,
+.flat-review td:last-child {
+  font-weight: 680;
+  color: #163564;
+}
+.flat-review td .flat-check {
+  padding: 7px 9px;
+  border: 1px solid #cfdefc;
+  border-radius: 8px;
+  background: #f6faff;
+  font-size: 12px;
+}
+.flat-review td .flat-check:has(:checked) {
+  background: #ecfdf5;
+  color: #047857;
+  border-color: #abebd2;
+}
+.flat-review td .flat-check input {
+  width: 14px;
+  height: 14px;
+  accent-color: #059669;
+}
+.flat-review .line {
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
+}
+.flat-review form .mapping {
+  margin-bottom: 24px;
+}
+.flat-shift fieldset {
+  min-width: 0;
+}
+.flat-shift .flat-check {
+  border: 1px solid #dbe3ee;
+  border-radius: 8px;
+  padding: 9px 15px;
+}
+.flat-shift .flat-check:has(:checked) {
+  background: #fff7e5;
+  color: #92400e;
+  border-color: #ffd68a;
+}
+.flat-review form h3 {
+  margin-top: 16px;
 }

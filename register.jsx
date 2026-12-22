@@ -1,3 +1,4 @@
+import { ReviewTotals } from "./ReviewTotals.jsx";
 import "./register.css";
 import { rawCSV } from "./rawlogs.mjs";
 import React, { useState } from "react";
@@ -91,7 +92,13 @@ function Comparison({ rows }) {
                 <td>{n}</td>
                 <td>{fmt(a)}</td>
                 <td>{fmt(b)}</td>
-                <td className={d ? "warn" : ""}>
+                <td
+                  className={
+                    d
+                      ? "font-semibold text-amber-800 bg-amber-50"
+                      : "font-semibold text-emerald-700"
+                  }
+                >
                   {d > 0 ? "+" : ""}
                   {fmt(d)}
                 </td>
@@ -454,7 +461,7 @@ export function RegisterReview({ data, clientConfig: config, onExport }) {
     <section className="card register">
       <h2>
         <ShieldCheck />
-        Private workbook review
+        Workbook comparison
       </h2>
       <p>
         {data.fromCSV
@@ -546,13 +553,15 @@ export function RegisterReview({ data, clientConfig: config, onExport }) {
         <b>
           <CalendarRange /> {from} – {through}
         </b>
-        <span>
-          {people.length} employee IDs ·{" "}
-          {rows.filter((r) => r.scheduled).length} scheduled ·{" "}
-          {rows.filter((r) => r.paired).length} paired ·{" "}
-          {rows.filter((r) => r.hold).length} held
-        </span>
       </div>
+      <ReviewTotals
+        items={[
+          ["Employees", people.length],
+          ["Scheduled shifts", rows.filter((r) => r.scheduled).length],
+          ["Paired scans", rows.filter((r) => r.paired).length],
+          ["Held for review", rows.filter((r) => r.hold).length],
+        ]}
+      />
       {!!rows.length && (
         <>
           <div className="reg-controls">

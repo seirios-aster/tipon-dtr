@@ -102,6 +102,34 @@ export async function readBook(file) {
   if (!sheets.length) throw Error("No data found.");
   return sheets;
 }
+function previewValue(value) {
+  // Excel stores local clock values as UTC fields. Avoid a browser timezone shift.
+  if (value instanceof Date) {
+    if (!Number.isFinite(value.getTime())) return "Invalid date";
+    const iso = value.toISOString();
+    if (iso.startsWith("1899-12-30T")) return iso.slice(11, 19);
+    return iso.slice(0, 19).replace("T", " ");
+  }
+  return String(value ?? "");
+}
+
+export function filePreview(rows, header) {
+  const fields = rows[header - 1];
+  if (!fields) return null;
+  const preview = rows.slice(header, header + 3).filter(Boolean);
+  // Preserve empty cells in sparse Excel rows and limit wide CSVs for display only.
+  const width = Math.max(fields.length, ...preview.map((row) => row.length));
+  const cells = (row) =>
+    Array.from({ length: Math.min(width, 250) }, (_, i) =>
+      previewValue(row[i]),
+    );
+  return {
+    headings: cells(fields),
+    records: preview.map(cells),
+    truncated: width > 250,
+  };
+}
+
 export function day(v, order) {
   if (v instanceof Date) return v.toISOString().slice(0, 10);
   const m = String(v ?? "")

@@ -115,3 +115,14 @@
     grid-column: 1/-1;
   }
 }
+@media (min-width: 651px) {
+  .register .reg-client button {
+    margin-left: auto;
+  }
+}
+.register .reg-controls h3 {
+  font-size: 18px;
+}
+.register > details summary {
+  font-size: 14px;
+}
