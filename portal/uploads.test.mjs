@@ -120,7 +120,7 @@ test("Equal-hour templates need explicit assignment, and missing identifiers blo
   const { master } = rosterView(roster, client.name, range);
   const data = processMaster(logs, master, { ...settings, range });
   const rows = uploadRows(data);
-  assert.equal(rows[0].issue, "Missing schedule ID");
+  assert.equal(rows[0].issue, "Missing shift code");
   assert.equal(rows[2].schedule, "52");
   for (const kind of ["SCHEDULE", "TIMEKEEPING"])
     await assert.rejects(uploadBook(rows, kind), /missing IDs/);

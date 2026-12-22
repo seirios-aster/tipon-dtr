@@ -15,7 +15,7 @@ export function Uploads({ data, config, busy, onBusy, fillIds, blockFill }) {
     } catch (e) {
       fail(
         e.code === "PT422"
-          ? "No matching IDs found. Check the employee name, biometric number, shift hours and assigned template."
+          ? "No matching IDs found. Check the employee name, biometric number, shift hours and assigned shift."
           : saveError(e),
       );
     } finally {
@@ -68,10 +68,10 @@ export function Uploads({ data, config, busy, onBusy, fillIds, blockFill }) {
             attention before download.
           </strong>
           <div>
-            Check Member IDs in Employees and schedule codes in Schedules →
-            Shift templates. Assign the matching template for ambiguous shifts.
-            An admin can fill missing IDs after setup. A time in must fall on
-            the work date.
+            Check Member IDs in Employees and shift codes in Schedules → Shifts.
+            If several shifts share the same hours, assign the correct shift. An
+            admin can fill missing IDs after setup. A time in must fall on the
+            work date.
           </div>
           {fillIds &&
             issues.some((item) => item.issue.startsWith("Missing")) && (
@@ -131,7 +131,7 @@ export function Uploads({ data, config, busy, onBusy, fillIds, blockFill }) {
                 "Member ID",
                 "Date",
                 "No work",
-                "Schedule ID",
+                "Shift code",
                 "Time in",
                 "Time out",
                 "Exit date",

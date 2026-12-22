@@ -18,7 +18,7 @@ const schema = z
       .trim()
       .regex(
         /^([1-9]\d{0,14})?$/,
-        "Use a positive schedule ID of up to 15 digits.",
+        "Use a positive shift code of up to 15 digits.",
       )
       .transform((v) => v || null),
     starts: time,
@@ -30,7 +30,7 @@ const schema = z
   });
 const hours = (a, b) => a + " – " + b + (b < a ? " (+1 day)" : "");
 const describe = (t) =>
-  (t.schedule_id ? "ID " + t.schedule_id + " · " : "") +
+  (t.schedule_id ? "Shift code " + t.schedule_id + " · " : "") +
   t.name +
   " · " +
   hours(t.starts, t.ends);
@@ -43,7 +43,7 @@ export function ScheduleTabs({ children, workspace, busy, lock }) {
           Assignments
         </Tabs.Trigger>
         <Tabs.Trigger value="templates" disabled={busy}>
-          Shift templates
+          Shifts
         </Tabs.Trigger>
       </Tabs.List>
       <Tabs.Content
@@ -92,15 +92,15 @@ function Templates({ workspace, busy, lock }) {
       edit(null);
       note(
         values
-          ? "Shift template saved."
-          : "Template removed. Existing assignments are unchanged.",
+          ? "Shift saved."
+          : "Shift removed. Existing assignments are unchanged.",
       );
     } catch (e) {
       fail(
         e.code === "23503"
-          ? "This template is assigned. Reassign its shifts before removing it."
+          ? "This shift is assigned. Reassign employees before removing it."
           : e.code === "23505"
-            ? "This client already has a shift with that name or schedule ID."
+            ? "This client already has a shift with that name or shift code."
             : saveError(e),
       );
     } finally {
@@ -110,11 +110,11 @@ function Templates({ workspace, busy, lock }) {
   return (
     <section className="card">
       <h2>
-        <Clock3 /> Shift templates
+        <Clock3 /> Shifts
       </h2>
       <p>
         Reuse these shifts across {workspace.client.name}’s cutoffs. Enter the
-        numeric schedule code from the receiving system for Excel exports. Edits
+        numeric shift code from the receiving system for Excel exports. Edits
         leave assigned hours and processed cutoffs unchanged.
       </p>
       {list.map((t) => (
@@ -130,7 +130,7 @@ function Templates({ workspace, busy, lock }) {
                   : "text-sm text-amber-800"
               }
             >
-              Schedule code (ID) · {t.schedule_id || "Not set"}
+              Shift code · {t.schedule_id || "Not set"}
             </div>
           </div>
           {workspace.isAdmin && (
@@ -150,8 +150,8 @@ function Templates({ workspace, busy, lock }) {
                 onClick={() =>
                   ask({
                     title: "Remove " + t.name + "?",
-                    description: "Only unassigned templates can be removed.",
-                    action: "Remove template",
+                    description: "Only unassigned shifts can be removed.",
+                    action: "Remove shift",
                     onConfirm: () => persist(t, null),
                   })
                 }
@@ -163,7 +163,7 @@ function Templates({ workspace, busy, lock }) {
         </div>
       ))}
       {!list.length && !workspace.isAdmin && (
-        <p>Ask your admin to add a shift template.</p>
+        <p>Ask your admin to add a shift.</p>
       )}
       {workspace.isAdmin && (
         <form
@@ -181,7 +181,7 @@ function Templates({ workspace, busy, lock }) {
             />
           </label>
           <label className="min-w-0 flex-auto">
-            Schedule code (ID)
+            Shift code
             <input
               inputMode="numeric"
               maxLength={15}
@@ -200,7 +200,7 @@ function Templates({ workspace, busy, lock }) {
           </label>
           <button className="primary" disabled={busy}>
             <Plus />
-            {editing ? "Update template" : "Add template"}
+            {editing ? "Update shift" : "Add shift"}
           </button>
           {editing && (
             <button type="button" disabled={busy} onClick={() => start(null)}>
@@ -238,8 +238,8 @@ export function AssignShift({ workspace, master, busy, lock, onApplied }) {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <span>
           {workspace.isAdmin
-            ? "Open Shift templates to create your first reusable shift."
-            : "Ask an admin to add a shift in Shift templates."}
+            ? "Open Shifts to create your first reusable shift."
+            : "Ask an admin to add a shift in Shifts."}
         </span>
       </div>
     );
@@ -339,7 +339,7 @@ function Assignment({ workspace, master, busy, lock, list, done }) {
         {!plan ? (
           <div className="grid gap-4">
             <label>
-              Shift template
+              Shift
               <select
                 value={templateId}
                 onChange={(e) => select(e.target.value)}

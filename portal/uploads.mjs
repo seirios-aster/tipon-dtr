@@ -25,7 +25,7 @@ export function uploadRows(data) {
     const issue = !member
       ? "Missing Member ID"
       : r.scheduled && !schedule
-        ? "Missing schedule ID"
+        ? "Missing shift code"
         : r.paired && (r.rawStart < 0 || r.rawStart >= 1440)
           ? "Time in outside work date"
           : "";

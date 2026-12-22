@@ -961,7 +961,7 @@ export function Management(props) {
                 <div className="mg-banner">
                   <span>
                     {workspace && calendar
-                      ? "This cutoff’s assignments are locked during review. Changes to client shift templates won’t affect this cutoff."
+                      ? "This cutoff’s assignments are locked during review. Changes to client shifts won’t affect this cutoff."
                       : "Inputs are locked during review. Return to inputs to make changes."}
                   </span>
                   <button disabled={busy} onClick={restart}>
