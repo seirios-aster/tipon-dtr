@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.sqlite*
+*.db
+*.db-*
+.admin-key*
+.env*
+*.pem
+*.key
+*.xls*
+*.csv
+*.zip
+*.log
+!public/Tipon-template.xlsx

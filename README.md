@@ -1,0 +1,58 @@
+# Tipon DTR
+
+A static, browser-based attendance processor for one client and cutoff at a time. Import biometric timestamps, check work against individual shifts, review overtime and download an Excel report. All times use Philippine time (UTC+8).
+
+## Run locally
+
+Use Node.js 22.12 or newer (tested with Node 24).
+
+```sh
+npm ci
+npm test
+npm run build
+npm start
+```
+
+Open [the local preview](http://localhost:3000). For development, run `npm run dev`. For hosting, serve only the contents of `dist/` on a static host. The build uses relative asset paths for subdirectories.
+
+For a standalone copy, run `npm run offline` after the build. Copy `dist/Tipon-DTR.html` to a trusted computer and open it in a browser that allows local HTML. This embeds the app, Excel library, fonts, artwork and examples. The regular build replaces the contents of `dist/`.
+
+## Process a cutoff
+
+1. Choose **Try sample data** for a fictional walkthrough or download the biometric and schedule templates under **Templates**.
+2. Load one client's XLSX or CSV export. Provide the schedule file for rotating shifts or assign default and per-employee weekly shifts during review.
+3. Enter the client name and choose the cutoff. Weekly and biweekly periods repeat every 7 or 14 days from the cycle start you enter. Semi-monthly covers the 1st–15th and the 16th through month end. Custom dates can be set during review.
+4. Check the worksheet, header row, columns and date order. Preview the shifts and verify each person's hours. Approve OT individually. An ID search only filters the display.
+5. Export the selected cutoff to Excel. Verify the download before choosing **Clear session**. Reloading or closing the page also discards the working data. Downloaded files stay on your device.
+
+## Accepted inputs
+
+| Layout | Required fields | Optional fields |
+| --- | --- | --- |
+| Individual scans | Employee ID, Timestamp, Event | Terminal |
+| Daily rows | Employee ID, Date, Time in, Time out | Break start and end, Terminal |
+| Schedule file | Employee ID, Shift start, Shift end, Unpaid minutes | Date, Rest day |
+
+- Preserve IDs as text, including leading zeros. Use native Excel date and time cells, ISO dates or four-digit-year dates in the chosen date order. Individual events use IN, OUT, BREAK_START or BREAK_END. Check unlabeled scans with the device operator before converting them.
+- Use one shift per employee per clock-in date, shorter than 24 hours. Include the next day's OUT for overnight shifts. For daily rows, an earlier time out means the next day. Files support up to 10 MB each and batches of up to 10,000 scans.
+- In the schedule file, use ISO dates or native Excel dates. A blank date or * repeats the shift daily. A dated row overrides it. Enter zero for a fully paid break. A rest-day row uses Yes with blank shift times. If you provide a schedule file it must cover every employee and work date in the scans.
+- Missing punches, conflicting scans, incomplete breaks and unknown schedules require correction before processing. Exact duplicate scans count once.
+- When reviewing a weekly or biweekly cutoff without a configured cycle start, the first work date in the file starts the first cycle. Return to import settings to change the cycle start.
+
+## Calculations and review
+
+Regular minutes cover worked time within the scheduled window, capped at the scheduled duration less unpaid minutes. Recorded breaks take precedence. Otherwise, the app centers the scheduled unpaid break in the shift and deducts only the overlap with attendance. Grace changes the late flag only. Late and early exit minutes remain visible.
+
+On the biometric import path, time worked outside the shift and on explicit rest days is potential OT. Rounding is down to a complete increment (default 30 minutes). A scheduled shift with no overlap is marked **Check shift** and receives no payable time. Verify or correct it before using the report. Only checked overtime counts toward the total. Reports include Summary, Daily, Scans and Rules sheets.
+
+### Optional comparison with a completed register
+
+A recognized ALL worksheet with repeated employee blocks opens a separate review. Recalculate and save the workbook in Excel first, as this reader uses cached results. The app reads A for ID, B for date, G for RAWLOGS and I/J for the schedule. D/E/V, K and L supply the workbook's recorded punches, scheduled span and OT for comparison.
+
+The comparison matches whole-minute scans to the nearest scheduled boundary before cutoff filtering. Arrival windows are two hours either side of the start. Departure windows run from two hours before the end to twelve hours after. Repeated minutes retain original evidence. Missing, ambiguous and intervening scans are held for review. Only paired shifts with both values contribute to each comparison.
+
+This register's OT comparison uses completed increments after shift end. Workbook checks assume 30-minute blocks. A separate scenario lets reviewers apply break minutes by shift length and approve overtime on clear matches. Held rows have no reconstructed payable hours. Verify the matching windows and rounding with the client.
+
+## Privacy and limits
+
+There is no login, application backend, database or browser storage of records. Input files are read in memory and stay on the device. Use a trusted copy and keep all downloads private. This is a time review tool. Wages, daily rates, allowances, premiums and formal approval history are outside its scope. Confirm the client's rules and actual scanner format before payroll use.

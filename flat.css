@@ -1,0 +1,99 @@
+.flat-review {
+  overflow-wrap: anywhere;
+}
+.flat-review h3,
+.flat-review .flat-actions,
+.flat-review .flat-totals,
+.flat-review .flat-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.flat-review label {
+  font-size: 13px;
+  font-weight: 550;
+}
+.flat-review label:not(.flat-check) {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.flat-review .flat-sheet {
+  max-width: 400px;
+}
+.flat-review .mapping,
+.flat-review .line,
+.flat-review .scroll,
+.flat-review .flat-actions,
+.flat-review fieldset,
+.flat-review .flat-totals {
+  margin-block: 16px;
+}
+.flat-review .mapping select,
+.flat-review .flat-sheet select {
+  width: 100%;
+  min-width: 0;
+}
+.flat-review .scroll {
+  max-height: 55vh;
+  overflow: auto;
+}
+.flat-review td,
+.flat-review th {
+  white-space: nowrap;
+}
+.flat-review td em {
+  display: block;
+}
+.flat-review td button {
+  margin-right: 5px;
+}
+.flat-review .flat-totals {
+  background: #edf6ff;
+  color: #0f508e;
+  padding: 14px;
+  border-radius: 10px;
+  gap: 20px;
+}
+.flat-review .flat-actions input {
+  max-width: 220px;
+}
+.flat-review .flat-check {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+.flat-review input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: #115acd;
+}
+.flat-review .flat-shift fieldset {
+  border: 1px solid #d8e3ef;
+  border-radius: 10px;
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px;
+}
+.flat-shift legend {
+  font-size: 13px;
+  font-weight: 600;
+  padding-inline: 4px;
+}
+.flat-review small {
+  color: #b43116;
+}
+@media (max-width: 600px) {
+  .flat-review .line {
+    flex-wrap: wrap;
+  }
+  .flat-review .flat-actions input {
+    max-width: 100%;
+  }
+  .flat-review .flat-totals {
+    gap: 8px 18px;
+  }
+}

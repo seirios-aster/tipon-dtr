@@ -1,0 +1,183 @@
+// Work in integer wall-clock minutes. A raw scan has no direction in this report.
+// Do not consult D/E/V or saved OT when choosing a punch.
+const dayBase = (date) => Date.parse(date + "T00:00Z") / 60000;
+const pad = (n) => String(n).padStart(2, "0");
+const fmt = (m) => pad(Math.floor(m / 60)) + ":" + pad(m % 60);
+const at = (m) =>
+  fmt(((m % 1440) + 1440) % 1440) + (m >= 1440 ? " +1" : m < 0 ? " -1" : "");
+function tokens(v) {
+  if (v == null || v === "") return [];
+  if (v instanceof Date) return [v.toISOString().slice(11, 19)];
+  if (typeof v === "number" && v >= 0 && v < 1) {
+    const sec = Math.round(v * 86400) % 86400;
+    return [fmt(Math.floor(sec / 60)) + ":" + pad(sec % 60)];
+  }
+  return String(v).trim().split(/\s+/).filter(Boolean);
+}
+export function compareRegister(sheet, entries, otStep = 30) {
+  const groups = new Map(),
+    evidence = [];
+  for (const row of entries) {
+    const key = row.section;
+    if (!groups.has(key))
+      groups.set(key, { rows: [], scans: new Map(), bad: new Set() });
+    groups.get(key).rows.push(row);
+  }
+  let section = 0;
+  sheet.rows.forEach((row, i) => {
+    if (
+      String(row?.[3] ?? "")
+        .trim()
+        .toUpperCase() === "TIME IN" &&
+      String(row[4] ?? "")
+        .trim()
+        .toUpperCase() === "TIME OUT"
+    )
+      section = i + 1;
+    const group = groups.get(section);
+    if (!group || !(row[1] instanceof Date)) return;
+    const date = row[1].toISOString().slice(0, 10);
+    for (const clock of tokens(row[6])) {
+      const valid = /^([01]?\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(clock);
+      const source = {
+        section,
+        date,
+        line: i + 1,
+        clock,
+        role: valid ? "Unassigned" : "Invalid time",
+      };
+      evidence.push(source);
+      if (!valid) {
+        group.bad.add(date);
+        continue;
+      }
+      const [h, m] = clock.split(":").map(Number),
+        t = dayBase(date) + h * 60 + m;
+      if (!group.scans.has(t)) group.scans.set(t, { t, refs: [] });
+      group.scans.get(t).refs.push(source);
+    }
+  });
+  for (const { rows, scans, bad } of groups.values()) {
+    const slots = rows
+      .filter((r) => r.scheduled)
+      .map((r) => {
+        const d = dayBase(r.date),
+          a = d + r.a;
+        return { r, d, a, b: a + r.span, in: [], out: [], tie: false };
+      });
+    for (const scan of scans.values()) {
+      const choices = [];
+      for (const slot of slots) {
+        const di = Math.abs(scan.t - slot.a),
+          offset = scan.t - slot.b;
+        if (di <= 120) choices.push({ slot, kind: "in", dist: di });
+        if (offset >= -120 && offset <= 720)
+          choices.push({ slot, kind: "out", dist: Math.abs(offset) });
+      }
+      choices.sort((a, b) => a.dist - b.dist);
+      if (!choices.length) continue;
+      const { slot, kind, dist } = choices[0];
+      if (choices[1]?.dist === dist) {
+        for (const c of choices.filter((c) => c.dist === dist))
+          c.slot.tie = true;
+        for (const ref of scan.refs) ref.role = "Tie";
+        continue;
+      }
+      slot[kind].push(scan);
+      for (const ref of scan.refs) {
+        ref.target = slot.r.line;
+        ref.role = kind;
+      }
+    }
+    for (const r of rows) {
+      Object.assign(r, {
+        paired: false,
+        rawIn: "",
+        rawOut: "",
+        rawStart: null,
+        rawEnd: null,
+        rawRegular: null,
+        rawOT: null,
+        rawLate: null,
+        rawEarly: null,
+        match: false,
+        hold: "",
+        note: "",
+        scans: "",
+      });
+      if (!r.scheduled) {
+        const spare = [...scans.values()]
+          .flatMap((s) => s.refs)
+          .filter((ref) => ref.date === r.date && !ref.target);
+        r.scans = spare.map((ref) => ref.clock).join(" ");
+        if (r.worked) r.hold = "Missing schedule";
+        else if (spare.length) r.note = "Unassigned scan";
+      }
+    }
+    for (const s of slots) {
+      const { r, d, a, b } = s;
+      const assigned = [...s.in, ...s.out].sort((l, h) => l.t - h.t);
+      const between =
+        s.in.length === 1 && s.out.length === 1
+          ? [...scans.values()].filter(
+              (scan) => scan.t > s.in[0].t && scan.t < s.out[0].t,
+            )
+          : [];
+      const traces = [...assigned, ...between].sort((l, h) => l.t - h.t);
+      r.scans = traces
+        .flatMap((x) => x.refs.map((v) => "G" + v.line + " " + v.clock))
+        .join(" / ");
+      if (s.in.length === 1) r.rawIn = at(s.in[0].t - d);
+      if (s.out.length === 1) r.rawOut = at(s.out[0].t - d);
+      const x = s.in[0]?.t,
+        y = s.out[0]?.t;
+      if (r.identityIssue) r.hold = r.identityIssue;
+      else if (s.tie) r.hold = "Tied scan";
+      else if (
+        bad.has(r.date) ||
+        bad.has(
+          new Date(Math.max(b, y ?? b) * 60000).toISOString().slice(0, 10),
+        )
+      )
+        r.hold = "Invalid scan";
+      else if (s.in.length > 1 || s.out.length > 1)
+        r.hold = "Multiple candidates";
+      else if (x == null || y == null)
+        r.hold =
+          x == null && y == null
+            ? "No pair"
+            : x == null
+              ? "Missing in"
+              : "Missing out";
+      else if (y <= x || y - x >= 1440 || Math.min(b, y) <= Math.max(x, a))
+        r.hold = "Check sequence";
+      else if (between.length) r.hold = "Intervening scan";
+      if (r.hold) {
+        r.note = [r.hold, r.issue].filter(Boolean).join(" · ");
+        continue;
+      }
+      Object.assign(r, {
+        paired: true,
+        rawStart: x - d,
+        rawEnd: y - d,
+        rawRegular: Math.min(b, y) - Math.max(a, x),
+        rawLate: Math.max(0, x - a),
+        rawEarly: Math.max(0, b - y),
+        rawOT: Math.floor(Math.max(0, y - b) / otStep) * otStep,
+      });
+      // Only now compare independent results with the recorded fields.
+      r.match = r.start === r.rawStart && r.end === r.rawEnd;
+      r.note = [
+        r.issue,
+        !r.match && "Times differ",
+        r.rawOT !== r.ot && "OT differs",
+        assigned.some((q) => q.refs.length > 1) && "Repeated minute",
+        y - x >= 960 && "16h+ elapsed",
+        r.annotation && "See H note",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    }
+  }
+  return evidence;
+}

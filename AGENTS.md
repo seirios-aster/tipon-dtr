@@ -1,0 +1,9 @@
+# Tipon DTR design and development
+
+- Keep the site static. Process one client's files in memory, provide an explicit way to clear the session, and keep attendance and client information out of browser storage, URLs, network requests and logs. Never commit actual employee data, credentials, generated reports or local databases.
+- Lead with biometric file processing, schedule validation and OT review. Keep completed workbook comparison optional. Do not add employee punch controls.
+- Use the Tipon wordmark, illustrated Manila skyline and jeepney, deep blue and warm gold accents. Preserve a focused import flow and legible data tables. Avoid generic dashboard templates and decorative metrics.
+- Use modern, maintained libraries for forms, icons and interactive components. Use React Hook Form with Zod for validation, Lucide React for icons and Radix UI for accessible dialogs and menus.
+- Use locally bundled Inter, tabular time values, visible focus, labeled controls, concise inline errors and text alongside status colors. Make all actions keyboard accessible.
+- Preserve scan timestamps and employee IDs. Use Philippine time regardless of browser timezone. Validate inputs and exclude unapproved overtime from payable hours.
+- Verify the build and tests, both import paths, employee schedule overrides, cutoff boundaries, OT review, downloads and session clearing on narrow and wide screens. Use fictional data for fixtures. Recheck the standalone offline build whenever assets or paths change.

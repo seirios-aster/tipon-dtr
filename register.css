@@ -1,0 +1,117 @@
+.register .line b,
+.reg-controls,
+.reg-pages {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.register .mapping label,
+.register .mapping input {
+  min-width: 0;
+}
+.register .mapping input:read-only {
+  color: var(--muted);
+  background: #f6f9fe;
+}
+.reg-controls {
+  margin: 20px 0 14px;
+}
+.reg-controls h3 {
+  margin: 0 auto 0 0;
+}
+.reg-controls label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.reg-controls input {
+  max-width: 200px;
+}
+.reg-controls select {
+  max-width: 210px;
+}
+.reg-pages {
+  justify-content: center;
+  margin: 12px auto;
+}
+.register .reg-daily details {
+  margin: 0;
+  white-space: normal;
+  min-width: 78px;
+  max-width: 250px;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.register .reg-daily details[open] {
+  min-width: 190px;
+}
+.register .reg-daily summary {
+  list-style: none;
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  color: var(--blue);
+}
+.register .reg-daily summary.warn {
+  color: #a1430b;
+}
+.reg-daily summary svg {
+  width: 14px;
+}
+.register > details {
+  border-block: 1px solid var(--line);
+  padding: 12px 0;
+  margin-top: 0;
+}
+.register > details + details {
+  border-top: none;
+}
+.register .reg-daily td:first-child {
+  max-width: 125px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.register .reg-daily em {
+  font-size: 12px;
+}
+@media (max-width: 680px) {
+  .register .reg-controls h3 {
+    width: 100%;
+  }
+  .register .reg-controls input,
+  .register .reg-controls select {
+    max-width: 100%;
+  }
+  .register .mapping input {
+    padding: 8px 4px;
+    font-size: 13px;
+  }
+}
+.register .reg-cycle {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.register .reg-client,
+.register .reg-preset {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.register .reg-client span {
+  background: #e9f3ff;
+  color: #144d94;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-weight: 550;
+}
+@media (max-width: 680px) {
+  .register .reg-cycle {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .register .reg-cycle label:first-child {
+    grid-column: 1/-1;
+  }
+}

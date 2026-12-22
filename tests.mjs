@@ -1,0 +1,555 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { parseScans } from "./imports.mjs";
+import { readSchedules, scheduleProfiles } from "./schedule.mjs";
+import Excel from "exceljs";
+import { periodFor } from "./cutoff.mjs";
+import {
+  readBook,
+  convert,
+  detect,
+  readRegister,
+  registerSheet,
+} from "./excel.mjs";
+import { stats, stamp, sampleWeek } from "./hours.mjs";
+
+test("Native Excel numbers and date / time cells, leading zeros and text dates", async () => {
+  const book = new Excel.Workbook(),
+    sheet = book.addWorksheet("Punches");
+  sheet.addRow(["Employee ID", "Date", "Time In", "Time Out"]);
+  sheet.addRow([49, new Date("2025-02-03T00:00:00Z"), 8 / 24, 17 / 24]);
+  sheet.getCell("A2").numFmt = "0000";
+  sheet.getCell("C2").numFmt = "hh:mm";
+  const data = await book.xlsx.writeBuffer();
+  const [{ rows }] = await readBook({
+    name: "test.xlsx",
+    arrayBuffer: () => data,
+  });
+  const map = detect(rows[0]);
+  const csv = convert(rows, 1, map, true, "MDY");
+  assert.match(csv, /0049,2025-02-03 08:00:00,IN/);
+  assert.match(csv, /0049,2025-02-03 17:00:00,OUT/);
+  rows[1] = ["0050", "25/02/2025", "10:00 PM", "6:00 AM"];
+  assert.match(
+    convert(rows, 1, map, true, "DMY"),
+    /0050,2025-02-26 06:00:00,OUT/,
+  );
+  rows[1][3] = "";
+  assert.throws(() => convert(rows, 1, map, true, "DMY"), /row 2/);
+});
+test("Schedule overlap excludes breaks and handles overnight and rest days", () => {
+  const t = (m) => stamp("2025-02-03", m);
+  const r = {
+    start: t(1290),
+    end: t(1830),
+    plan: { start: 1320, end: 1800, unpaid: 0 },
+    breaks: [
+      [t(1310), t(1330)],
+      [t(1440), t(1460)],
+    ],
+  };
+  const s = stats(r);
+  assert.equal(s.regular, 450);
+  assert.equal(s.eligible, 50);
+  assert.equal(s.payable, 450);
+  assert.equal(stats({ ...r, plan: null }).payable, 0);
+  assert.equal(stats({ ...r, plan: null }).eligible, 500);
+});
+test("Register layout reads cached IDs, excludes context dates and withholds unusual OT and date spans", () => {
+  const rows = [];
+  rows[0] = ["0042"];
+  rows[5] = [null, "DATE", "DAY", "TIME IN", "TIME OUT"];
+  const date = new Date("2025-01-06T00:00:00Z");
+  rows[7] = [null, date, null, "08:00", "17:00"];
+  for (let i = 0; i < 3; i++) {
+    const d = new Date(+date + 86400000 * i);
+    const row = [
+      "0042",
+      d,
+      null,
+      "07:55",
+      "18:25",
+      null,
+      null,
+      null,
+      "8:00",
+      "17:00",
+      9,
+      i === 1 ? 2 : 1,
+    ];
+    row[21] = i === 2 ? new Date(+d + 86400000) : d;
+    rows[i + 8] = row;
+  }
+  const result = readRegister(registerSheet([{ name: "ALL", rows }]));
+  assert.equal(result.ids, 1);
+  assert.equal(result.entries.length, 3);
+  assert.deepEqual(
+    result.entries.map((r) => r.issue),
+    ["", "Check workbook OT", "Check DATE OF OUT"],
+  );
+  assert.equal(result.entries[0].ot, 60);
+});
+
+function testRegister(daily, policy) {
+  const rows = [];
+  rows[0] = ["0042"];
+  rows[5] = [null, "DATE", "DAY", "TIME IN", "TIME OUT", null, "RAWLOGS"];
+  daily.forEach(({ raw, plan, record, ot }, index) => {
+    const date = new Date(Date.UTC(2026, 11, 1 + index));
+    const r = [
+      plan ? "0042" : null,
+      date,
+      null,
+      record?.[0],
+      record?.[1],
+      null,
+      raw,
+    ];
+    if (plan) {
+      r[8] = plan[0];
+      r[9] = plan[1];
+      r[10] = 8;
+      r[11] = ot ?? 0;
+      r[21] = new Date(+date + (record?.[1] < record?.[0] ? 86400000 : 0));
+    }
+    rows[index + 8] = r;
+  });
+  return readRegister({ rows }, policy);
+}
+test("G pairs across midnight before cutoff filtering and excludes early arrival from OT", () => {
+  const { entries, evidence } = testRegister([
+    { plan: ["22:00", "06:00"], record: ["22:10", "06:00"], raw: "21:20:00" },
+    { raw: "07:02:59" },
+  ]);
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].rawRegular, 480);
+  assert.equal(entries[0].rawOT, 60);
+  assert.equal(entries[0].rawEnd, 1862);
+  assert.equal(entries[0].fileOverlap, 470);
+  assert.equal(entries[0].match, false);
+  assert.deepEqual(
+    evidence.map((s) => s.role),
+    ["in", "out"],
+  );
+});
+test("Raw pairing is independent of edited times and file OT. Preserve repeat scans and hold incomplete rows", () => {
+  const plan = ["08:00", "16:00"],
+    record = ["08:00", "16:00"];
+  const { entries: r, evidence } = testRegister([
+    { plan, record, raw: "08:15:00 08:15:46 16:59:59" },
+    { plan, record: ["10:00", "19:00"], ot: 3, raw: "08:15:00 16:59:59" },
+    { plan, record, raw: "08:00:00" },
+    { plan, record, raw: "07:58:00 12:00:00 16:01:00" },
+    { plan, record, raw: "" },
+    { plan, record, raw: "07:58:00 15:00:00 16:01:00" },
+    { plan, raw: "08:15:00 16:59:59" },
+  ]);
+  for (const i of [0, 1, 6]) {
+    assert.equal(r[i].rawRegular, 465);
+    assert.equal(r[i].rawOT, 30);
+  }
+  assert.equal(r[0].scans.split(" / ").length, 3);
+  assert.equal(evidence.filter((v) => v.target === r[0].line).length, 3);
+  for (const i of [2, 3, 4, 5]) {
+    assert.ok(r[i].hold);
+    assert.equal(r[i].rawRegular, null);
+    assert.equal(r[i].rawOT, null);
+  }
+});
+test("Adjacent schedule candidates never reuse a scan", () => {
+  const { entries: r, evidence } = testRegister([
+    {
+      plan: ["14:00", "22:00"],
+      record: ["14:00", "22:00"],
+      raw: "14:00:00 22:01:00",
+    },
+    {
+      plan: ["02:00", "10:00"],
+      record: ["02:00", "10:00"],
+      raw: "01:39:00 10:00:00",
+    },
+  ]);
+  assert.equal(r[0].rawOut, "22:01");
+  assert.equal(r[1].rawIn, "01:39");
+  assert.equal(evidence.filter((v) => v.target === r[0].line).length, 2);
+  assert.equal(evidence.filter((v) => v.target === r[1].line).length, 2);
+});
+
+test("Client cutoff boundaries use calendar days and include dates before the anchor", () => {
+  const anchor = "2026-01-05";
+  for (const [kind, day, from, to] of [
+    ["Weekly", "2026-01-04", "2025-12-29", "2026-01-04"],
+    ["Weekly", "2026-01-05", "2026-01-05", "2026-01-11"],
+    ["Biweekly", "2025-12-31", "2025-12-22", "2026-01-04"],
+    ["Biweekly", "2026-01-18", "2026-01-05", "2026-01-18"],
+    ["Biweekly", "2026-01-19", "2026-01-19", "2026-02-01"],
+    ["Semi-monthly", "2024-02-15", "2024-02-01", "2024-02-15"],
+    ["Semi-monthly", "2024-02-16", "2024-02-16", "2024-02-29"],
+    ["Semi-monthly", "2025-02-28", "2025-02-16", "2025-02-28"],
+    ["Semi-monthly", "2026-12-31", "2026-12-16", "2026-12-31"],
+    ["Full file", "2025-01-14", "", ""],
+    ["Custom", "2025-01-14", "", ""],
+    ["Weekly", "2025-02-29", "", ""],
+  ])
+    assert.deepEqual(
+      periodFor(kind, anchor, day),
+      { from, to },
+      kind + " " + day,
+    );
+  assert.deepEqual(periodFor("Weekly", "", anchor), { from: "", to: "" });
+});
+
+test("Raw-register OT follows each client's increment without changing source OT or regular minutes", () => {
+  for (const [otStep, minutes] of [
+    [1, 107],
+    [15, 105],
+    [30, 90],
+    [60, 60],
+  ]) {
+    const {
+      entries: [row],
+    } = testRegister(
+      [
+        {
+          plan: ["08:00", "16:00"],
+          raw: "07:55:00 17:47:00",
+          record: ["08:00", "17:47"],
+          ot: 1.5,
+        },
+      ],
+      { otStep },
+    );
+    assert.equal(row.rawOT, minutes);
+    assert.equal(row.rawRegular, 480);
+    assert.equal(row.ot, 90);
+  }
+});
+
+// Synthetic weekday and overnight profiles, created fresh for each import.
+const workDate = "2025-02-03";
+const asOf = stamp("2025-02-10");
+function roster() {
+  const shift = (id, code, week) => ({
+    id,
+    code,
+    records: {},
+    requests: [],
+    plans: [{ from: "2025-02-01", week }],
+  });
+  const night = { start: 1320, end: 1800, unpaid: 30 };
+  return [
+    shift(1, "0004", sampleWeek),
+    shift(2, "0005", [null, night, night, night, night, night, null]),
+  ];
+}
+function flatFile(rows, daily = true) {
+  return convert(rows, 1, detect(rows[0]), daily, "MDY");
+}
+const dailyHeader = [
+  "Employee ID",
+  "Date",
+  "Time in",
+  "Time out",
+  "Break start",
+  "Break end",
+  "Terminal",
+];
+const scanHeader = ["Employee ID", "Timestamp", "Event", "Terminal"];
+
+test("Daily imports use each ID's schedule, roll midnight breaks over and skip duplicate rows", () => {
+  const day = ["0004", workDate, "08:07", "17:47", "", "", "North"];
+  const night = ["0005", workDate, "22:04", "06:44", "00:00", "00:30", "South"];
+  const csv = flatFile([dailyHeader, night, day, day]);
+  const employees = roster();
+  const { result, duplicates } = parseScans(csv, employees, asOf);
+  assert.equal(duplicates, 2);
+  assert.deepEqual(
+    result.map((x) => [x.id, x.date]),
+    [
+      [1, workDate],
+      [2, workDate],
+    ],
+  );
+  const first = result[0].record,
+    second = result[1].record;
+  assert.equal(first.plan.start, 480);
+  assert.equal(second.plan.start, 1320);
+  assert.equal(second.end, stamp("2025-02-04", 404));
+  assert.deepEqual(second.breaks, [
+    [stamp("2025-02-04", 0), stamp("2025-02-04", 30)],
+  ]);
+  const dayStats = stats({ ...first, policy: { grace: 7, otStep: 15 } });
+  assert.equal(dayStats.assumed, 60);
+  assert.equal(dayStats.late, 7);
+  assert.equal(dayStats.status, "On time");
+  assert.equal(dayStats.regular, 473);
+  assert.equal(dayStats.eligible, 45);
+  assert.equal(dayStats.payable, 473);
+  const strict = stats({
+    ...first,
+    policy: { grace: 6, otStep: 30 },
+    approved: 45,
+  });
+  assert.equal(strict.status, "Late");
+  assert.equal(strict.regular, 473);
+  assert.equal(strict.eligible, 30);
+  assert.equal(strict.approved, 30);
+  assert.equal(strict.payable, 503);
+  const nightStats = stats({ ...second, policy: { grace: 0, otStep: 30 } });
+  assert.equal(nightStats.assumed, 0);
+  assert.equal(nightStats.mins, 30);
+  assert.equal(nightStats.regular, 446);
+  assert.equal(nightStats.eligible, 30);
+  assert.equal(nightStats.payable, 446);
+  const replay = parseScans(
+    flatFile([dailyHeader, day, night]),
+    employees,
+    asOf,
+  );
+  assert.deepEqual(replay, { result: [], duplicates: 6 });
+  assert.throws(
+    () =>
+      parseScans(
+        flatFile([dailyHeader, [...day.slice(0, 3), "17:48"]]),
+        employees,
+        asOf,
+      ),
+    /already exists/,
+  );
+});
+
+test("A flat CSV pairs unordered individual scans independently by employee and preserves timestamps", async () => {
+  const input = [
+    scanHeader.join(","),
+    "0005,2025-02-04 06:30:25,OUT,Door",
+    "0004,2025-02-03 17:00:00,Clock out,Desk",
+    "0005,2025-02-03 22:00:00,Check in,Door",
+    "0004,2025-02-03 08:00:00,IN,Desk",
+    "0004,2025-02-03 08:00:00,IN,Desk",
+  ].join("\n");
+  const [{ rows }] = await readBook({
+    name: "scans.csv",
+    text: async () => input,
+  });
+  const { result, duplicates } = parseScans(
+    flatFile(rows, false),
+    roster(),
+    asOf,
+  );
+  assert.equal(duplicates, 1);
+  assert.equal(result.length, 2);
+  const [day, night] = result.map((x) => x.record);
+  assert.deepEqual(
+    day.scans.map((s) => s.type),
+    ["IN", "OUT"],
+  );
+  assert.equal(day.scans[0].terminal, "Desk");
+  assert.equal(stats(day).regular, 480);
+  assert.equal(night.scans[1].terminal, "Door");
+  assert.equal(night.end, stamp("2025-02-04", 390) + 25000);
+  assert.equal(stats(night).regular, 450);
+  assert.equal(stats(night).eligible, 30);
+});
+
+test("Flat files reject invalid daily rows, missing schedules and conflicting or incomplete scans", () => {
+  const daily = (code, date, start, end) =>
+    flatFile([dailyHeader, [code, date, start, end]]);
+  assert.throws(() => daily("0004", workDate, "08:00", "08:00"), /times match/);
+  assert.throws(
+    () => daily("0004", "2025-02-31", "08:00", "17:00"),
+    /Invalid date/,
+  );
+  assert.throws(
+    () => parseScans(daily("004", workDate, "08:00", "17:00"), roster(), asOf),
+    /unknown employee ID/,
+  );
+  assert.throws(
+    () =>
+      parseScans(daily("0004", "2025-01-31", "08:00", "17:00"), roster(), asOf),
+    /assign a schedule/,
+  );
+  assert.throws(
+    () =>
+      parseScans(daily("0004", "2025-02-11", "08:00", "17:00"), roster(), asOf),
+    /past Philippine timestamp/,
+  );
+  const scan = (date, time, type, device = "Gate") => [
+    "0004",
+    date + " " + time,
+    type,
+    device,
+  ];
+  const start = scan(workDate, "08:00", "IN"),
+    end = scan(workDate, "17:00", "OUT");
+  const check = (...punches) =>
+    parseScans(flatFile([scanHeader, ...punches], false), roster(), asOf);
+  assert.throws(() => check(start), /Missing OUT/);
+  assert.throws(() => check(end), /missing IN/);
+  assert.throws(
+    () => check(start, scan(workDate, "08:00", "IN", "Other"), end),
+    /conflicting scans/,
+  );
+  assert.throws(
+    () => check(start, scan(workDate, "12:00", "BREAK_END"), end),
+    /missing BREAK_START/,
+  );
+  assert.throws(
+    () => check(start, scan("2025-02-04", "08:00", "OUT")),
+    /under 24 hours/,
+  );
+});
+
+const scheduleHeader = [
+  "Employee ID",
+  "Date",
+  "Shift start",
+  "Shift end",
+  "Unpaid minutes",
+  "Rest day",
+];
+const scheduleRows = (...rows) =>
+  readSchedules([{ rows: [scheduleHeader, ...rows] }]);
+const scheduleDefault = { start: 480, end: 1020, unpaid: 60 };
+
+test("Without a schedule file use only the explicit default and keep profiles isolated", () => {
+  const codes = new Set(["0004", "4"]);
+  const employees = scheduleProfiles(codes, null, scheduleDefault);
+  assert.deepEqual(
+    employees.map((e) => e.code),
+    ["0004", "4"],
+  );
+  const file = flatFile([dailyHeader, ["0004", workDate, "08:00", "17:00"]]);
+  const { result } = parseScans(file, employees, asOf);
+  assert.deepEqual(result[0].record.plan, scheduleDefault);
+  assert.equal(stats(result[0].record).regular, 480);
+  assert.deepEqual(employees[1].records, {});
+  assert.deepEqual(
+    scheduleProfiles(codes, null, scheduleDefault)[0].records,
+    {},
+  );
+  assert.throws(() => scheduleProfiles(codes, null), /default shift/);
+});
+
+test("Excel schedules match IDs, dated shift and rest overrides, overnight work and recurring days", async () => {
+  const book = new Excel.Workbook();
+  book.addWorksheet("Notes").addRow(["Sample instructions"]);
+  const sheet = book.addWorksheet("Schedules");
+  sheet.addRows([
+    ["Test schedules"],
+    scheduleHeader,
+    [4, "*", 8 / 24, 17 / 24, 60, "No"],
+    [4, new Date("2025-02-03T00:00:00Z"), "9:00 AM", "5:00 PM", 0],
+    [4, "2025-02-04", null, null, null, "Yes"],
+    ["4", null, "22:00", "06:00", 30],
+  ]);
+  for (let i = 3; i <= 5; i++) sheet.getCell("A" + i).numFmt = "0000";
+  const data = await book.xlsx.writeBuffer();
+  const schedules = readSchedules(
+    await readBook({ name: "test.xlsx", arrayBuffer: () => data }),
+  );
+  assert.equal(schedules.count, 4);
+  assert.equal(schedules.byId.size, 2);
+  const employees = scheduleProfiles(["0004", "4"], schedules);
+  const { result } = parseScans(
+    flatFile([
+      dailyHeader,
+      ["0004", workDate, "09:00", "17:00"],
+      ["4", workDate, "22:00", "06:00"],
+      ["0004", "2025-02-04", "12:00", "13:00"],
+      ["0004", "2025-02-05", "08:00", "17:00"],
+    ]),
+    employees,
+    asOf,
+  );
+  assert.deepEqual(
+    result.map((x) => x.record.plan),
+    [
+      { start: 540, end: 1020, unpaid: 0 },
+      { start: 1320, end: 1800, unpaid: 30 },
+      null,
+      scheduleDefault,
+    ],
+  );
+  assert.deepEqual(
+    result.map((x) => stats(x.record).regular),
+    [480, 450, 0, 480],
+  );
+  assert.equal(stats(result[2].record).eligible, 60);
+});
+
+test("A supplied schedule file never silently fills missing IDs or dates from a default", async () => {
+  const sheets = await readBook({
+    name: "test.csv",
+    text: async () =>
+      [scheduleHeader.join(","), "0004,2025-02-03,08:00,17:00,60,No"].join(
+        "\n",
+      ),
+  });
+  const schedules = readSchedules(sheets);
+  assert.throws(
+    () => scheduleProfiles(["0004", "4"], schedules, scheduleDefault),
+    /Missing schedule/,
+  );
+  const employees = scheduleProfiles(["0004"], schedules, scheduleDefault);
+  const csv = flatFile([
+    dailyHeader,
+    ["0004", workDate, "08:00", "17:00"],
+    ["0004", "2025-02-04", "08:00", "17:00"],
+  ]);
+  assert.throws(() => parseScans(csv, employees, asOf), /schedule.*2025-02-04/);
+  assert.deepEqual(employees[0].records, {});
+});
+
+test("Schedule files reject invalid times, dates, unpaid minutes, ambiguous and overlapping shifts", () => {
+  const valid = ["0004", workDate, "08:00", "17:00", 60];
+  assert.throws(() => readSchedules([{ rows: [dailyHeader] }]), /Expected/);
+  assert.throws(() => scheduleRows(), /No schedules/);
+  assert.throws(() => scheduleRows(valid, valid), /Duplicate/);
+  assert.throws(
+    () => scheduleRows(["0004", "2025-02-30", "08:00", "17:00", 60]),
+    /Invalid date/,
+  );
+  assert.throws(
+    () => scheduleRows(["0004", "*", "08:00", "08:00", 60]),
+    /distinct shift/,
+  );
+  assert.throws(
+    () => scheduleRows(["0004", "", "08:00", "17:00", ""]),
+    /unpaid minutes/,
+  );
+  assert.throws(
+    () => scheduleRows(["0004", "", "08:00", "17:00", 540]),
+    /Unpaid minutes/,
+  );
+  assert.throws(() => scheduleRows([...valid, "Yes"]), /rest days/);
+  assert.throws(
+    () =>
+      scheduleRows(
+        ["0004", workDate, "22:00", "06:00", 30],
+        ["0004", "2025-02-04", "05:00", "12:00", 0],
+      ),
+    /Overlapping/,
+  );
+});
+
+test("A completely mismatched shift is held instead of turning the whole night into OT", () => {
+  const r = {
+    start: stamp("2025-02-03", 1332),
+    end: stamp("2025-02-03", 1800),
+    breaks: [],
+    plan: { start: 480, end: 1020, unpaid: 60 },
+    policy: { otStep: 30, grace: 0 },
+    approved: 450,
+    imported: true,
+  };
+  const s = stats(r);
+  assert.equal(s.status, "Check shift");
+  assert.equal(s.eligible, 0);
+  assert.equal(s.payable, 0);
+  assert.equal(s.late, 0);
+  assert.equal(stats({ ...r, plan: null }).eligible, 450);
+  assert.equal(
+    stats({ ...r, plan: { start: 1320, end: 1800, unpaid: 0 } }).regular,
+    468,
+  );
+});
