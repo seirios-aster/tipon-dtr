@@ -17,6 +17,7 @@ import {
   Eye,
   EyeOff,
 } from "lucide-react";
+import { LoginFeedback } from "./LoginFeedback.jsx";
 import { db } from "./connection.mjs";
 import { EmailCode } from "./EmailCode.jsx";
 import { archive, restore } from "./archive.mjs";
@@ -49,6 +50,10 @@ function Login({ notice, onLogin, clearNotice }) {
     fail("");
     try {
       const { data, error } = await db.auth.signInWithPassword(values);
+      if (error?.code === "invalid_credentials") {
+        fail("Check your email and password.");
+        return;
+      }
       if (error || !data.user) throw Error();
       await onLogin(data.user);
     } catch {
@@ -79,7 +84,14 @@ function Login({ notice, onLogin, clearNotice }) {
             }}
           />
         ) : (
-          <form onSubmit={handleSubmit(submit)} noValidate>
+          <form
+            onSubmit={handleSubmit(submit)}
+            onChange={() => {
+              if (error) fail("");
+              if (notice) clearNotice();
+            }}
+            noValidate
+          >
             <img alt="Tipon" src={logo} />
             <h2>Staff sign in</h2>
             <p>Use your assigned Tipon account.</p>
@@ -88,16 +100,23 @@ function Login({ notice, onLogin, clearNotice }) {
               <input
                 type="email"
                 autoComplete="username"
+                aria-invalid={!!errors.email}
+                aria-describedby="staff-email-feedback"
                 {...register("email")}
               />
             </label>
-            {errors.email && <small role="alert">{errors.email.message}</small>}
+            <LoginFeedback
+              id="staff-email-feedback"
+              message={errors.email?.message}
+            />
             <label htmlFor="staff-password">Password</label>
             <span className="staff-password">
               <input
                 id="staff-password"
                 type={show ? "text" : "password"}
                 autoComplete="current-password"
+                aria-invalid={!!errors.password}
+                aria-describedby="staff-password-feedback"
                 {...register("password")}
               />
               <button
@@ -109,11 +128,11 @@ function Login({ notice, onLogin, clearNotice }) {
                 {show ? <EyeOff /> : <Eye />}
               </button>
             </span>
-            {errors.password && (
-              <small role="alert">{errors.password.message}</small>
-            )}
-            {(error || notice) && <p role="alert">{error || notice}</p>}
-            <button className="primary w-full mt-6" disabled={isSubmitting}>
+            <LoginFeedback
+              id="staff-password-feedback"
+              message={errors.password?.message || error || notice}
+            />
+            <button className="primary w-full" disabled={isSubmitting}>
               {isSubmitting ? "Signing in…" : "Sign in"}
               <ArrowRight />
             </button>

@@ -52,6 +52,16 @@
 .staff-panel label {
   margin-top: 20px;
 }
+.staff-feedback {
+  min-height: 26px;
+  padding: 3px 0 5px;
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.staff-feedback + label {
+  margin-top: 0;
+}
 .staff-panel input {
   width: 100%;
 }

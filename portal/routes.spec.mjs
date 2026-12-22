@@ -46,3 +46,82 @@ test("Demo and its admin shortcut work without a staff session or Supabase", asy
   ).toBeVisible();
   expect(external).toEqual([]);
 });
+
+for (const [width, height] of [
+  [1280, 850],
+  [320, 568],
+]) {
+  test(`Sign-in validation keeps controls in place at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.route("https://*.supabase.co/**", (route) =>
+      route.fulfill({
+        status: 400,
+        json: {
+          error_code: "invalid_credentials",
+          code: "invalid_credentials",
+          msg: "Invalid login credentials",
+        },
+      }),
+    );
+    await page.goto("./");
+    if (process.env.VITE_TIPON_EMAIL_OTP === "true")
+      await page
+        .getByRole("button", { name: "Use a password instead" })
+        .click();
+    const email = page.getByLabel("Work email");
+    const password = page.getByLabel("Password", { exact: true });
+    const submit = page.getByRole("button", { name: "Sign in", exact: true });
+    await expect(submit).toBeVisible();
+    await page.getByAltText("Tipon").evaluate((img) => img.decode());
+    await page.evaluate(() => document.fonts.ready);
+    const layout = () =>
+      page
+        .locator(
+          ".staff-panel, .staff-panel input, .staff-panel button.primary",
+        )
+        .evaluateAll((nodes) =>
+          nodes.map((el) => {
+            const r = el.getBoundingClientRect();
+            return [r.top + scrollY, r.height];
+          }),
+        );
+    const start = await layout();
+    await submit.click();
+    await expect(email).toHaveAccessibleDescription("Enter your work email.");
+    await expect(password).toHaveAccessibleDescription("Enter your password.");
+    await expect(page.getByRole("alert")).toHaveCount(2);
+    expect(await layout()).toEqual(start);
+    await email.fill("person@example.test");
+    await password.fill("fictional");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    expect(await layout()).toEqual(start);
+    await submit.click();
+    await expect(page.getByRole("alert")).toHaveText(
+      "Check your email and password.",
+    );
+    expect(await layout()).toEqual(start);
+    await password.fill("updated");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+
+    await page.route("https://*.supabase.co/**", (route) =>
+      route.fulfill({ status: 403, json: { msg: "Access denied" } }),
+    );
+    await submit.click();
+    const alert = page.getByRole("alert");
+    await expect(alert).toContainText("Sign-in failed.");
+    const expanded = await layout();
+    expect(expanded[0][1]).toBeGreaterThan(start[0][1]);
+    expect(
+      await alert.evaluate((el) => {
+        const button = el.closest("form").querySelector("button.primary");
+        return (
+          el.scrollWidth <= el.clientWidth &&
+          el.getBoundingClientRect().bottom <=
+            button.getBoundingClientRect().top
+        );
+      }),
+    ).toBe(true);
+  });
+}

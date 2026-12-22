@@ -3,6 +3,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { ArrowRight, Mail, RotateCw } from "lucide-react";
+import { LoginFeedback } from "./LoginFeedback.jsx";
 import { db } from "./connection.mjs";
 
 const address = z.object({
@@ -131,10 +132,11 @@ export function EmailCode({ onLogin, usePassword, notice, clearNotice }) {
               inputMode="numeric"
               autoComplete="one-time-code"
               readOnly={busy}
+              aria-invalid={!!errors.token}
+              aria-describedby="staff-token-feedback"
               {...register("token")}
             />
           </label>
-          {errors.token && <small role="alert">{errors.token.message}</small>}
         </>
       ) : (
         <>
@@ -146,17 +148,23 @@ export function EmailCode({ onLogin, usePassword, notice, clearNotice }) {
               type="email"
               autoComplete="username"
               readOnly={busy}
+              aria-invalid={!!errors.email}
+              aria-describedby="staff-email-feedback"
               {...register("email")}
             />
           </label>
-          {errors.email && <small role="alert">{errors.email.message}</small>}
         </>
       )}
-      {(error || notice) && <p role="alert">{error || notice}</p>}
-      {status && <p role="status">{status}</p>}
+      <LoginFeedback
+        id={email ? "staff-token-feedback" : "staff-email-feedback"}
+        message={
+          (email ? errors.token : errors.email)?.message || error || notice
+        }
+        status={status}
+      />
       <button
         type="submit"
-        className="primary w-full mt-6"
+        className="primary w-full"
         disabled={busy || (!email && remaining > 0)}
       >
         {email ? (
