@@ -1,5 +1,5 @@
 import { PayEstimate, usePayEstimate } from "./PayEstimate.jsx";
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Download } from "lucide-react";
 import { ReviewTotals } from "./ReviewTotals.jsx";
 import { saveBook } from "./excel.mjs";
@@ -11,11 +11,26 @@ const duration = (n) =>
     ? "—"
     : Math.floor(n / 60) + "h " + String(n % 60).padStart(2, "0") + "m";
 const size = 50;
-export function MasterReview({ data, config, onExport }) {
+export function MasterReview({
+  data,
+  config,
+  onExport,
+  section,
+  decisions,
+  decide,
+  onBusy,
+}) {
+  const overtime = section === "Overtime",
+    reports = section === "Reports";
+  const [localDecisions, setLocal] = useState(new Map());
+  const choices = decisions ?? localDecisions;
+  const approved = new Set(
+    [...choices].filter(([, yes]) => yes).map(([line]) => line),
+  );
+
   const { rows, employees, from, to } = data;
   const needsReview = (r) => needsAttention(r, config.grace);
-  const [approved, setApproved] = useState(new Set()),
-    [query, search] = useState(""),
+  const [query, search] = useState(""),
     [view, filter] = useState(() =>
       rows.some(needsReview) ? "Exceptions and OT" : "All dates",
     ),
@@ -23,6 +38,10 @@ export function MasterReview({ data, config, onExport }) {
     [busy, lock] = useState(false),
     [error, fail] = useState("");
   const estimate = usePayEstimate(data, approved);
+  useEffect(() => {
+    move(0);
+    search("");
+  }, [section]);
   const amount = (fn) =>
     duration(rows.reduce((sum, r) => sum + (fn(r) || 0), 0));
   const filters = {
@@ -37,34 +56,45 @@ export function MasterReview({ data, config, onExport }) {
   const term = query.trim().toLowerCase();
   const visible = rows.filter(
     (r) =>
-      filters[view](r) && (r.id + " " + r.name).toLowerCase().includes(term),
+      (overtime ? r.rawOT > 0 : filters[view](r)) &&
+      (r.id + " " + r.name).toLowerCase().includes(term),
   );
   const scheduled = rows.filter((r) => r.scheduled).length;
   const partial = data.days !== (stamp(to) - stamp(from)) / 86400000 + 1;
-  function toggle(line) {
-    const next = new Set(approved);
-    if (!next.delete(line)) next.add(line);
-    setApproved(next);
+  function toggle(line, yes = true) {
+    const next = new Map(choices);
+    if (next.get(line) === yes) next.delete(line);
+    else if (!section && !yes) next.delete(line);
+    else next.set(line, yes);
+    (decide ?? setLocal)(next);
   }
   async function download() {
     lock(true);
+    onBusy?.(true);
     fail("");
     try {
       await saveBook(
         "DTR-" + config.code + "-" + from + "-" + to,
-        masterReport(data, config, approved, estimate.pay),
+        masterReport(data, config, approved, estimate.pay, decisions),
       );
       onExport();
     } catch {
       fail("Excel export failed. Please try again.");
     } finally {
       lock(false);
+      onBusy?.(false);
     }
   }
   return (
     <section className="card flat-review">
       <div className="flex flex-wrap gap-2 items-center justify-between">
-        <h2>Attendance review</h2>
+        <h2>
+          {reports
+            ? "Excel export"
+            : overtime
+              ? "Overtime decisions"
+              : "Attendance review"}
+        </h2>
         <b>
           {config.name} · {from} – {to}
         </b>
@@ -92,153 +122,214 @@ export function MasterReview({ data, config, onExport }) {
         Regular hours cover only time inside the shift, before break deductions.
         Held shifts have no calculated hours. Potential OT of{" "}
         <b>{amount((r) => r.rawOT)}</b> is rounded down to {config.otStep}
-        -minute blocks after shift end. Only checked OT is approved.
+        -minute blocks after shift end.{" "}
+        {section
+          ? "Only approved OT counts toward pay."
+          : "Only checked OT is approved."}
       </p>
-      <div className="flex gap-4 flex-wrap items-end">
-        <label>
-          Find employee
-          <input
-            type="search"
-            placeholder="Name or ID"
-            value={query}
-            onChange={(e) => {
-              search(e.target.value);
-              move(0);
-            }}
-          />
-        </label>
-        <label>
-          Show
-          <select
-            aria-label="Show"
-            value={view}
-            onChange={(e) => {
-              filter(e.target.value);
-              move(0);
-            }}
-          >
-            {Object.keys(filters).map((k) => (
-              <option key={k}>{k}</option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <div
-        className="scroll"
-        tabIndex={0}
-        role="region"
-        aria-label="Daily records"
-      >
-        <table>
-          <thead>
-            <tr>
-              {[
-                "Employee",
-                "Date",
-                "Schedule",
-                "In / Out",
-                "Status",
-                "Regular",
-                "Potential OT",
-                "Approval",
-              ].map((k) => (
-                <th key={k}>{k}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {visible.slice(page * size, (page + 1) * size).map((r) => (
-              <tr key={r.line}>
-                <td>
-                  {r.name}
-                  <em>
-                    {r.id} · {r.position}
-                  </em>
-                </td>
-                <td>
-                  {r.date}
-                  <em>{r.department}</em>
-                </td>
-                <td>
-                  {r.schedule || "—"}
-                  {r.scheduled && <em>{r.remark}</em>}
-                </td>
-                <td>
-                  {r.rawIn || "—"} / {r.rawOut || "—"}
-                  {r.scans && (
-                    <details className="max-w-60 whitespace-normal">
-                      <summary className="text-blue-700">Scans</summary>
-                      {r.scans}
-                    </details>
-                  )}
-                </td>
-                <td
-                  className={
-                    r.hold ||
-                    r.note ||
-                    r.rawLate > config.grace ||
-                    r.rawEarly > 0
-                      ? "warn"
-                      : ""
-                  }
+      {!reports && (
+        <>
+          {overtime && (
+            <p>
+              {rows.filter((r) => r.rawOT > 0 && !choices.has(r.line)).length}{" "}
+              pending · {approved.size} approved ·{" "}
+              {choices.size - approved.size} rejected. Select a decision again
+              to undo it.
+            </p>
+          )}
+          <div className="flex gap-4 flex-wrap items-end">
+            <label>
+              Find employee
+              <input
+                type="search"
+                placeholder="Name or ID"
+                value={query}
+                onChange={(e) => {
+                  search(e.target.value);
+                  move(0);
+                }}
+              />
+            </label>
+            {!overtime && (
+              <label>
+                Show
+                <select
+                  aria-label="Show"
+                  value={view}
+                  onChange={(e) => {
+                    filter(e.target.value);
+                    move(0);
+                  }}
                 >
-                  {statusFor(r, config.grace)}
-                </td>
-                <td>{duration(r.rawRegular)}</td>
-                <td>{duration(r.rawOT)}</td>
-                <td>
-                  {r.rawOT > 0 ? (
-                    <label className="flat-check">
-                      <input
-                        type="checkbox"
-                        aria-label={"Approve OT for " + r.id + " on " + r.date}
-                        disabled={busy}
-                        checked={approved.has(r.line)}
-                        onChange={() => toggle(r.line)}
-                      />
-                      Approve OT
-                    </label>
-                  ) : (
-                    "—"
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="line">
-        <span aria-live="polite">
-          {visible.length ? page * size + 1 : 0}–
-          {Math.min(visible.length, (page + 1) * size)} of {visible.length}{" "}
-          records
-        </span>
-        <div className="flex gap-2">
-          <button disabled={!page} onClick={() => move(page - 1)}>
-            Previous
-          </button>
-          <button
-            disabled={(page + 1) * size >= visible.length}
-            onClick={() => move(page + 1)}
+                  {Object.keys(filters).map((k) => (
+                    <option key={k}>{k}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+          <div
+            className="scroll"
+            tabIndex={0}
+            role="region"
+            aria-label="Daily records"
           >
-            Next
+            <table>
+              <thead>
+                <tr>
+                  {[
+                    "Employee",
+                    "Date",
+                    "Schedule",
+                    "In / Out",
+                    "Status",
+                    "Regular",
+                    "Potential OT",
+                    "Approval",
+                  ].map((k) => (
+                    <th key={k}>{k}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {visible.slice(page * size, (page + 1) * size).map((r) => (
+                  <tr key={r.line}>
+                    <td>
+                      {r.name}
+                      <em>
+                        {r.id} · {r.position}
+                      </em>
+                    </td>
+                    <td>
+                      {r.date}
+                      <em>{r.department}</em>
+                    </td>
+                    <td>
+                      {r.schedule || "—"}
+                      {r.scheduled && <em>{r.remark}</em>}
+                    </td>
+                    <td>
+                      {r.rawIn || "—"} / {r.rawOut || "—"}
+                      {r.scans && (
+                        <details className="max-w-60 whitespace-normal">
+                          <summary className="text-blue-700">Scans</summary>
+                          {r.scans}
+                        </details>
+                      )}
+                    </td>
+                    <td
+                      className={
+                        r.hold ||
+                        r.note ||
+                        r.rawLate > config.grace ||
+                        r.rawEarly > 0
+                          ? "warn"
+                          : ""
+                      }
+                    >
+                      {statusFor(r, config.grace)}
+                    </td>
+                    <td>{duration(r.rawRegular)}</td>
+                    <td>{duration(r.rawOT)}</td>
+                    <td>
+                      {r.rawOT > 0 && section ? (
+                        <div className="mg-decisions">
+                          {[true, false].map((yes) => (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              key={String(yes)}
+                              aria-label={
+                                (yes ? "Approve" : "Reject") +
+                                " OT for " +
+                                r.id +
+                                " on " +
+                                r.date
+                              }
+                              aria-pressed={choices.get(r.line) === yes}
+                              onClick={() => toggle(r.line, yes)}
+                            >
+                              {yes
+                                ? approved.has(r.line)
+                                  ? "Approved"
+                                  : "Approve"
+                                : choices.get(r.line) === false
+                                  ? "Rejected"
+                                  : "Reject"}
+                            </button>
+                          ))}
+                        </div>
+                      ) : r.rawOT > 0 ? (
+                        <label className="flat-check">
+                          <input
+                            type="checkbox"
+                            aria-label={
+                              "Approve OT for " + r.id + " on " + r.date
+                            }
+                            disabled={busy}
+                            checked={approved.has(r.line)}
+                            onChange={() => toggle(r.line)}
+                          />
+                          Approve OT
+                        </label>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="line">
+            <span aria-live="polite">
+              {visible.length ? page * size + 1 : 0}–
+              {Math.min(visible.length, (page + 1) * size)} of {visible.length}{" "}
+              records
+            </span>
+            <div className="flex gap-2">
+              <button disabled={!page} onClick={() => move(page - 1)}>
+                Previous
+              </button>
+              <button
+                disabled={(page + 1) * size >= visible.length}
+                onClick={() => move(page + 1)}
+              >
+                Next
+              </button>
+            </div>
+          </div>
+          {!visible.length && (
+            <p>No matching {overtime ? "overtime requests" : "shifts"}.</p>
+          )}
+        </>
+      )}
+      {(!section || reports) && (
+        <>
+          {reports && (
+            <p>
+              Export attendance for the entire cutoff. Held shifts have no
+              payable time. Turn on the estimate below to include rates and
+              gross pay.
+            </p>
+          )}
+          <PayEstimate state={estimate} busy={busy} duration={duration} />
+          <p>
+            The Excel review includes every employee in the cutoff, daily
+            records and scan evidence. Summary times are shown in hours and
+            minutes.
+          </p>
+          {error && <p role="alert">{error}</p>}
+          <button
+            className="primary"
+            disabled={busy || (estimate.enabled && !estimate.pay)}
+            onClick={download}
+          >
+            <Download />
+            {reports ? "Export Excel report" : "Export review"}
           </button>
-        </div>
-      </div>
-      <PayEstimate state={estimate} busy={busy} duration={duration} />
-      <p>
-        The Excel review includes every employee in the cutoff, daily records
-        and scan evidence. Summary times are shown in hours and minutes.
-      </p>
-      {error && <p role="alert">{error}</p>}
-      <button
-        className="primary"
-        disabled={busy || (estimate.enabled && !estimate.pay)}
-        onClick={download}
-      >
-        <Download />
-        Export review
-      </button>
+        </>
+      )}
     </section>
   );
 }

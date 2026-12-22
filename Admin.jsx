@@ -1,25 +1,12 @@
 import { validDailyRate } from "./pay.mjs";
-import React, { useRef, useState } from "react";
+import React, { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as Dialog from "@radix-ui/react-dialog";
-import {
-  ArrowRight,
-  CalendarDays,
-  Download,
-  FileSpreadsheet,
-  Pencil,
-  UserPlus,
-  X,
-} from "lucide-react";
-import {
-  employeeFields,
-  masterSheets,
-  newDates,
-  saveEmployee,
-} from "./admin.mjs";
-import { saveBook } from "./excel.mjs";
+import { CalendarDays, X } from "lucide-react";
+import { employeeFields, saveEmployee } from "./admin.mjs";
+import { localDay } from "./hours.mjs";
 
 const profile = z.object({
   id: z.string().trim().min(1, "Enter an employee ID."),
@@ -44,11 +31,18 @@ const profile = z.object({
   ),
 });
 
-function EmployeeEditor({ master, client, id, range, save, close }) {
+function EmployeeEditor({ master, client, id, range, save, close, focusDate }) {
   const [error, fail] = useState("");
-  const [initial] = useState(() => employeeFields(master, id, range));
-  const [start, setStart] = useState(0);
+  const single = !master && !range?.from;
+  const today = localDay(Date.now());
+  const [initial] = useState(() =>
+    employeeFields(master, id, single ? { from: today, to: today } : range),
+  );
   const pageSize = 15;
+  const index = initial.schedule.findIndex((row) => row.date === focusDate);
+  const [start, setStart] = useState(
+    () => Math.floor(Math.max(0, index) / pageSize) * pageSize,
+  );
   const {
     register,
     handleSubmit,
@@ -58,6 +52,8 @@ function EmployeeEditor({ master, client, id, range, save, close }) {
   const dailyRate = watch("rate").trim();
   function submit(values) {
     try {
+      if (single && !values.schedule[0]?.date)
+        throw Error("Choose a shift date.");
       save(saveEmployee(master, client, id, values));
       close();
     } catch (e) {
@@ -79,6 +75,14 @@ function EmployeeEditor({ master, client, id, range, save, close }) {
         <Dialog.Overlay className="shade" />
         <Dialog.Content
           className="modal employee-editor"
+          onOpenAutoFocus={(e) => {
+            if (index >= 0) {
+              e.preventDefault();
+              e.currentTarget
+                .querySelector('[name="schedule.' + index + '.start"]')
+                ?.focus();
+            }
+          }}
           onInteractOutside={(e) => e.preventDefault()}
         >
           <div className="line">
@@ -142,6 +146,12 @@ function EmployeeEditor({ master, client, id, range, save, close }) {
               Leave both times empty for no shift. An earlier end time means the
               next day. Enter RD in Remark for a rest day.
             </p>
+            {single && (
+              <label className="mb-4">
+                Work date
+                <input type="date" required {...register("schedule.0.date")} />
+              </label>
+            )}
             {initial.schedule.length > pageSize && (
               <div className="line mb-3">
                 <button
@@ -168,7 +178,7 @@ function EmployeeEditor({ master, client, id, range, save, close }) {
             <div className="shift-days">
               {initial.schedule.slice(start, start + pageSize).map((s, i) => (
                 <fieldset key={s.date}>
-                  <legend>{s.date}</legend>
+                  <legend>{single ? "Shift" : s.date}</legend>
                   {["start", "end", "department", "remark"].map((key, j) => (
                     <label key={key}>
                       {["Start", "End", "Department", "Remark"][j]}
@@ -197,226 +207,4 @@ function EmployeeEditor({ master, client, id, range, save, close }) {
   );
 }
 
-export function AdminStart({
-  ready,
-  busy,
-  blocked,
-  range,
-  upload,
-  add,
-  error,
-}) {
-  const input = useRef();
-  const dates = newDates(range);
-  return (
-    <div className="files admin-start" data-locked={!ready}>
-      <h2>
-        <span className="step-number">3</span>Employee records
-      </h2>
-      {blocked ? (
-        <p role="alert">
-          Remove the schedule-only file, register or incompatible logs in DTR
-          processing before opening an employee master.
-        </p>
-      ) : (
-        <>
-          <input
-            hidden
-            type="file"
-            aria-label="Employee master file"
-            ref={input}
-            accept=".xlsx"
-            disabled={!ready || busy}
-            onChange={(e) => {
-              if (e.target.files.length) upload(e.target.files);
-              e.target.value = "";
-            }}
-          />
-          <button
-            className="open-master"
-            type="button"
-            disabled={!ready || busy}
-            onClick={() => input.current.click()}
-          >
-            <FileSpreadsheet />
-            <b>Open employee master</b>
-            <span>Excel workbook with Employees and Schedules sheets</span>
-          </button>
-          <div className="line mt-5">
-            <b>Starting a new master?</b>
-            <button
-              type="button"
-              disabled={!ready || busy || !dates.length}
-              onClick={add}
-            >
-              <UserPlus />
-              Add employee
-            </button>
-          </div>
-          <p>
-            {dates.length
-              ? "Add the first employee and assign shifts for the selected dates."
-              : "Choose a dated cutoff to create records from scratch."}
-          </p>
-        </>
-      )}
-      {busy && <p role="status">Reading employee records…</p>}
-      {error && <p role="alert">{error}</p>}
-    </div>
-  );
-}
-
-export function Directory({
-  master,
-  client,
-  changed,
-  edit,
-  proceed,
-  busy,
-  lock,
-}) {
-  const [query, search] = useState(""),
-    [error, fail] = useState(""),
-    [notice, note] = useState("");
-  const term = query.trim().toLowerCase();
-  const people = [...master.people].filter(([id, p]) =>
-    (id + " " + p.name + " " + p.position).toLowerCase().includes(term),
-  );
-  const counts = new Map();
-  for (const r of master.entries)
-    if (r.scheduled) counts.set(r.id, (counts.get(r.id) || 0) + 1);
-  const first = master.days[0],
-    last = master.days.at(-1);
-  async function download() {
-    lock(true);
-    fail("");
-    note("");
-    try {
-      await saveBook(
-        client + "-Master-" + first + "-" + last,
-        masterSheets(master, client),
-      );
-      note("Download started. Check your copy before clearing this session.");
-    } catch {
-      fail("Download failed. Please try again.");
-    } finally {
-      lock(false);
-    }
-  }
-  return (
-    <section className="card directory">
-      <div className="line">
-        <div>
-          <h2>{client} employees</h2>
-          <em>
-            Master dates · {first} – {last}
-          </em>
-        </div>
-        <div className="line">
-          <button disabled={busy} onClick={download}>
-            <Download />
-            Download master
-          </button>
-          <button
-            className="primary"
-            disabled={busy}
-            onClick={() => {
-              search("");
-              note("");
-              edit("");
-            }}
-          >
-            <UserPlus />
-            Add employee
-          </button>
-        </div>
-      </div>
-      <p>
-        {changed
-          ? "Changes are active in this tab. Download the master to keep them."
-          : "Edit an employee to change their details or dated shifts. Edits apply to this tab only."}
-      </p>
-      {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
-      <div className="line">
-        <label>
-          Find employee
-          <input
-            type="search"
-            value={query}
-            placeholder="Name, ID or position"
-            onChange={(e) => search(e.target.value)}
-          />
-        </label>
-        <b>
-          {people.length} of {master.people.size}{" "}
-          {master.people.size === 1 ? "employee" : "employees"}
-        </b>
-      </div>
-      <div
-        className="scroll"
-        role="region"
-        tabIndex={0}
-        aria-label="Employee directory"
-      >
-        <table>
-          <thead>
-            <tr>
-              {[
-                "Employee",
-                "Schedule",
-                "Position",
-                "Daily rate (PHP)",
-                "Rate check",
-                "Actions",
-              ].map((h, i) => (
-                <th key={i}>{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {people.map(([id, p]) => (
-              <tr key={id}>
-                <td>
-                  <b>{p.name}</b>
-                  <em>{id}</em>
-                </td>
-                <td>
-                  {counts.get(id) || 0} / {master.days.length}{" "}
-                  {master.days.length === 1 ? "day" : "days"}
-                </td>
-                <td>{p.position || "—"}</td>
-                <td>{p.rate !== "" ? p.rate : "—"}</td>
-                <td className="warn">{p.check}</td>
-                <td>
-                  <button
-                    className="quiet"
-                    aria-label={"Edit employee " + id}
-                    disabled={busy}
-                    onClick={() => {
-                      note("");
-                      edit(id);
-                    }}
-                  >
-                    <Pencil />
-                    Edit
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {!people.length && <p>No employees match your search.</p>}
-      <div className="line">
-        <em>
-          Includes all dates in the master. The cutoff filters the DTR review.
-        </em>
-        <button className="primary" disabled={busy} onClick={proceed}>
-          Process DTR <ArrowRight />
-        </button>
-      </div>
-    </section>
-  );
-}
 export { EmployeeEditor };

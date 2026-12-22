@@ -853,6 +853,47 @@ import {
   newDates,
   saveEmployee,
 } from "./admin.mjs";
+test("One manually entered employee and one shift can process a device log without a separate master file", () => {
+  const record = employeeFields(null, "", setup.range);
+  Object.assign(record, { id: "001", name: "Alex", rate: "700" });
+  Object.assign(record.schedule[0], { start: "22:00", end: "06:00" });
+  const master = saveEmployee(null, setup.name, "", record);
+  const data = processMaster(punches, master, setup);
+  assert.equal(data.rows.length, 1);
+  assert.equal(data.rows[0].id, "001");
+  assert.equal(data.rows[0].rawRegular, 480);
+  assert.equal(data.rows[0].rawOT, 30);
+});
+
+test("Admin reports distinguish pending and rejected OT, and count only approvals", () => {
+  const data = processMaster(
+    punches,
+    readMaster(masterFixture(), setup.name),
+    setup,
+  );
+  const { line } = data.rows[0];
+  for (const [choice, label] of [
+    [undefined, "Pending"],
+    [false, "Rejected"],
+    [true, "Approved"],
+  ]) {
+    const decisions = new Map(choice === undefined ? [] : [[line, choice]]);
+    const approved = new Set(choice ? [line] : []);
+    const report = masterReport(data, setup, approved, undefined, decisions);
+    assert.equal(report.Summary[1][7], choice ? 30 : 0);
+    const daily = report["Daily records"];
+    assert.equal(daily[0][16], "OT decision");
+    assert.equal(daily[1][16], label);
+    assert.equal(daily[2][16], "");
+  }
+  assert.equal(
+    masterReport(data, setup, new Set())["Daily records"][0].includes(
+      "OT decision",
+    ),
+    false,
+  );
+});
+
 test("Admin edits preserve rates, leading zeros, unscheduled days and overnight shifts across master round trips", () => {
   const range = { from: "2026-12-01", to: "2026-12-02" };
   const record = employeeFields(null, "", range);

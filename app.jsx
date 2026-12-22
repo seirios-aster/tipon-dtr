@@ -1,4 +1,4 @@
-import { AdminStart, Directory, EmployeeEditor } from "./Admin.jsx";
+import { Management } from "./Management.jsx";
 import React, { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { useForm } from "react-hook-form";
@@ -124,11 +124,11 @@ const deviceExample = {
     },
   ],
 };
-const clients = ["Froneri"];
+const baseClients = ["Froneri"];
 const breakMinutes = z.number().int().min(0).max(180);
 const schema = z
   .object({
-    name: z.enum(clients),
+    name: z.string().trim().min(1),
     cutoff: z.enum(cutoffOptions),
     anchor: z.string(),
     through: z.string(),
@@ -304,13 +304,13 @@ function Guide() {
     <>
       <h3>Employee records</h3>
       <p>
-        Open Admin to load an employee master or add employees for a dated
-        cutoff. Save each employee, then download the master before closing or
-        clearing this tab. Process DTR uses the same records.
+        Open Admin to add one employee and a work date, or load an Excel master.
+        Save each employee, then download the master before closing or clearing
+        this tab. Process DTR uses the same records.
       </p>
       <h3>1. Start with one client</h3>
       <p>
-        Select Froneri and choose the cutoff to unlock file import. Select
+        Select a client and choose the cutoff to unlock file import. Select
         Entire file to include all available work dates. Export Excel or CSV
         from the biometric system. Keep employee IDs as text so leading zeros
         survive. All times use Philippine time. Include the next day’s exit for
@@ -374,7 +374,7 @@ function Guide() {
     </>
   );
 }
-function Templates() {
+function Templates({ client }) {
   const [error, fail] = useState("");
   async function download(name, sheets) {
     fail("");
@@ -397,7 +397,7 @@ function Templates() {
         <Menu.Portal>
           <Menu.Content align="end" sideOffset={8} className="menu">
             <Menu.Label className="px-4 py-2 text-xs font-semibold text-slate-600">
-              Download · Froneri two-file test
+              Download · {client || "Froneri"} two-file test
             </Menu.Label>
             <Menu.Item
               onSelect={() =>
@@ -428,7 +428,7 @@ function Templates() {
                     [
                       "001",
                       "Sample Employee",
-                      "Froneri",
+                      client || "Froneri",
                       "Operator",
                       700,
                       null,
@@ -493,8 +493,9 @@ function Templates() {
   );
 }
 function App() {
-  const [admin, setAdmin] = useState(false),
-    [editing, edit] = useState(null);
+  const [admin, setAdmin] = useState(() => window.location.hash === "#admin"),
+    [clients, setClients] = useState(baseClients);
+  const preferences = useRef(new Map());
   const [logs, setLogs] = useState(null),
     [shifts, setShifts] = useState(null),
     [template, setTemplate] = useState(null),
@@ -512,7 +513,12 @@ function App() {
     handleSubmit,
     reset,
     formState: { isDirty },
-  } = useForm({ defaultValues: defaults, resolver: zodResolver(schema) });
+  } = useForm({
+    defaultValues: admin
+      ? { ...defaults, name: baseClients[0], cutoff: "Full file" }
+      : defaults,
+    resolver: zodResolver(schema),
+  });
   const [client, cutoff, anchor, through] = watch([
     "name",
     "cutoff",
@@ -522,10 +528,34 @@ function App() {
   const range = importRange({ cutoff, anchor, through });
   const ready = clients.includes(client) && !!range;
   const needsDate = !!cutoff && cutoff !== "Full file";
-  const active = !!(logs || shifts || template || run || isDirty);
+  const active = !!(
+    logs ||
+    shifts ||
+    template ||
+    run ||
+    isDirty ||
+    clients.length > 1
+  );
   const needsMaster = !!(logs?.clockLog || logs?.unlabeled);
   const mapDevice = !!(shifts?.master && logs && !logs.clockLog);
+  function switchClient(name) {
+    if (logs || shifts || template || run || busy) return;
+    if (client) preferences.current.set(client, getValues());
+    if (!clients.includes(name)) setClients([...clients, name]);
+    reset(
+      preferences.current.get(name) || {
+        ...defaults,
+        name,
+        cutoff: "Full file",
+      },
+    );
+    fail("");
+  }
   function navigate(toAdmin) {
+    if (toAdmin) {
+      if (!client) setValue("name", "Froneri", { shouldDirty: true });
+      if (!cutoff) setValue("cutoff", "Full file", { shouldDirty: true });
+    }
     setAdmin(toAdmin);
     fail("");
     note("");
@@ -720,7 +750,9 @@ function App() {
     );
   }
   function clear() {
-    edit(null);
+    setAdmin(false);
+    preferences.current.clear();
+    setClients(baseClients);
     setLogs(null);
     setShifts(null);
     setTemplate(null);
@@ -740,284 +772,327 @@ function App() {
     open("");
     window.scrollTo(0, 0);
   }
+  const periodControls = (
+    <>
+      {" "}
+      <label>
+        <span className="step-label">
+          {!admin && <span className="step-number">2</span>}Cutoff
+        </span>
+        <select
+          aria-label="Cutoff"
+          disabled={!client || busy}
+          {...register("cutoff", {
+            onChange: () => {
+              setValue("anchor", "");
+              setValue("through", "");
+            },
+          })}
+        >
+          <option value="" disabled hidden>
+            Select cutoff
+          </option>
+          {cutoffOptions.map((value) => (
+            <option key={value} value={value}>
+              {value === "Full file"
+                ? "Entire file"
+                : value === "Custom"
+                  ? "Custom dates"
+                  : value}
+            </option>
+          ))}
+        </select>
+      </label>
+      {needsDate && (
+        <div className="period-inputs">
+          <label>
+            {cutoff === "Semi-monthly"
+              ? "Any date in the cutoff"
+              : cutoff === "Custom"
+                ? "From"
+                : "First day of cutoff"}
+            <input
+              type="date"
+              required
+              disabled={busy}
+              {...register("anchor")}
+            />
+          </label>
+          {cutoff === "Custom" && (
+            <label>
+              Through
+              <input
+                type="date"
+                min={anchor}
+                required
+                disabled={busy}
+                {...register("through")}
+              />
+            </label>
+          )}
+        </div>
+      )}
+      <div className="period-hint" aria-live="polite">
+        {ready ? (
+          <>
+            <Check />{" "}
+            {range.from
+              ? range.from + " – " + range.to
+              : "All work dates in the file"}
+          </>
+        ) : !client ? (
+          "Select a client to choose a cutoff."
+        ) : !cutoff ? (
+          "Choose the period to process."
+        ) : cutoff === "Custom" && anchor && through && through < anchor ? (
+          <small role="alert">Through must be on or after From.</small>
+        ) : cutoff === "Custom" ? (
+          "Enter both dates to unlock file import."
+        ) : (
+          "Enter a valid date to unlock file import."
+        )}
+      </div>
+    </>
+  );
+  const timeControls = (
+    <details className="rules" open={admin || undefined}>
+      <summary>
+        <SlidersHorizontal />
+        Time rules{" "}
+        <span className="text-xs text-slate-500 font-normal">
+          {watch("otStep")} min OT ·{" "}
+          {Number.isFinite(watch("grace")) ? watch("grace") : "–"} min grace
+        </span>
+        <ChevronDown />
+      </summary>
+      <div className="mapping">
+        <label>
+          OT increment
+          <select {...register("otStep", { valueAsNumber: true })}>
+            {[1, 15, 30, 60].map((v) => (
+              <option key={v} value={v}>
+                {v} min
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Grace (min)
+          <input
+            type="number"
+            min="0"
+            max="60"
+            required
+            {...register("grace", { valueAsNumber: true })}
+          />
+        </label>
+        {!admin && !shifts && !needsMaster && (
+          <label>
+            Break (min)
+            <input
+              type="number"
+              min="0"
+              max="180"
+              required
+              {...register("unpaid", { valueAsNumber: true })}
+            />
+          </label>
+        )}
+      </div>
+      <em>
+        Grace affects late flags only. OT rounds down to complete increments.{" "}
+        {admin || shifts?.master || needsMaster
+          ? "Review hours before break deductions."
+          : shifts
+            ? "Breaks follow your schedule file."
+            : "Confirm unpaid breaks in review."}
+      </em>
+    </details>
+  );
   return (
     <>
-      <header>
-        <div className="wrap bar">
-          <div className="brand">
-            <img src={import.meta.env.BASE_URL + "logo.webp"} alt="Tipon" />
-          </div>
-          {!run ? (
-            <nav className="workspace-nav" aria-label="Workspace">
-              <button
-                aria-pressed={!admin}
-                disabled={busy}
-                onClick={() => navigate(false)}
-              >
-                <CalendarClock />
-                DTR processing
-              </button>
-              <button
-                aria-pressed={admin}
-                disabled={busy}
-                onClick={() => navigate(true)}
-              >
-                <Users />
-                Admin
-              </button>
-            </nav>
-          ) : (
-            <ol aria-label="Processing steps" className="progress">
-              {["Import", "Review hours", "Export"].map((label, i) => (
-                <li
-                  key={label}
-                  aria-current={step === i + 1 ? "step" : undefined}
-                >
-                  <b aria-hidden="true">{step > i + 1 ? <Check /> : i + 1}</b>
-                  {label}
-                </li>
-              ))}
-            </ol>
-          )}
-          <div className="tools">
-            <button className="plain guide" onClick={() => open("help")}>
-              <CircleHelp />
-              File guide
-            </button>
-            {active ? (
-              <button onClick={() => open("clear")} disabled={busy}>
-                <RotateCcw />
-                Clear session
-              </button>
-            ) : (
-              <Templates />
-            )}
-          </div>
-        </div>
-      </header>
-      <main className="wrap">
-        {!run ? (
-          <>
-            <section className="hero">
-              <div className="eyebrow">
-                <span />
-                {admin ? "TIPON / ADMIN" : "TIPON / TIMEKEEPING"}
-              </div>
-              <h1>{admin ? "Employee records" : "Daily time records"}</h1>
-              <p>
-                {admin
-                  ? "Manage employee details and schedules for this session."
-                  : "Select a client and cutoff, then import the biometric logs."}
-              </p>
-            </section>
-            {!active && notice && (
-              <p role="status">
-                <Check />
-                {notice}
-              </p>
-            )}
-            {admin && shifts?.master ? (
-              <Directory
-                master={shifts.master}
-                client={client}
-                changed={shifts.changed}
-                edit={edit}
-                proceed={() => navigate(false)}
-                busy={busy}
-                lock={lock}
+      {admin ? (
+        <Management
+          logo={import.meta.env.BASE_URL + "logo.webp"}
+          client={client}
+          clients={clients}
+          switchClient={switchClient}
+          shifts={shifts}
+          logs={logs}
+          run={run}
+          busy={busy}
+          lock={lock}
+          error={error}
+          blocked={
+            !!(template || logs?.raw || logs?.sheet || shifts?.schedules)
+          }
+          goBack={() => navigate(false)}
+          clear={() => open("clear")}
+          help={() => open("help")}
+          resetReview={back}
+          onExport={onExport}
+          upload={load}
+          saveMaster={saveMaster}
+          range={range}
+          cutoff={cutoff}
+          period={periodControls}
+          rules={timeControls}
+          process={handleSubmit((v) => start(v), invalidSettings)}
+          fileInput={
+            <FileInput
+              item={logs}
+              busy={busy}
+              locked={!ready}
+              onFile={(f) => load(f, false)}
+              remove={() => {
+                setLogs(null);
+                fail("");
+              }}
+            />
+          }
+          mapper={
+            run?.deviceMaster && (
+              <DeviceImport
+                sheets={logs.sheets}
+                master={run.deviceMaster}
+                config={run.config}
+                onReady={(result) => {
+                  setRun({ config: run.config, result });
+                  window.scrollTo(0, 0);
+                }}
               />
-            ) : (
-              <form
-                className="setup"
-                noValidate
-                onSubmit={
-                  admin
-                    ? (e) => e.preventDefault()
-                    : handleSubmit((v) => start(v), invalidSettings)
-                }
-                autoComplete="off"
-              >
-                <div className="setup-grid">
-                  <div className="settings">
-                    <label>
-                      <span className="step-label">
-                        <span className="step-number">1</span>Client
-                      </span>
-                      <select
-                        aria-label="Client"
-                        disabled={busy || !!(logs || shifts || template)}
-                        {...register("name")}
-                      >
-                        <option value="" disabled hidden>
-                          Select client
-                        </option>
-                        {clients.map((name) => (
-                          <option key={name}>{name}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      <span className="step-label">
-                        <span className="step-number">2</span>Cutoff
-                      </span>
-                      <select
-                        aria-label="Cutoff"
-                        disabled={!client || busy}
-                        {...register("cutoff", {
-                          onChange: () => {
-                            setValue("anchor", "");
-                            setValue("through", "");
-                          },
-                        })}
-                      >
-                        <option value="" disabled hidden>
-                          Select cutoff
-                        </option>
-                        {cutoffOptions.map((value) => (
-                          <option key={value} value={value}>
-                            {value === "Full file"
-                              ? "Entire file"
-                              : value === "Custom"
-                                ? "Custom dates"
-                                : value}
+            )
+          }
+          templates={<Templates client={client} />}
+          dismissError={() => fail("")}
+        />
+      ) : (
+        <>
+          <header>
+            <div className="wrap bar">
+              <div className="brand">
+                <img src={import.meta.env.BASE_URL + "logo.webp"} alt="Tipon" />
+              </div>
+              {!run ? (
+                <nav className="workspace-nav" aria-label="Workspace">
+                  <button
+                    aria-pressed={!admin}
+                    disabled={busy}
+                    onClick={() => navigate(false)}
+                  >
+                    <CalendarClock />
+                    DTR processing
+                  </button>
+                  <button
+                    aria-pressed={admin}
+                    disabled={busy}
+                    onClick={() => navigate(true)}
+                  >
+                    <Users />
+                    Admin
+                  </button>
+                </nav>
+              ) : (
+                <ol aria-label="Processing steps" className="progress">
+                  {["Import", "Review hours", "Export"].map((label, i) => (
+                    <li
+                      key={label}
+                      aria-current={step === i + 1 ? "step" : undefined}
+                    >
+                      <b aria-hidden="true">
+                        {step > i + 1 ? <Check /> : i + 1}
+                      </b>
+                      {label}
+                    </li>
+                  ))}
+                </ol>
+              )}
+              <div className="tools">
+                <button className="plain guide" onClick={() => open("help")}>
+                  <CircleHelp />
+                  File guide
+                </button>
+                {active ? (
+                  <button onClick={() => open("clear")} disabled={busy}>
+                    <RotateCcw />
+                    Clear session
+                  </button>
+                ) : (
+                  <Templates client={client} />
+                )}
+              </div>
+            </div>
+          </header>
+          <main className="wrap">
+            {!run ? (
+              <>
+                <section className="hero">
+                  <div className="eyebrow">
+                    <span />
+                    TIPON / TIMEKEEPING
+                  </div>
+                  <h1>Daily time records</h1>
+                  <p>
+                    Select a client and cutoff, then import the biometric logs.
+                  </p>
+                </section>
+                {!active && notice && (
+                  <p role="status">
+                    <Check />
+                    {notice}
+                  </p>
+                )}
+                <form
+                  className="setup"
+                  noValidate
+                  onSubmit={handleSubmit((v) => start(v), invalidSettings)}
+                  autoComplete="off"
+                >
+                  <div className="setup-grid">
+                    <div className="settings">
+                      <label>
+                        <span className="step-label">
+                          <span className="step-number">1</span>Client
+                        </span>
+                        <select
+                          aria-label="Client"
+                          disabled={busy || !!(logs || shifts || template)}
+                          {...register("name", {
+                            onChange: (e) => {
+                              if (clients.length > 1) {
+                                if (client)
+                                  preferences.current.set(client, {
+                                    ...getValues(),
+                                    name: client,
+                                  });
+                                reset(
+                                  preferences.current.get(e.target.value) || {
+                                    ...defaults,
+                                    name: e.target.value,
+                                  },
+                                );
+                              }
+                            },
+                          })}
+                        >
+                          <option value="" disabled hidden>
+                            Select client
                           </option>
-                        ))}
-                      </select>
-                    </label>
-                    {needsDate && (
-                      <div className="period-inputs">
-                        <label>
-                          {cutoff === "Semi-monthly"
-                            ? "Any date in the cutoff"
-                            : cutoff === "Custom"
-                              ? "From"
-                              : "First day of cutoff"}
-                          <input
-                            type="date"
-                            required
-                            disabled={busy}
-                            {...register("anchor")}
-                          />
-                        </label>
-                        {cutoff === "Custom" && (
-                          <label>
-                            Through
-                            <input
-                              type="date"
-                              min={anchor}
-                              required
-                              disabled={busy}
-                              {...register("through")}
-                            />
-                          </label>
-                        )}
-                      </div>
-                    )}
-                    <div className="period-hint" aria-live="polite">
-                      {ready ? (
-                        <>
-                          <Check />{" "}
-                          {range.from
-                            ? range.from + " – " + range.to
-                            : "All work dates in the file"}
-                        </>
-                      ) : !client ? (
-                        "Select a client to choose a cutoff."
-                      ) : !cutoff ? (
-                        "Choose the period to process."
-                      ) : cutoff === "Custom" &&
-                        anchor &&
-                        through &&
-                        through < anchor ? (
-                        <small role="alert">
-                          Through must be on or after From.
-                        </small>
-                      ) : cutoff === "Custom" ? (
-                        "Enter both dates to unlock file import."
-                      ) : (
-                        "Enter a valid date to unlock file import."
+                          {clients.map((name) => (
+                            <option key={name} value={name}>
+                              {name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {periodControls}
+                      {timeControls}
+                      {active && (
+                        <div>
+                          <Templates client={client} />
+                        </div>
                       )}
                     </div>
-                    {!admin && (
-                      <details className="rules">
-                        <summary>
-                          <SlidersHorizontal />
-                          Time rules{" "}
-                          <span className="text-xs text-slate-500 font-normal">
-                            {watch("otStep")} min OT ·{" "}
-                            {Number.isFinite(watch("grace"))
-                              ? watch("grace")
-                              : "–"}{" "}
-                            min grace
-                          </span>
-                          <ChevronDown />
-                        </summary>
-                        <div className="mapping">
-                          <label>
-                            OT increment
-                            <select
-                              {...register("otStep", { valueAsNumber: true })}
-                            >
-                              {[1, 15, 30, 60].map((v) => (
-                                <option key={v} value={v}>
-                                  {v} min
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                          <label>
-                            Grace (min)
-                            <input
-                              type="number"
-                              min="0"
-                              max="60"
-                              required
-                              {...register("grace", { valueAsNumber: true })}
-                            />
-                          </label>
-                          {!shifts && !needsMaster && (
-                            <label>
-                              Break (min)
-                              <input
-                                type="number"
-                                min="0"
-                                max="180"
-                                required
-                                {...register("unpaid", { valueAsNumber: true })}
-                              />
-                            </label>
-                          )}
-                        </div>
-                        <em>
-                          Grace affects late flags only. OT rounds down to
-                          complete increments.{" "}
-                          {shifts?.master || needsMaster
-                            ? "Review hours before break deductions."
-                            : shifts
-                              ? "Breaks follow your schedule file."
-                              : "Confirm unpaid breaks in review."}
-                        </em>
-                      </details>
-                    )}
-                    {active && (
-                      <div>
-                        <Templates />
-                      </div>
-                    )}
-                  </div>
-                  {admin ? (
-                    <AdminStart
-                      ready={ready}
-                      busy={busy}
-                      range={range}
-                      add={() => edit("")}
-                      error={error}
-                      upload={(files) => load(files, true)}
-                      blocked={
-                        !!(shifts || template || logs?.sheet || logs?.raw)
-                      }
-                    />
-                  ) : (
                     <div className="files" data-locked={!ready}>
                       <h2>
                         <span className="step-number">3</span> Import files
@@ -1158,143 +1233,134 @@ function App() {
                         <ArrowRight />
                       </button>
                     </div>
-                  )}
-                </div>
-                <div className="setup-bottom">
-                  <span>
-                    <LockKeyhole />
-                    Files stay on this device
-                  </span>
-                  {admin ? (
-                    <span>Download a copy to keep your changes</span>
-                  ) : !logs && !shifts && !template ? (
-                    <Menu.Root>
-                      <Menu.Trigger
-                        type="button"
-                        className="plain link"
-                        disabled={!ready || busy}
-                      >
-                        <Files />
-                        Try sample data
-                        <ChevronDown />
-                      </Menu.Trigger>
-                      <Menu.Portal>
-                        <Menu.Content
-                          className="menu"
-                          sideOffset={6}
-                          align="end"
+                  </div>
+                  <div className="setup-bottom">
+                    <span>
+                      <LockKeyhole />
+                      Files stay on this device
+                    </span>
+                    {!logs &&
+                    !shifts &&
+                    !template &&
+                    (!client || client === "Froneri") ? (
+                      <Menu.Root>
+                        <Menu.Trigger
+                          type="button"
+                          className="plain link"
+                          disabled={!ready || busy}
                         >
-                          <Menu.Item
-                            onSelect={() =>
-                              handleSubmit((v) => {
-                                const input = {
-                                  ...deviceExample.logs,
-                                  sample: true,
-                                };
-                                setLogs(input);
-                                start(
-                                  { ...v, name: v.name + " (sample)" },
-                                  input,
-                                  {
-                                    master: readMaster(
-                                      deviceExample.master,
-                                      v.name,
-                                    ),
-                                  },
-                                );
-                              }, invalidSettings)()
-                            }
+                          <Files />
+                          Try sample data
+                          <ChevronDown />
+                        </Menu.Trigger>
+                        <Menu.Portal>
+                          <Menu.Content
+                            className="menu"
+                            sideOffset={6}
+                            align="end"
                           >
-                            Device punches and pay · Feb 3–4, 2025
-                          </Menu.Item>
-                          <Menu.Item
-                            onSelect={() =>
-                              handleSubmit(
-                                (v) => sample(false, v),
-                                invalidSettings,
-                              )()
-                            }
-                          >
-                            Scans and schedules · Feb 3–4, 2025
-                          </Menu.Item>
-                          <Menu.Item
-                            onSelect={() =>
-                              handleSubmit(
-                                (v) => sample(true, v),
-                                invalidSettings,
-                              )()
-                            }
-                          >
-                            Workbook comparison · Oct 5–18, 2026
-                          </Menu.Item>
-                        </Menu.Content>
-                      </Menu.Portal>
-                    </Menu.Root>
-                  ) : (
-                    <span>One client per import</span>
-                  )}
-                </div>
-              </form>
-            )}
-            {editing !== null && (
-              <EmployeeEditor
-                master={shifts?.master}
-                client={client}
-                id={editing}
-                range={range}
-                save={saveMaster}
-                close={() => edit(null)}
-              />
-            )}
-          </>
-        ) : (
-          <>
-            <div className="line review-header">
-              <button className="plain link" onClick={() => open("back")}>
-                <ArrowLeft />
-                Import settings
-              </button>
-              <span>
-                <FileSpreadsheet />
-                {logs.name}
-              </span>
-            </div>
-            {run.deviceMaster ? (
-              <DeviceImport
-                sheets={logs.sheets}
-                master={run.deviceMaster}
-                config={run.config}
-                onReady={(result) => {
-                  setRun({ config: run.config, result });
-                  window.scrollTo(0, 0);
-                }}
-              />
-            ) : run.result ? (
-              <MasterReview
-                data={run.result}
-                config={run.config}
-                onExport={onExport}
-              />
-            ) : run.data ? (
-              <RegisterReview
-                data={run.data}
-                clientConfig={run.config}
-                onExport={onExport}
-              />
+                            <Menu.Item
+                              onSelect={() =>
+                                handleSubmit((v) => {
+                                  const input = {
+                                    ...deviceExample.logs,
+                                    sample: true,
+                                  };
+                                  setLogs(input);
+                                  start(
+                                    { ...v, name: v.name + " (sample)" },
+                                    input,
+                                    {
+                                      master: readMaster(
+                                        deviceExample.master,
+                                        v.name,
+                                      ),
+                                    },
+                                  );
+                                }, invalidSettings)()
+                              }
+                            >
+                              Device punches and pay · Feb 3–4, 2025
+                            </Menu.Item>
+                            <Menu.Item
+                              onSelect={() =>
+                                handleSubmit(
+                                  (v) => sample(false, v),
+                                  invalidSettings,
+                                )()
+                              }
+                            >
+                              Scans and schedules · Feb 3–4, 2025
+                            </Menu.Item>
+                            <Menu.Item
+                              onSelect={() =>
+                                handleSubmit(
+                                  (v) => sample(true, v),
+                                  invalidSettings,
+                                )()
+                              }
+                            >
+                              Workbook comparison · Oct 5–18, 2026
+                            </Menu.Item>
+                          </Menu.Content>
+                        </Menu.Portal>
+                      </Menu.Root>
+                    ) : (
+                      <span>One client per import</span>
+                    )}
+                  </div>
+                </form>
+              </>
             ) : (
-              <FlatReview
-                sheets={logs.sheets}
-                config={run.config}
-                schedules={run.schedules}
-                onExport={onExport}
-              />
+              <>
+                <div className="line review-header">
+                  <button className="plain link" onClick={() => open("back")}>
+                    <ArrowLeft />
+                    Import settings
+                  </button>
+                  <span>
+                    <FileSpreadsheet />
+                    {logs.name}
+                  </span>
+                </div>
+                {run.deviceMaster ? (
+                  <DeviceImport
+                    sheets={logs.sheets}
+                    master={run.deviceMaster}
+                    config={run.config}
+                    onReady={(result) => {
+                      setRun({ config: run.config, result });
+                      window.scrollTo(0, 0);
+                    }}
+                  />
+                ) : run.result ? (
+                  <MasterReview
+                    data={run.result}
+                    config={run.config}
+                    onExport={onExport}
+                  />
+                ) : run.data ? (
+                  <RegisterReview
+                    data={run.data}
+                    clientConfig={run.config}
+                    onExport={onExport}
+                  />
+                ) : (
+                  <FlatReview
+                    sheets={logs.sheets}
+                    config={run.config}
+                    schedules={run.schedules}
+                    onExport={onExport}
+                  />
+                )}
+              </>
             )}
-          </>
-        )}
-        <footer>
-          Tipon Federation <span>Philippine time (UTC+8)</span>
-        </footer>
-      </main>
+            <footer>
+              Tipon Federation <span>Philippine time (UTC+8)</span>
+            </footer>
+          </main>
+        </>
+      )}
       {dialog === "help" ? (
         <Popup title="File guide" close={() => open("")}>
           <Guide />

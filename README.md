@@ -19,13 +19,17 @@ For a standalone copy, run `npm run offline` after the build. Copy `dist/Tipon-D
 
 ## Admin
 
-Use **Admin** to open a Froneri employee master or start a new one. Select the client and cutoff. Choose a dated cutoff to add the first employee manually, or Entire file to open an existing master. Enter IDs as they appear in the logs. Each employee has one schedule row per work date. Leave both times blank for an unassigned day and use the remark field for rest days or leave. An end earlier than the start means an overnight shift.
+Open [Admin](https://seirios-aster.github.io/tipon-dtr/#admin) to manage the current session. The employee directory starts with Froneri. Under **Clients**, select or add a client and choose a cutoff before loading records. **Settings** controls grace and OT rounding. Client selection locks while files or employees are loaded. Clearing the session removes all added clients, settings and records.
+
+For a one-person test, leave **Entire file** selected, choose **Add employee**, enter your biometric ID, name, optional daily rate, work date and shift, then save. Choose **Process DTR** and import just your own punches as Excel or CSV. Use the exact same ID and include the next day's exit for an overnight shift. Review attendance, approve or reject eligible shifts under **Overtime** and export from **Reports**. Only approved OT contributes to the optional gross estimate.
+
+For a team, import a master or choose a dated cutoff before adding the first employee. Each employee has one schedule row per work date. Under **Schedules**, select a date cell to edit that shift. Leave both times blank for an unassigned day and use the remark field for rest days or leave. An end earlier than the start means an overnight shift.
 
 **Save employee** updates the current tab. **Process DTR** uses the loaded master with a RAWLOGS file. **Download master** writes a new workbook of supported fields for all employees and dates, including position, rate, rate check, department and remark. Additional sheets, custom columns, formulas and formatting from the original file are not copied. Keep your original. The Admin view has no sign-in or server-side storage. Download changes before closing the tab or clearing the session.
 
 ## Process a cutoff
 
-1. Select **Froneri** in the client dropdown. It is the only configured client. Select the cutoff on the same screen.
+1. Select the client and cutoff on the same screen. **Froneri** is available by default.
 2. Choose the first day for Weekly or Biweekly, any date in the desired half for Semi-monthly, or both dates for Custom. Confirm the displayed range. **Entire file** uses all work dates and is useful for trying sample data.
 3. Once file import unlocks, load the client's XLSX or CSV export. Provide the schedule file for rotating shifts or assign default and per-employee weekly shifts during review. **Try sample data** uses fictional records.
 4. Check the worksheet, header row, columns and date order. Preview the shifts and verify each person's hours. Approve OT individually. An ID search only filters the display.

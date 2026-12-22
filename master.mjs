@@ -220,7 +220,7 @@ export function processMaster(logs, master, config, sourceLines, directions) {
   };
 }
 
-export function masterReport(data, config, approved, pay) {
+export function masterReport(data, config, approved, pay, decisions) {
   const people = new Map();
   const detail = [
     [
@@ -240,6 +240,7 @@ export function masterReport(data, config, approved, pay) {
       "Potential OT min",
       "Approved OT min",
       "Scan references",
+      ...(decisions ? ["OT decision"] : []),
       ...(pay
         ? [
             "Unpaid break min",
@@ -278,6 +279,17 @@ export function masterReport(data, config, approved, pay) {
       r.rawOT,
       ot,
       r.scans,
+      ...(decisions
+        ? [
+            r.rawOT > 0
+              ? approved.has(r.line)
+                ? "Approved"
+                : decisions.get(r.line) === false
+                  ? "Rejected"
+                  : "Pending"
+              : "",
+          ]
+        : []),
       ...(pay ? paidMinutes(r, pay.rules, ot) : []),
     ]);
   }
