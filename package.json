@@ -11,7 +11,7 @@
     "offline": "node offline.mjs",
     "pages": "node pages.mjs",
     "dev:staff": "vite --mode staff",
-    "build:staff": "vite build --mode staff --base=./ --outDir staff",
+    "build:staff": "node pages.mjs --staff-only",
     "test:browser": "playwright test"
   },
   "type": "module",

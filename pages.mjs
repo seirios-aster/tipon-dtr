@@ -1,7 +1,22 @@
 import { build } from "vite";
 import { readFile, writeFile } from "node:fs/promises";
 
-// Only publish Vite's browser assets. Keep the application at the Pages root.
-await build({ base: "./", build: { outDir: "site", emptyOutDir: true } });
-const html = await readFile("site/index.html", "utf8");
-await writeFile("index.html", html.replace("<head>", '<head>\n    <base href="./site/" />'));
+if (!process.argv.includes("--staff-only")) {
+  await build({ base: "./", build: { outDir: "demo", emptyOutDir: true } });
+}
+
+await build({
+  mode: "staff",
+  base: "./",
+  build: { outDir: "staff", emptyOutDir: true },
+});
+
+// Use the same staff bundle for both the Pages root and existing /staff/ links.
+// Set the base after the security policy and before any relative asset URLs.
+const html = await readFile("staff/index.html", "utf8");
+const root = html.replace(
+  '<link rel="icon"',
+  '<base href="./staff/" />\n    <link rel="icon"',
+);
+if (root === html) throw Error("Could not locate the staff asset links.");
+await writeFile("index.html", root);

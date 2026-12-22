@@ -12,7 +12,7 @@ dist/
 *.zip
 *.log
 !public/Tipon-template.xlsx
-!site/Tipon-template.xlsx
+!demo/Tipon-template.xlsx
 !staff/Tipon-template.xlsx
 test-results/
 playwright-report/

@@ -61,7 +61,7 @@ for (const admin of [true, false]) {
           .getByRole("navigation", { name: "Management" })
           .getByRole("button", { name })
           .click();
-      await page.goto("/");
+      await page.goto("./");
       await field("Work email").fill(user.email);
       await page.locator("input[name=password]").fill("fictional-test");
       await button("Sign in").click();

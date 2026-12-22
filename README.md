@@ -1,10 +1,10 @@
 # Tipon DTR
 
-The [demo](https://seirios-aster.github.io/tipon-dtr/) is a static, browser-based attendance processor for one client and cutoff at a time. Import biometric timestamps, check work against individual shifts, review overtime and download an Excel report. All times use Philippine time (UTC+8).
+The [main app](https://seirios-aster.github.io/tipon-dtr/) opens staff sign-in. The [demo](https://seirios-aster.github.io/tipon-dtr/demo/) runs without a login and keeps records in memory. Import biometric timestamps, check work against individual shifts, review overtime and download an Excel report. All times use Philippine time (UTC+8).
 
 ## Staff portal
 
-[Staff sign-in](https://seirios-aster.github.io/tipon-dtr/staff/) is a separate build. Only this build connects to the Tipon Supabase project. The demo and offline copy stay in memory. All instructions below the staff section refer to the demo.
+The root and [existing staff link](https://seirios-aster.github.io/tipon-dtr/staff/) load the same staff build. Only this build connects to the Tipon Supabase project. The demo and offline copy stay in memory. All instructions below the staff section refer to the demo.
 
 1. An operator provisions a verified account in **Supabase → Authentication → Users**. Verify the staff member’s identity first. Never commit addresses, passwords or service keys. For the first admin only, the database owner runs the following once with the verified email in the SQL editor of the dedicated Tipon project.
 
@@ -20,11 +20,11 @@ The [demo](https://seirios-aster.github.io/tipon-dtr/) is a static, browser-base
 
 ### Staff deployment and verification
 
-Use Node 24, npm and Python 3. Run `npm ci`, `npm test`, `npm run build:staff` and `npm run test:browser`. Install Chromium with `npx playwright install chromium` or set `CHROMIUM_PATH` to its location. The role tests run PostgreSQL locally with simulated Auth identities, and the browser tests use simulated API responses. Use `npm run dev:staff` to run the staff app against the configured project. Keep production data out of tests.
+Use Node 24, npm and Python 3. Run `npm ci`, `npm test`, `npm run pages` and `npm run test:browser`. Install Chromium with `npx playwright install chromium` or set `CHROMIUM_PATH` to its location. The role tests run PostgreSQL locally with simulated Auth identities, and the browser tests use simulated API responses. Use `npm run dev:staff` to run the staff app against the configured project. Keep production data out of tests.
 
-The SQL migrations live in `supabase/migrations`. Apply them once in order for a new dedicated project, and update both the public connection in `portal/connection.mjs` and the staff CSP in `vite.config.mjs` when changing projects. Restrict public signups in the Supabase Auth dashboard and configure the staff site URL and approved email flows before onboarding. The staff app has no self-registration or password reset screen. Use the Auth dashboard for account administration. Publish the generated `staff/` alongside the demo. Never copy staff assets into the offline build.
+The SQL migrations live in `supabase/migrations`. Apply them once in order for a new dedicated project, and update both the public connection in `portal/connection.mjs` and the staff CSP in `vite.config.mjs` when changing projects. Restrict public signups in the Supabase Auth dashboard and configure the staff site URL and approved email flows before onboarding. The staff app has no self-registration or password reset screen. Use the Auth dashboard for account administration. Use `npm run build:staff` to refresh only the staff build and the root entry page. Never copy staff assets into the offline build.
 
-## Run locally
+## Run the demo locally
 
 Use Node.js 22.12 or newer (tested with Node 24).
 
@@ -41,7 +41,7 @@ For a standalone copy, run `npm run offline` after the build. Copy `dist/Tipon-D
 
 ## Admin
 
-Open [Admin](https://seirios-aster.github.io/tipon-dtr/#admin) to manage the current session. The employee directory starts with Froneri. Under **Clients**, select or add a client and choose a cutoff before loading records. **Settings** controls grace and OT rounding. Client selection locks while files or employees are loaded. Clearing the session removes all added clients, settings and records.
+Open [Admin](https://seirios-aster.github.io/tipon-dtr/demo/#admin) to manage the current session. The employee directory starts with Froneri. Under **Clients**, select or add a client and choose a cutoff before loading records. **Settings** controls grace and OT rounding. Client selection locks while files or employees are loaded. Clearing the session removes all added clients, settings and records.
 
 For a one-person test, leave **Entire file** selected, choose **Add employee**, enter your biometric ID, name, optional daily rate, work date and shift, then save. Choose **Process DTR** and import just your own punches as Excel or CSV. Use the exact same ID and include the next day's exit for an overnight shift. Review attendance, approve or reject eligible shifts under **Overtime** and export from **Reports**. Only approved OT contributes to the optional gross estimate.
 
@@ -133,4 +133,4 @@ To test the extract, load that CSV first and choose the original comparison work
 
 ## GitHub Pages
 
-This repository publishes the root of main. Edit source.html for the application shell. Run `npm run pages` after changing the app, then include the generated index.html and site directory in the commit. Keep .nojekyll so all Vite chunks are served. Only fictional files belong in public or site.
+This repository publishes the root of main. Edit source.html for the application shell. Run `npm run pages` after changing the app. Commit the generated `index.html`, `staff/` and `demo/` together. The root page uses the assets in `staff/`. Keep `.nojekyll` so all Vite chunks are served. Only fictional files belong in the published builds.
