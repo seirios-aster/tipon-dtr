@@ -155,7 +155,7 @@ function timestamp(dateValue, timeValue, order) {
   return day(date, order) + " " + clock(timeValue);
 }
 
-export function readDevice(sheet, settings, master, config) {
+export function deviceInput(sheet, settings) {
   const map = deviceSchema.parse(settings);
   const rows = deviceRows(sheet);
   const punches = [["Employee ID", "Timestamp"]],
@@ -189,6 +189,23 @@ export function readDevice(sheet, settings, master, config) {
       throw Error("Scan row " + (i + 1) + ". " + e.message);
     }
   }
+  return {
+    clockLog: punches,
+    sourceLines: lines,
+    directions,
+    deviceSheet: sheet.name,
+  };
+}
+export function readDevice(sheet, settings, master, config) {
+  const {
+    clockLog: punches,
+    sourceLines: lines,
+    directions,
+  } = deviceInput(sheet, settings);
   const data = processMaster(punches, master, config, lines, directions);
-  return { ...data, deviceSheet: sheet.name, labeled: !!map.event };
+  return {
+    ...data,
+    deviceSheet: sheet.name,
+    labeled: directions.some(Boolean),
+  };
 }

@@ -7,10 +7,11 @@ import {
   deviceSchema,
   deviceDefaults,
   readDevice,
+  deviceInput,
 } from "./device.mjs";
 import { FilePreview } from "./flat.jsx";
 
-function Columns({ sheet, master, config, onReady }) {
+function Columns({ sheet, master, config, onReady, onInput }) {
   const rows = deviceRows(sheet);
   const [error, fail] = useState("");
   const [initial] = useState(() => deviceDefaults(rows));
@@ -35,6 +36,7 @@ function Columns({ sheet, master, config, onReady }) {
   const width = Math.max(fields.length, ...examples.map((r) => r.length));
   function submit(map) {
     try {
+      if (onInput) return onInput(deviceInput(sheet, map));
       onReady(readDevice(sheet, map, master, config));
     } catch (e) {
       fail(e.message);
@@ -135,13 +137,14 @@ function Columns({ sheet, master, config, onReady }) {
       )}
       {error && <p role="alert">{error}</p>}
       <button className="primary" disabled={!valid}>
-        Match punches to shifts <ArrowRight />
+        {onInput ? "Review daily shifts" : "Match punches to shifts"}{" "}
+        <ArrowRight />
       </button>
     </form>
   );
 }
 
-export function DeviceImport({ sheets, master, config, onReady }) {
+export function DeviceImport({ sheets, master, config, onReady, onInput }) {
   const [selected, select] = useState(0);
   return (
     <section className="card flat-review">
@@ -181,6 +184,7 @@ export function DeviceImport({ sheets, master, config, onReady }) {
         master={master}
         config={config}
         onReady={onReady}
+        onInput={onInput}
       />
     </section>
   );

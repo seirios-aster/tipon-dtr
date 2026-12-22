@@ -1,6 +1,8 @@
 import { workbook } from "../excel.mjs";
 import { stamp, localDay } from "../hours.mjs";
 
+export const missingShiftCode = (r) =>
+  !!((r.scheduled || r.scans) && !r.scheduleId);
 export function uploadRows(data) {
   // Matching and OT use whole minutes. Retain seconds from the matched
   // device punch for the receiving system, even on a corrected shift.
@@ -24,7 +26,7 @@ export function uploadRows(data) {
     const off = r.remark?.trim().toUpperCase() === "RD" ? "RD" : "";
     const issue = !member
       ? "Missing Member ID"
-      : r.scheduled && !schedule
+      : missingShiftCode(r)
         ? "Missing shift code"
         : r.paired && (r.rawStart < 0 || r.rawStart >= 1440)
           ? "Time in outside work date"

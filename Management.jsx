@@ -1280,8 +1280,8 @@ export function Management(props) {
                     icon={Users}
                     action={link("Manage employees", "Employees")}
                   >
-                    Supply the employee ID and dated shift before matching
-                    punches.
+                    Add each employee’s Biometric No. before importing punches.
+                    You can assign shifts after upload.
                   </Empty>
                 ) : (
                   <form className="manage-pair" noValidate onSubmit={process}>
@@ -1298,23 +1298,18 @@ export function Management(props) {
                       <h2>Biometric punches</h2>
                       <p>
                         {workspace
-                          ? "Match device punches by Biometric No. Use the timestamp for each scan."
+                          ? "Upload punches by Biometric No. Review daily shifts after upload."
                           : count === 1
                             ? "Import just this employee’s punches. A file with Employee ID and Timestamp columns works."
                             : "Import the device export with matching employee IDs."}{" "}
                         Include next-day exits for overnight shifts.
                       </p>
-                      {workspace && !scheduled ? (
-                        <div>{link("Assign schedules", "Schedules")}</div>
-                      ) : (
-                        fileInput
-                      )}
+                      {fileInput}
                       <button
                         className="primary next"
                         disabled={
                           busy ||
                           !logs ||
-                          (workspace && !scheduled) ||
                           !range ||
                           !!saving ||
                           !!issueText ||
@@ -1323,7 +1318,9 @@ export function Management(props) {
                       >
                         {logs && !logs.clockLog
                           ? "Match device columns"
-                          : "Continue to review"}
+                          : workspace
+                            ? "Review daily shifts"
+                            : "Continue to review"}
                         <ArrowRight />
                       </button>
                       {props.outage && scheduled > 0 && (

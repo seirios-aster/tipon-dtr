@@ -1,3 +1,4 @@
+import { missingShiftCode } from "./portal/uploads.mjs";
 import { PayEstimate, usePayEstimate } from "./PayEstimate.jsx";
 import React, { useState, useEffect } from "react";
 import { Download } from "lucide-react";
@@ -37,7 +38,8 @@ export function MasterReview({
   );
 
   const { rows, employees, from, to } = data;
-  const needsReview = (r) => needsAttention(r, config.grace);
+  const needsReview = (r) =>
+    needsAttention(r, config.grace) || !!(Uploads && missingShiftCode(r));
   const [query, search] = useState(""),
     [view, filter] = useState(() =>
       rows.some(needsReview) ? "Exceptions and OT" : "All dates",
@@ -81,6 +83,7 @@ export function MasterReview({
       ? { "Corrected shifts": (r) => r.correction }
       : {}),
     "Scan warnings": (r) => !r.hold && r.note,
+    ...(Uploads ? { "Missing shift code": missingShiftCode } : {}),
     "No schedule": (r) => !r.scheduled,
   };
   const term = query.trim().toLowerCase();
@@ -97,6 +100,7 @@ export function MasterReview({
     if (page && page * size >= visible.length)
       move(Math.max(0, Math.ceil(visible.length / size) - 1));
   }, [view, visible.length, page, section, data]);
+  const missingCodes = Uploads && rows.filter(missingShiftCode).length;
   const scheduled = rows.filter((r) => r.scheduled).length;
   const partial = data.days !== (stamp(to) - stamp(from)) / 86400000 + 1;
   function toggle(line, yes = true) {
@@ -259,6 +263,11 @@ export function MasterReview({
                     </td>
                     <td>
                       {r.schedule || "—"}
+                      {Uploads && missingShiftCode(r) ? (
+                        <em className="text-amber-800!">Missing shift code</em>
+                      ) : (
+                        r.scheduleId && <em>Shift code · {r.scheduleId}</em>
+                      )}
                       {r.scheduled && <em>{r.remark}</em>}
                     </td>
                     <td>
@@ -377,6 +386,15 @@ export function MasterReview({
           )}
         </>
       )}
+      {!!missingCodes && (
+        <p className="rounded-lg bg-amber-50 p-3 text-amber-900!">
+          {missingCodes}{" "}
+          {missingCodes === 1 ? "workday needs" : "workdays need"} a shift code
+          before Excel export. Review daily shifts from the inputs before making
+          corrections or OT decisions. Replacing a processed report archives
+          corrections and clears OT decisions.
+        </p>
+      )}
       {(!section || reports) && (
         <>
           {reports && Uploads && (
@@ -409,7 +427,9 @@ export function MasterReview({
           {error && <p role="alert">{error}</p>}
           <button
             className={reports ? "quiet" : "primary"}
-            disabled={busy || (estimate.enabled && !estimate.pay)}
+            disabled={
+              busy || !!missingCodes || (estimate.enabled && !estimate.pay)
+            }
             onClick={download}
           >
             <Download />

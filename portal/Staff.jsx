@@ -1,3 +1,4 @@
+import { DailyShifts } from "./DailyShifts.jsx";
 import { Uploads } from "./Uploads.jsx";
 import { useConfirmation } from "../Confirmation.jsx";
 import React, { useState, useEffect } from "react";
@@ -881,6 +882,7 @@ export function Staff({ App }) {
       AssignShift,
       EmployeeImport,
       ScheduleTabs,
+      DailyShifts,
       template: async (old, values) => {
         const table = db.from("tipon_shift_templates");
         let query = old

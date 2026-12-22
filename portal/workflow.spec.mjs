@@ -171,7 +171,8 @@ test("Delegate correction rights, review a proposal and download both upload fil
       mimeType: "text/csv",
       buffer: Buffer.from("Employee ID,Timestamp\n01,2026-12-01 08:00:23"),
     });
-    await btn("Continue to review").click();
+    await btn("Review daily shifts").click();
+    await btn("Process DTR").click();
     await btn("Request correction for 01 on " + day).click();
     await field("Time out").fill("18:00");
     await field("Reason").fill("Signed log verified");
@@ -239,6 +240,52 @@ test("Delegate correction rights, review a proposal and download both upload fil
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBeTruthy();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await btn("Back to cutoffs").click();
+    await btn("New cutoff").click();
+    await field("Biometric file").setInputFiles({
+      name: "shift.DAT",
+      mimeType: "application/octet-stream",
+      buffer: Buffer.from(
+        "  01\t2026-12-04 07:59:22\t1\t0\t1\t0\r\n  01\t2026-12-04 17:00:12\t1\t1\t1\t0\r\n01\t2026-12-05 08:45:00\t1\t0\t1\t0",
+      ),
+    });
+    await btn("Review daily shifts").click();
+    await page.setViewportSize({ width: 360, height: 780 });
+    await expect(btn("Apply all suggestions")).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBeTruthy();
+    await btn("Apply all suggestions").click();
+    await expect(btn("Apply all suggestions")).toHaveCount(0);
+    await btn("Process DTR").click();
+    await expect(
+      page
+        .getByText("Missing shift code", { exact: true })
+        .filter({ visible: true })
+        .first(),
+    ).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await nav("Reports");
+    for (const name of [
+      "Schedule (.xlsx)",
+      "Timekeeping (.xlsx)",
+      "Export Excel report",
+    ])
+      await expect(btn(name)).toBeDisabled();
+    await btn("Return to inputs").click();
+    await nav("DTR processing");
+    await btn("Review daily shifts").click();
+    await field("Shift code for 01 on 2026-12-05").selectOption({ index: 1 });
+    await expect(page.getByText("Assignment saved.")).toBeVisible();
+    await btn("Process DTR").click();
+    await btn("Replace and review").click();
+    await nav("Reports");
+    await expect(btn("Schedule (.xlsx)")).toBeEnabled();
+    await page.reload();
+    await expect(btn("Timekeeping (.xlsx)")).toBeEnabled();
     expect(errors).toEqual([]);
   } finally {
     await cleanup();

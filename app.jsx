@@ -1,3 +1,4 @@
+import { parseDat } from "./dat.mjs";
 import { useConfirmation } from "./Confirmation.jsx";
 import "./portal/validation.mjs";
 import { rosterView } from "./portal/roster.mjs";
@@ -190,7 +191,7 @@ function FileInput({
         ref={ref}
         hidden
         aria-label={label}
-        accept=".csv,.xlsx"
+        accept={isSchedule ? ".csv,.xlsx" : ".dat,.csv,.xlsx"}
         disabled={disabled}
         onChange={(e) => {
           if (e.target.files.length) onFile(e.target.files);
@@ -274,7 +275,7 @@ function FileInput({
           <span>
             {locked
               ? "Select a client and complete the cutoff first."
-              : "Excel (.xlsx) or CSV · Up to 10 MB"}
+              : "DAT, Excel (.xlsx) or CSV · Up to 10 MB"}
           </span>
           <span className="browse-label">
             <FolderOpen />
@@ -322,6 +323,8 @@ function Guide() {
       </p>
       <h3>2. Match the file format</h3>
       <p>
+        <b>DAT files</b> use six tab-separated fields without a header. Verify
+        the direction codes in column four before processing.{" "}
         <b>Direct device import</b> uses one row per scan and the employee
         master from Admin. Match the ID and timestamp or separate date and time
         fields. Set the device’s IN and OUT codes if present. Choose Entire file
@@ -636,11 +639,23 @@ function App({ workspace }) {
       try {
         await workspace.process({
           master: processingMaster,
-          settings: getValues(),
+          settings:
+            config.range.from && config.cutoff === "Full file"
+              ? {
+                  ...getValues(),
+                  cutoff: "Custom",
+                  anchor: config.range.from,
+                  through: config.range.to,
+                }
+              : getValues(),
           result,
         });
         replaced.current = true;
-        setRun({ config, result, snapshot: shifts });
+        setRun({
+          config,
+          result,
+          snapshot: { ...shifts, master: processingMaster },
+        });
         window.scrollTo(0, 0);
       } catch (e) {
         fail(saveError(e));
@@ -692,6 +707,13 @@ function App({ workspace }) {
       range: importRange(values),
     };
     try {
+      if (workspace && assigned?.master && input.clockLog && !input.outage) {
+        setRun({ config, daily: input });
+        fail("");
+        note("");
+        window.scrollTo(0, 0);
+        return;
+      }
       if (workspace && assigned?.master) {
         const context = rosterView(
           workspace.roster,
@@ -762,6 +784,20 @@ function App({ workspace }) {
     const file = files[0];
     lock(true);
     try {
+      if (!schedule && /\.dat$/i.test(file.name)) {
+        if (file.size > 10000000) throw Error("Select a DAT file under 10 MB.");
+        if (template || shifts?.schedules)
+          throw Error(
+            "Remove the register and schedule-only files before importing device punches.",
+          );
+        const parsed = parseDat(await file.text());
+        setLogs({
+          ...parsed,
+          name: file.name,
+          originalDirections: parsed.directions,
+        });
+        return;
+      }
       const sheets = await readBook(file);
       if (schedule) {
         if (isMaster(sheets)) {
@@ -928,6 +964,34 @@ function App({ workspace }) {
     open("");
     window.scrollTo(0, 0);
   }
+  const datCodes = logs?.originalDirections && (
+    <label className="mt-3 block">
+      DAT direction · column 4
+      <select
+        disabled={busy}
+        value={logs.mapping || "default"}
+        onChange={(e) => {
+          const mapping = e.target.value;
+          setLogs({
+            ...logs,
+            mapping,
+            directions:
+              mapping === "infer"
+                ? undefined
+                : mapping === "default"
+                  ? logs.originalDirections
+                  : logs.originalDirections.map((d) =>
+                      !d ? null : d === "in" ? "out" : "in",
+                    ),
+          });
+        }}
+      >
+        <option value="default">0 = IN · 1 = OUT</option>
+        <option value="reverse">1 = IN · 0 = OUT</option>
+        <option value="infer">Infer from shift times</option>
+      </select>
+    </label>
+  );
   const periodControls = (
     <>
       {" "}
@@ -952,7 +1016,7 @@ function App({ workspace }) {
             <option key={value} value={value}>
               {value === "Full file"
                 ? workspace
-                  ? "All schedule dates"
+                  ? "All dates in file"
                   : "Entire file"
                 : value === "Custom"
                   ? "Custom dates"
@@ -1058,7 +1122,10 @@ function App({ workspace }) {
         )}
       </div>
       <em>
-        Grace affects late flags only. OT rounds down to complete increments.{" "}
+        {workspace
+          ? "Grace affects shift suggestions and late flags. It does not add paid time."
+          : "Grace affects late flags only."}{" "}
+        OT rounds down to complete increments.{" "}
         {admin || shifts?.master || needsMaster
           ? "Review hours before break deductions."
           : shifts
@@ -1129,28 +1196,50 @@ function App({ workspace }) {
               : undefined
           }
           fileInput={
-            <FileInput
-              item={logs}
-              busy={busy}
-              locked={!ready}
-              onFile={(f) => load(f, false)}
-              remove={() => {
-                setLogs(null);
-                fail("");
-              }}
-            />
-          }
-          mapper={
-            run?.deviceMaster && (
-              <DeviceImport
-                sheets={logs.sheets}
-                master={run.deviceMaster}
-                config={run.config}
-                onReady={(result) => {
-                  startReview(run.config, result, run.deviceMaster);
-                  window.scrollTo(0, 0);
+            <>
+              <FileInput
+                item={logs}
+                busy={busy}
+                locked={!ready}
+                onFile={(f) => load(f, false)}
+                remove={() => {
+                  setLogs(null);
+                  fail("");
                 }}
               />
+              {datCodes}
+            </>
+          }
+          mapper={
+            run?.daily ? (
+              <workspace.DailyShifts
+                workspace={workspace}
+                input={run.daily}
+                config={run.config}
+                busy={busy}
+                lock={lock}
+                onReady={startReview}
+              />
+            ) : (
+              run?.deviceMaster && (
+                <DeviceImport
+                  sheets={logs.sheets}
+                  master={run.deviceMaster}
+                  onInput={
+                    workspace
+                      ? (daily) => {
+                          setRun({ config: run.config, daily });
+                          window.scrollTo(0, 0);
+                        }
+                      : undefined
+                  }
+                  config={run.config}
+                  onReady={(result) => {
+                    startReview(run.config, result, run.deviceMaster);
+                    window.scrollTo(0, 0);
+                  }}
+                />
+              )
             )
           }
           dismissError={() => {
@@ -1299,6 +1388,7 @@ function App({ workspace }) {
                           fail("");
                         }}
                       />
+                      {datCodes}
                       {logs &&
                         !logs.raw &&
                         !logs.sheet &&

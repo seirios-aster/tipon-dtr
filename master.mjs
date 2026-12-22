@@ -249,6 +249,7 @@ export function processMaster(
           " falls outside the master period and its adjacent dates.",
       );
     evidence.push({
+      punchIndex: i,
       section: id,
       date,
       clock: clock(value),
@@ -263,8 +264,22 @@ export function processMaster(
   // Keep out-of-window punches visible without treating them as payable.
   const byDate = new Map(rows.map((r) => [r.id + "@" + r.date, r]));
   for (const scan of evidence) {
-    if (scan.target || scan.related?.length) continue;
     const r = byDate.get(scan.section + "@" + scan.date);
+    // A next-day IN may fall inside the prior shift's extended OT window.
+    // Keep the conflict on that shift, but also require a code for this day.
+    if (
+      r &&
+      !r.scheduled &&
+      scan.target &&
+      scan.direction &&
+      scan.direction !== scan.role
+    ) {
+      r.scans = [r.scans, scan.clock].filter(Boolean).join(" ");
+      r.note = "Direction conflict";
+      scan.reviewLine = r.line;
+      (scan.related ??= []).push(r.line);
+    }
+    if (scan.target || scan.related?.length) continue;
     if (!r?.scheduled) continue;
     const trace =
       "Row " +

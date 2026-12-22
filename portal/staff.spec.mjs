@@ -243,7 +243,8 @@ for (const admin of [true, false]) {
           mimeType: "text/csv",
           buffer: Buffer.from("Employee ID,Timestamp\n007,2025-02-03 08:00:00"),
         });
-        await button("Continue to review").click();
+        await button("Review daily shifts").click();
+        await button("Process DTR").click();
         await expect(
           page.getByText("Missing out", { exact: true }),
         ).toBeVisible();
@@ -277,7 +278,8 @@ for (const admin of [true, false]) {
               ),
             },
       );
-      await button("Continue to review").click();
+      await button("Review daily shifts").click();
+      await button("Process DTR").click();
       await button("Replace and review").click();
       const approval = button("Approve OT for 007 on 2025-02-03");
       if (admin) await approval.click();
