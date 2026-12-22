@@ -1628,3 +1628,38 @@ tr:last-child td {
     max-width: 40vw;
   }
 }
+
+@media (width < 40rem) {
+  .assignment-preview thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .assignment-preview tbody tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 3px 8px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .assignment-preview tbody td,
+  .assignment-preview tbody td:first-child {
+    min-width: 0;
+    max-width: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    border: 0;
+    padding: 0;
+  }
+  .assignment-preview tbody td:nth-child(3) {
+    grid-column: 1 / -1;
+    color: var(--muted);
+  }
+  .assignment-preview tbody td:last-child {
+    grid-area: 2 / 2;
+    font-weight: 600;
+    text-align: right;
+  }
+}

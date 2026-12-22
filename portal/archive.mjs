@@ -46,16 +46,7 @@ function bounds(settings, master) {
   return { from, to };
 }
 
-export function archive({
-  client,
-  period,
-  isAdmin,
-  master,
-  settings,
-  result,
-  decisions,
-  payRules,
-}) {
+export function archive({ client, period, master, settings, result }) {
   const { Employees, Schedules } = masterSheets(master, client.name);
   const rules = settingsSchema.safeParse(settings);
   if (!rules.success)
@@ -79,20 +70,6 @@ export function archive({
     p_id: period?.id ?? null,
     p_revision: period?.revision ?? 0,
     p_attendance: attendance,
-    p_decisions: (result?.rows || [])
-      .filter((r) => r.rawOT > 0 && decisions.has(r.line))
-      .map((r) => [r.id, r.date, decisions.get(r.line), r.rawOT]),
-    p_pay: isAdmin
-      ? {
-          rates: Employees.slice(1).map(([id, name, , , rate, check]) => [
-            id,
-            name,
-            rate,
-            check,
-          ]),
-          rules: payRules || null,
-        }
-      : null,
   };
 }
 

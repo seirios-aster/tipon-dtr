@@ -19,8 +19,10 @@ import {
   EyeOff,
 } from "lucide-react";
 import { LoginFeedback } from "./LoginFeedback.jsx";
-import { db } from "./connection.mjs";
+import { db, deadline, extendSession, clearSession } from "./connection.mjs";
 import { EmailCode } from "./EmailCode.jsx";
+import { AssignShift, Templates } from "./ShiftTemplates.jsx";
+import { rosterEdit } from "./roster.mjs";
 import { archive, restore } from "./archive.mjs";
 import "./staff.css";
 
@@ -492,12 +494,19 @@ function Directory({
                     <button
                       disabled={busy}
                       className="primary"
-                      onClick={() => open(client)}
+                      onClick={() => open(client, null, true)}
                     >
                       <Plus />
                       New cutoff
                     </button>
                   </div>
+                  <button
+                    className="quiet mt-3"
+                    disabled={busy}
+                    onClick={() => open(client)}
+                  >
+                    <UserRoundCog /> Employees &amp; schedules
+                  </button>
                   {!records.length && (
                     <p>
                       No saved cutoffs. Start with an employee and a shift, or
@@ -617,6 +626,25 @@ function Directory({
 }
 
 export function Staff({ App }) {
+  const [checking, checkSession] = useState(true);
+  useEffect(() => {
+    async function resume() {
+      try {
+        const {
+          data: { session },
+        } = await db.auth.getSession();
+        if (session && Date.now() < deadline()) {
+          await login(session.user);
+        }
+      } catch {
+        clearSession();
+        fail("Sign in again to verify your staff access.");
+      } finally {
+        checkSession(false);
+      }
+    }
+    resume();
+  }, []);
   const [account, setAccount] = useState(null),
     [work, setWork] = useState(null),
     [selected, pick] = useState(""),
@@ -627,27 +655,32 @@ export function Staff({ App }) {
     setWork(null);
     fail(reason);
     await db.auth.signOut({ scope: "local" }).catch(() => {});
+    clearSession();
     window.location.reload();
   }
   useEffect(() => {
     if (!account) return;
-    let timer, deadline;
+    let timer;
     const expire = () => logout("Session ended.");
     const reset = () => {
       clearTimeout(timer);
-      deadline = Date.now() + 1800000;
-      timer = setTimeout(expire, 1800000);
+      timer = setTimeout(expire, Math.max(0, deadline() - Date.now()));
     };
     const check = () => {
-      if (Date.now() >= deadline) expire();
+      if (Date.now() >= deadline()) expire();
     };
     const events = ["pointerdown", "keydown", "wheel"];
-    const activity = () => (Date.now() >= deadline ? expire() : reset());
+    const activity = () => {
+      if (Date.now() >= deadline()) return expire();
+      extendSession();
+      reset();
+    };
     reset();
     events.forEach((name) => window.addEventListener(name, activity));
     document.addEventListener("visibilitychange", check);
     const { data } = db.auth.onAuthStateChange((event) => {
       if (event === "SIGNED_OUT") {
+        clearSession();
         setAccount(null);
         setWork(null);
         pick("");
@@ -668,6 +701,7 @@ export function Staff({ App }) {
       return;
     }
     fail("");
+    if (!deadline()) extendSession();
     setAccount(next);
   }
   async function perform(task) {
@@ -680,7 +714,7 @@ export function Staff({ App }) {
     } catch (e) {
       fail(
         e.code === "23503"
-          ? "A linked record changed. Refresh the page and check saved cutoffs and assignments."
+          ? "A linked record prevents deletion. Check employees, attendance rules, cutoffs and assignments."
           : e.code === "PGRST116"
             ? "The record is no longer available. Refresh the page to see the latest changes."
             : e.code === "PT422"
@@ -694,24 +728,38 @@ export function Staff({ App }) {
       lock(false);
     }
   }
-  async function open(client, period) {
+  async function open(client, period, processing = false) {
     lock(true);
     fail("");
     try {
+      const roster = await checked(
+        db.rpc("tipon_roster", { p_client: client.id }),
+      );
+      if (!roster?.employees) throw Error();
+      const rules = await checked(
+        db
+          .from("tipon_time_rules")
+          .select("grace,ot_step")
+          .eq("client_id", client.id)
+          .maybeSingle(),
+      );
       let saved;
       if (period) {
         const record = await checked(
-          db
-            .from("tipon_cutoffs")
-            .select("*,tipon_pay(details)")
-            .eq("id", period.id)
-            .eq("client_id", client.id)
-            .single(),
+          db.rpc("tipon_period", { p_client: client.id, p_id: period.id }),
         );
-        saved = restore(client, record, record.tipon_pay?.details);
+        saved = restore(client, record, record.pay);
         period = record;
       }
-      setWork({ client, period, saved });
+      setWork({
+        client,
+        period,
+        saved,
+        roster,
+        processing,
+        ruleVersion: rules ? [rules.grace, rules.ot_step] : null,
+        defaults: rules ? { grace: rules.grace, otStep: rules.ot_step } : {},
+      });
       window.scrollTo(0, 0);
     } catch {
       fail(
@@ -721,6 +769,12 @@ export function Staff({ App }) {
       lock(false);
     }
   }
+  if (checking)
+    return (
+      <main className="staff-entry" role="status">
+        Checking staff access…
+      </main>
+    );
   if (!account)
     return (
       <Login notice={error} onLogin={login} clearNotice={() => fail("")} />
@@ -730,7 +784,8 @@ export function Staff({ App }) {
     const workspace = {
       ...work,
       isAdmin,
-      locked: !isAdmin && !!work.saved?.decisions.size,
+      locked:
+        !isAdmin && !!(work.period?.reviewed || work.saved?.decisions.size),
       exported: () => {},
       close: async () => {
         pick(work.client.id);
@@ -738,29 +793,110 @@ export function Staff({ App }) {
         window.scrollTo(0, 0);
         await perform(async () => {});
       },
-      save: async (values) => {
-        const payload = archive({ ...work, ...values, isAdmin });
-        const { data: id, error } = await db.rpc("tipon_save", payload);
-        if (error)
-          throw Error(
-            error.code === "23505"
-              ? "These dates already exist. Open the saved cutoff."
-              : error.code === "PT409"
-                ? "The cutoff changed or access was removed. Download your work and reopen the latest revision."
-                : "Save failed. Check your access and connection before retrying.",
+      AssignShift,
+      Templates,
+      template: async (old, values) => {
+        const table = db.from("tipon_shift_templates");
+        const query = old
+          ? (values ? table.update(values) : table.delete())
+              .eq("client_id", work.client.id)
+              .eq("id", old.id)
+              .eq("name", old.name)
+              .eq("starts", old.starts)
+              .eq("ends", old.ends)
+          : table.insert({ ...values, client_id: work.client.id });
+        const row = await checked(query.select("id,name,starts,ends").single());
+        setWork((w) => {
+          if (!w) return w;
+          const templates = (w.roster.templates || []).filter(
+            (t) => t.id !== row.id,
           );
+          if (values) templates.push(row);
+          return { ...w, roster: { ...w.roster, templates } };
+        });
+      },
+      assign: async ({ changes, next }) => {
+        await checked(
+          db.rpc("tipon_write_roster", {
+            p_client: work.client.id,
+            p_changes: changes,
+          }),
+        );
+        setWork((w) => w && { ...w, roster: next });
+      },
+      updateRoster: async (master, id, importing = false) => {
+        const { changes, next } = rosterEdit(
+          work.roster,
+          master,
+          isAdmin,
+          id,
+          importing,
+        );
+        if (Object.values(changes).some((rows) => rows.length)) {
+          await checked(
+            db.rpc("tipon_write_roster", {
+              p_client: work.client.id,
+              p_changes: changes,
+            }),
+          );
+          setWork((w) => w && { ...w, roster: next });
+        }
+      },
+      timeRules: async (grace, otStep) => {
+        await checked(
+          db.rpc("tipon_set_time", {
+            p_client: work.client.id,
+            p_grace: grace,
+            p_step: otStep,
+            p_previous: work.ruleVersion,
+          }),
+        );
+        setWork((w) => w && { ...w, ruleVersion: [grace, otStep] });
+      },
+      process: async (values) => {
+        const { p_client, p_start, p_end, p_id, p_revision, p_attendance } =
+          archive({ ...work, ...values, isAdmin });
+        const id = await checked(
+          db.rpc("tipon_process", {
+            p_client,
+            p_start,
+            p_end,
+            p_id,
+            p_revision,
+            p_attendance,
+            p_expected_rates: isAdmin
+              ? [...values.master.people].map(([id, p]) => [
+                  id,
+                  p.name,
+                  String(p.rate ?? ""),
+                  p.check || "",
+                ])
+              : null,
+          }),
+        );
         setWork(
-          (current) =>
-            current && {
-              ...current,
+          (w) =>
+            w && {
+              ...w,
               period: {
                 id,
-                revision: payload.p_revision + 1,
-                starts: payload.p_start,
-                ends: payload.p_end,
+                revision: p_revision + 1,
+                starts: p_start,
+                ends: p_end,
               },
             },
         );
+      },
+      review: async (change) => {
+        const revision = await checked(
+          db.rpc("tipon_review", {
+            p_client: work.client.id,
+            p_id: work.period.id,
+            p_revision: work.period.revision,
+            p_change: change,
+          }),
+        );
+        setWork((w) => w && { ...w, period: { ...w.period, revision } });
       },
     };
     return <App workspace={workspace} />;

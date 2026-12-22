@@ -1,0 +1,481 @@
+import React, { useState } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { CalendarPlus, Clock3, Plus, X } from "lucide-react";
+import { useConfirmation } from "../Confirmation.jsx";
+import { planShifts } from "./assign.mjs";
+import { saveError } from "./saveError.mjs";
+
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Enter a time.");
+const schema = z
+  .object({
+    name: z.string().trim().min(1, "Name this shift.").max(60),
+    starts: time,
+    ends: time,
+  })
+  .refine((v) => v.starts !== v.ends, {
+    path: ["ends"],
+    message: "Start and end must differ.",
+  });
+const hours = (a, b) => a + " – " + b + (b < a ? " (+1 day)" : "");
+const describe = (t) => t.name + " · " + hours(t.starts, t.ends);
+const empty = { name: "", starts: "08:00", ends: "17:00" };
+export function Templates({ workspace, busy, lock }) {
+  const [editing, edit] = useState(null),
+    [error, fail] = useState(""),
+    [message, note] = useState("");
+  const [ask, confirmation] = useConfirmation();
+  const {
+    register,
+    handleSubmit,
+    reset,
+    watch,
+    formState: { errors },
+  } = useForm({ defaultValues: empty, resolver: zodResolver(schema) });
+  const list = workspace.roster.templates || [];
+  function start(row) {
+    reset(row || empty);
+    edit(row);
+    fail("");
+    note("");
+  }
+  async function persist(old, values) {
+    lock(true);
+    fail("");
+    note("");
+    try {
+      await workspace.template(old, values);
+      reset(empty);
+      edit(null);
+      note(
+        values
+          ? "Shift template saved."
+          : "Template removed. Existing assignments are unchanged.",
+      );
+    } catch (e) {
+      fail(
+        e.code === "23505"
+          ? "This client already has a shift with that name."
+          : saveError(e),
+      );
+    } finally {
+      lock(false);
+    }
+  }
+  return (
+    <section className="card mt-5">
+      <h2>
+        <Clock3 /> Shift templates
+      </h2>
+      <p>
+        Reusable hours for {workspace.client.name}. Changes apply to future
+        assignments only.
+      </p>
+      {list.map((t) => (
+        <div key={t.id} className="flex flex-wrap items-center gap-2 py-2">
+          <strong className="mr-auto wrap-anywhere">{describe(t)}</strong>
+          {workspace.isAdmin && (
+            <>
+              <button
+                className="quiet"
+                disabled={busy}
+                aria-label={"Edit " + t.name}
+                onClick={() => start(t)}
+              >
+                Edit
+              </button>
+              <button
+                className="plain"
+                disabled={busy}
+                aria-label={"Remove " + t.name}
+                onClick={() =>
+                  ask({
+                    title: "Remove " + t.name + "?",
+                    description: "Existing assignments will keep their hours.",
+                    action: "Remove template",
+                    onConfirm: () => persist(t, null),
+                  })
+                }
+              >
+                Remove
+              </button>
+            </>
+          )}
+        </div>
+      ))}
+      {!list.length && !workspace.isAdmin && (
+        <p>Ask your admin to add a shift template.</p>
+      )}
+      {workspace.isAdmin && (
+        <form
+          className="mt-4 flex flex-wrap items-end gap-3"
+          onSubmit={handleSubmit((v) => persist(editing, v))}
+          noValidate
+        >
+          <label className="min-w-0 flex-auto">
+            Shift name
+            <input
+              placeholder="e.g. Day shift"
+              maxLength={60}
+              disabled={busy}
+              {...register("name")}
+            />
+          </label>
+          <label className="flex-auto">
+            Shift start
+            <input type="time" disabled={busy} {...register("starts")} />
+          </label>
+          <label className="flex-auto">
+            Shift end
+            <input type="time" disabled={busy} {...register("ends")} />
+          </label>
+          <button className="primary" disabled={busy}>
+            <Plus />
+            {editing ? "Update template" : "Add template"}
+          </button>
+          {editing && (
+            <button type="button" disabled={busy} onClick={() => start(null)}>
+              Cancel
+            </button>
+          )}
+          {watch("ends") && watch("ends") < watch("starts") && (
+            <span className="w-full text-sm">Ends the following day.</span>
+          )}
+          {Object.keys(errors).length > 0 && (
+            <small role="alert" className="w-full">
+              {Object.values(errors)[0].message}
+            </small>
+          )}
+        </form>
+      )}
+      {error && <p role="alert">{error}</p>}
+      {message && <p role="status">{message}</p>}
+      {confirmation}
+    </section>
+  );
+}
+const labels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+function toggle(set, value) {
+  const next = new Set(set);
+  if (next.has(value)) next.delete(value);
+  else next.add(value);
+  return next;
+}
+export function AssignShift({
+  workspace,
+  master,
+  busy,
+  lock,
+  onApplied,
+  settings,
+}) {
+  const list = workspace.roster.templates || [];
+  const [open, show] = useState(false);
+  if (!list.length)
+    return (
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <span>
+          {workspace.isAdmin
+            ? "Create a shift template to schedule multiple people at once."
+            : "Ask an admin to add reusable shifts in Settings."}
+        </span>
+        {workspace.isAdmin && (
+          <button className="quiet" disabled={busy} onClick={settings}>
+            Configure shifts
+          </button>
+        )}
+      </div>
+    );
+  return (
+    <Dialog.Root
+      open={open}
+      onOpenChange={(v) => {
+        if (!busy) show(v);
+      }}
+    >
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <Dialog.Trigger asChild>
+          <button className="primary" disabled={busy}>
+            <CalendarPlus /> Assign shift
+          </button>
+        </Dialog.Trigger>
+        <button className="plain link" disabled={busy} onClick={settings}>
+          Shift templates
+        </button>
+      </div>
+      {open && (
+        <Assignment
+          {...{ workspace, master, busy, lock, list }}
+          done={(dates, n, limited) => {
+            show(false);
+            onApplied(dates, n, limited);
+          }}
+        />
+      )}
+    </Dialog.Root>
+  );
+}
+function Assignment({ workspace, master, busy, lock, list, done }) {
+  const { roster } = workspace;
+  const [templateId, select] = useState(list[0].id),
+    [people, choose] = useState(new Set()),
+    [filter, search] = useState("");
+  const [from, start] = useState(master.days[0]),
+    [to, end] = useState(master.days.at(-1));
+  const [days, week] = useState(new Set([0, 1, 2, 3, 4, 5, 6])),
+    [replace, overwrite] = useState(false);
+  const [plan, preview] = useState(null),
+    [error, fail] = useState("");
+  const template = list.find((t) => t.id === templateId);
+  const visible = roster.employees.filter(([id, name]) =>
+    (id + " " + name).toLowerCase().includes(filter.trim().toLowerCase()),
+  );
+  function check() {
+    const next = planShifts(
+      roster,
+      template,
+      people,
+      { from, to },
+      [...days],
+      replace,
+    );
+    fail(next.error || "");
+    if (!next.error) preview(next);
+  }
+  async function apply() {
+    lock(true);
+    fail("");
+    try {
+      await workspace.assign(plan);
+      done(plan.display, plan.changes.shifts.length, plan.display.to !== to);
+    } catch (e) {
+      fail(saveError(e));
+    } finally {
+      lock(false);
+    }
+  }
+  return (
+    <Dialog.Portal>
+      <Dialog.Overlay className="shade" />
+      <Dialog.Content
+        className="modal w-[min(680px,94vw)]!"
+        onInteractOutside={(e) => e.preventDefault()}
+      >
+        <div className="line">
+          <Dialog.Title>
+            {plan ? "Review assignments" : "Assign shift"}
+          </Dialog.Title>
+          <Dialog.Close asChild>
+            <button className="plain" aria-label="Close" disabled={busy}>
+              <X />
+            </button>
+          </Dialog.Close>
+        </div>
+        <Dialog.Description>
+          {workspace.client.name} ·{" "}
+          {plan
+            ? describe(template)
+            : "Choose a shift, work dates and employees."}
+        </Dialog.Description>
+        {!plan ? (
+          <div className="grid gap-4">
+            <label>
+              Shift template
+              <select
+                value={templateId}
+                onChange={(e) => select(e.target.value)}
+              >
+                {list.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {describe(t)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label>
+                Start date
+                <input
+                  type="date"
+                  value={from}
+                  onChange={(e) => start(e.target.value)}
+                />
+              </label>
+              <label>
+                End date
+                <input
+                  type="date"
+                  min={from}
+                  value={to}
+                  onChange={(e) => end(e.target.value)}
+                />
+              </label>
+            </div>
+            <div
+              role="group"
+              aria-label="Days of week"
+              className="flex flex-wrap gap-1"
+            >
+              {labels.map((day, i) => (
+                <button
+                  key={day}
+                  className={days.has(i) ? "quiet" : "plain"}
+                  aria-pressed={days.has(i)}
+                  onClick={() => week(toggle(days, i))}
+                >
+                  {day}
+                </button>
+              ))}
+              <button
+                className="plain link"
+                onClick={() => week(new Set([1, 2, 3, 4, 5]))}
+              >
+                Weekdays
+              </button>
+            </div>
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="flex-1">
+                Employees · {people.size} selected
+                <input
+                  type="search"
+                  placeholder="Find by name or ID"
+                  value={filter}
+                  onChange={(e) => search(e.target.value)}
+                />
+              </label>
+              <button
+                onClick={() =>
+                  choose(new Set([...people, ...visible.map(([id]) => id)]))
+                }
+              >
+                {filter ? "Select matches" : "Select all"}
+              </button>
+              <button className="plain" onClick={() => choose(new Set())}>
+                Clear
+              </button>
+            </div>
+            <div className="max-h-44 overflow-auto rounded-lg bg-slate-50 p-2">
+              {visible.map(([id, name]) => (
+                <label
+                  className="flex cursor-pointer items-center gap-2 p-2 wrap-anywhere"
+                  key={id}
+                >
+                  <input
+                    type="checkbox"
+                    checked={people.has(id)}
+                    onChange={() => choose(toggle(people, id))}
+                  />
+                  {name} · {id}
+                </label>
+              ))}
+              {!visible.length && <p>No matching employees.</p>}
+            </div>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={replace}
+                onChange={(e) => overwrite(e.target.checked)}
+              />{" "}
+              Replace existing shifts
+            </label>
+            <span className="text-sm text-slate-600">
+              Dates with remarks, including leave or rest days, are always
+              skipped.
+            </span>
+          </div>
+        ) : (
+          <>
+            <strong role="status">
+              {plan.changes.shifts.length} to apply · {plan.replacements}{" "}
+              replacements · {plan.preview.length - plan.changes.shifts.length}{" "}
+              skipped
+            </strong>
+            <div
+              className="mg-table assignment-preview mt-4 max-h-[42dvh]! overflow-auto"
+              role="region"
+              tabIndex={0}
+              aria-label="Assignment preview"
+            >
+              <table>
+                <thead>
+                  <tr>
+                    <th>Employee</th>
+                    <th>Date</th>
+                    <th>Current</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {plan.preview.map(({ id, day, name, old, action }) => (
+                    <tr key={id + day}>
+                      <td>
+                        {name}
+                        <em>{id}</em>
+                      </td>
+                      <td>{day}</td>
+                      <td>
+                        <span className="sm:hidden">Current · </span>
+                        {old?.[2] ? hours(old[2], old[3]) : "—"}
+                        {old?.[5] && <em>{old[5]}</em>}
+                      </td>
+                      <td
+                        className={action === "Overlap" ? "text-red-700!" : ""}
+                      >
+                        {action}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {plan.display.to !== to && (
+              <p>
+                All selected dates will be saved. The calendar will show the
+                first part of the range through {plan.display.to}.
+              </p>
+            )}
+            {plan.conflict && (
+              <p role="alert">
+                An overnight shift overlaps another shift. Adjust the hours or
+                dates before applying.
+              </p>
+            )}
+          </>
+        )}
+        {error && <p role="alert">{error}</p>}
+        <div className="dialog-actions flex flex-wrap gap-2">
+          {plan ? (
+            <>
+              <button
+                disabled={busy}
+                onClick={() => {
+                  fail("");
+                  preview(null);
+                }}
+              >
+                Back
+              </button>
+              <button
+                className="primary"
+                disabled={busy || plan.conflict || !plan.changes.shifts.length}
+                onClick={apply}
+              >
+                {busy ? "Saving…" : "Apply shifts"}
+              </button>
+            </>
+          ) : (
+            <button
+              className="primary"
+              onClick={check}
+              disabled={!people.size || !days.size || !from || !to}
+            >
+              Preview assignments
+            </button>
+          )}
+        </div>
+      </Dialog.Content>
+    </Dialog.Portal>
+  );
+}

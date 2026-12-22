@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 
-test("PostgreSQL enforces staff, assignment, compensation, approval and revision boundaries", async (t) => {
+async function database(t, beforeRecords) {
   const db = new PGlite();
   t.after(() => db.close());
   const sql = (q) => db.exec(q);
@@ -27,8 +27,35 @@ test("PostgreSQL enforces staff, assignment, compensation, approval and revision
   `);
   for (const path of readdirSync("supabase/migrations")
     .filter((x) => x.endsWith(".sql"))
-    .sort())
+    .sort()) {
+    if (path.endsWith("_client_records.sql") && beforeRecords)
+      await beforeRecords(sql);
     await sql(readFileSync("supabase/migrations/" + path, "utf8"));
+  }
+  return { db, sql, rows, id, login };
+}
+
+test("Existing cutoffs backfill employee records without changing the original review", async (t) => {
+  const { rows } = await database(t, (sql) =>
+    sql(`
+   select tipon_save(id,'2025-02-01','2025-02-01',null,0,
+      '{"employees":[["01","Alex","Froneri","Packing"]],"schedules":[["01","2025-02-01","08:00","17:00","",""]],"punches":[["01","2025-02-01 08:00:00",2,null]],"settings":{}}',
+      '[["01","2025-02-01",true,30]]','{"rates":[["01","Alex",800,""]],"rules":null}') from tipon_clients;
+ `),
+  );
+  const [r] = await rows(
+    "select revision,tipon_roster(client_id) roster, tipon_period(client_id,id) period from tipon_cutoffs",
+  );
+  assert.equal(r.revision, 1);
+  assert.deepEqual(r.roster.employees, [["01", "Alex", "Packing"]]);
+  assert.deepEqual(r.roster.shifts, r.period.attendance.schedules);
+  assert.deepEqual(r.roster.rates, [["01", "800", ""]]);
+  assert.deepEqual(r.period.decisions, [["01", "2025-02-01", true, 30]]);
+  assert.equal(r.period.attendance.punches.length, 1);
+});
+
+test("PostgreSQL enforces staff, assignment, compensation, approval and revision boundaries", async (t) => {
+  const { db, sql, rows, id, login } = await database(t);
   await sql(
     "insert into tipon_staff(email,is_admin) values ('admin@example.test',true); set role anon",
   );
@@ -71,56 +98,140 @@ test("PostgreSQL enforces staff, assignment, compensation, approval and revision
     ),
     /row-level/,
   );
-  const save = async (client, rev = 0, key = null, choices = [], pay = null) =>
+  const rpc = async (name, ...params) =>
     (
       await db.query(
-        "select tipon_save($1,'2025-02-01','2025-02-14',$2,$3,$4,$5,$6) as id",
-        [
-          client.id,
-          key,
-          rev,
-          JSON.stringify({
-            employees: [["001", "Test"]],
-            schedules: [["001", "2025-02-01"]],
-            punches: [],
-            settings: {},
-          }),
-          JSON.stringify(choices),
-          pay && JSON.stringify(pay),
-        ],
+        "select " +
+          name +
+          "(" +
+          params.map((_, i) => "$" + (i + 1)).join(",") +
+          ") value",
+        params.map((p) => (p && typeof p === "object" ? JSON.stringify(p) : p)),
       )
-    ).rows[0].id;
-  await assert.rejects(save(b), /row-level/);
-  await assert.rejects(save(a, 0, null, [], { rate: 600 }), /row-level/);
-  const key = await save(a);
+    ).rows[0].value;
   await assert.rejects(
-    save(a, 1, key, [["001", "2025-02-01", true]]),
-    /row-level/,
+    rpc("tipon_set_time", b.id, 0, 30, null),
+    /Access denied/,
   );
+  await rpc("tipon_set_time", a.id, 0, 30, null);
+  await rpc("tipon_set_time", a.id, 2, 15, [0, 30]);
   await assert.rejects(
-    sql(`update tipon_cutoffs set client_id='${b.id}',revision=2`),
-    /Invalid cutoff revision/,
+    rpc("tipon_set_time", a.id, 0, 30, [0, 30]),
+    /Time rules changed/,
   );
-  await save(a, 1, key);
-  await assert.rejects(save(a, 1, key), /Reload/);
+  const day = "2025-02-01";
+  const person = ["001", "Test", "Employee"];
+  const shift = ["001", day, "08:00", "17:00", "", ""];
+  const rate = ["001", "600", ""];
+  const write = (client, changes) =>
+    rpc("tipon_write_roster", client.id, changes);
+  const roster = (client) => rpc("tipon_roster", client.id);
+  const add = { employees: [[null, person]], shifts: [[null, shift]] };
+  await assert.rejects(write(b, add), /Access denied/);
+  await assert.rejects(
+    write(a, { ...add, rates: [[null, rate]] }),
+    /Admin only/,
+  );
+  await write(a, add);
+  await assert.rejects(write(a, add), /Employee changed/);
+  assert.deepEqual(await roster(a), {
+    templates: [],
+    employees: [person],
+    shifts: [shift],
+    rates: [],
+  });
+  const insertTemplate = (client) =>
+    rows(
+      "insert into tipon_shift_templates(client_id,name,starts,ends) values ('" +
+        client.id +
+        "','Day','08:00','17:00') returning id,name,starts,ends",
+    );
+  await assert.rejects(insertTemplate(a), /row-level/);
   await login(1);
-  await save(a, 2, key, [["001", "2025-02-01", true]], { rate: 600 });
+  const [template] = await insertTemplate(a);
+  await assert.rejects(insertTemplate(a), /unique/);
+  await login(2);
+  assert.deepEqual((await roster(a)).templates, [template]);
   assert.equal(
-    (await rows("select details from tipon_pay"))[0].details.rate,
-    600,
+    (await rows("delete from tipon_shift_templates returning id")).length,
+    0,
   );
-  assert.equal(
-    (
-      await rows(
-        "select actor from tipon_history where resource='tipon_cutoffs'",
-      )
-    ).length,
-    3,
+  await assert.rejects(
+    write(a, { template: { ...template, ends: "16:00" }, shifts: [] }),
+    /template changed/,
   );
+  assert.equal(await roster(b), null);
+  assert.equal((await rows("select * from tipon_cutoffs")).length, 0);
+  await login(1);
+  await write(a, { rates: [[null, rate]] });
+  await write(b, add);
+  assert.deepEqual((await roster(a)).rates, [rate]);
+  await assert.rejects(remove(b), /tipon_employees/);
+  await login(2);
+  assert.deepEqual((await roster(a)).rates, []);
+  const attendance = {
+    employees: [["001", "Test", "Froneri", "Employee"]],
+    schedules: [shift],
+    punches: [["001", day + " 08:00:00", 2, null]],
+    settings: {
+      cutoff: "Full file",
+      anchor: "",
+      through: "",
+      grace: 0,
+      otStep: 30,
+    },
+  };
+  const process = (client, key = null, rev = 0) =>
+    rpc("tipon_process", client.id, day, day, key, rev, attendance);
+  const read = (key) => rpc("tipon_period", a.id, key);
+  await assert.rejects(process(b), /Access denied/);
+  const key = await process(a);
+  assert.equal((await read(key)).pay, null);
+  const review = (rev, change) => rpc("tipon_review", a.id, key, rev, change);
+  const approve = { employee: "001", date: day, approved: true, minutes: 30 };
+  await assert.rejects(review(1, approve), /Admin only/);
+  await assert.rejects(review(1, { rules: { hours: 8 } }), /Admin only/);
+  await assert.rejects(
+    sql("update tipon_cutoffs set revision=2"),
+    /permission denied/,
+  );
+  await assert.rejects(
+    sql("update tipon_rates set daily_rate='1'"),
+    /permission denied/,
+  );
+  await process(a, key, 1);
+  await assert.rejects(process(a, key, 1), /Revision/);
+  await login(1);
+  await assert.rejects(
+    rpc("tipon_process", a.id, day, day, key, 2, attendance, []),
+    /Rate changed/,
+  );
+  assert.equal(await review(2, approve), 3);
+  await assert.rejects(review(2, { rules: { hours: 8 } }), /Revision/);
+  assert.equal(await review(3, { rules: { hours: 8 } }), 4);
+  const current = await read(key);
+  assert.equal(current.pay.rules.hours, 8);
+  assert.deepEqual(current.decisions, [["001", day, true, 30]]);
+  assert.deepEqual(current.attendance, attendance);
+  await write(a, { rates: [[rate, ["001", "900", ""]]] });
+  assert.equal((await read(key)).pay.rates[0][2], "600");
   await login(2);
   assert.equal((await rows("select * from tipon_pay")).length, 0);
   assert.equal((await rows("select * from tipon_history")).length, 0);
-  await assert.rejects(save(a, 3, key), /Reload/);
+  await assert.rejects(process(a, key, 4), /Admin review/);
+  await login(1);
+  assert.equal(await review(4, { ...approve, approved: null }), 5);
+  await login(2);
+  assert.equal((await read(key)).reviewed, true);
+  await assert.rejects(process(a, key, 5), /Admin review/);
+  await write(a, { employees: [[person, ["001", "New name", "Employee"]]] });
+  await login(1);
+  assert.equal((await roster(a)).rates[0][2], "Verify rate after name change");
+  assert.equal((await read(key)).pay.rates[0][1], "Test");
+  attendance.employees[0][1] = "New name";
+  await write(a, { employees: [[null, ["002", "Missing", ""]]] });
+  await assert.rejects(process(a, key, 5), /directory changed/);
+  await login(2);
   await assert.rejects(sql("delete from tipon_history"), /permission denied/);
   await login(1);
   await sql(
@@ -143,7 +254,15 @@ test("PostgreSQL enforces staff, assignment, compensation, approval and revision
   await sql("reset role; update tipon_staff set expires_at=null");
   await login(1);
   await sql("delete from tipon_staff where email='staff@example.test'");
-  await assert.rejects(remove(a), /tipon_cutoffs/);
+  await assert.rejects(remove(a), /tipon_cutoffs|tipon_employees/);
+  await sql(
+    "reset role; delete from tipon_shifts where client_id='" +
+      b.id +
+      "';delete from tipon_employees where client_id='" +
+      b.id +
+      "'",
+  );
+  await login(1);
   assert.deepEqual(await remove(b), [b]);
   assert.deepEqual(await rows("select id from tipon_clients"), [a]);
   assert.deepEqual(
@@ -154,4 +273,7 @@ test("PostgreSQL enforces staff, assignment, compensation, approval and revision
   );
   await login(2);
   assert.equal((await rows("select * from tipon_cutoffs")).length, 0);
+  assert.equal(await roster(a), null);
+  await assert.rejects(write(a, add), /Access denied/);
+  await assert.rejects(review(4, approve), /Admin only/);
 });

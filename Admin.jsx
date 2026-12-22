@@ -57,14 +57,14 @@ function EmployeeEditor({
     register,
     handleSubmit,
     watch,
-    formState: { errors, isDirty },
+    formState: { errors, isDirty, isSubmitting },
   } = useForm({ resolver: zodResolver(profile), defaultValues: initial });
   const dailyRate = watch("rate").trim();
-  function submit(values) {
+  async function submit(values) {
     try {
       if (single && !values.schedule[0]?.date)
         throw Error("Choose a shift date.");
-      save(saveEmployee(master, client, id, values));
+      await save(saveEmployee(master, client, id, values), values.id);
       close();
     } catch (e) {
       fail(e.message);
@@ -72,6 +72,7 @@ function EmployeeEditor({
   }
   const [ask, confirmation] = useConfirmation();
   function cancel() {
+    if (isSubmitting) return;
     if (!isDirty) return close();
     ask({
       title: "Discard employee changes?",
@@ -123,108 +124,126 @@ function EmployeeEditor({
             onSubmit={handleSubmit(submit)}
             onChange={() => fail("")}
           >
-            <div className="profile-fields">
-              <label>
-                Employee ID
-                <input readOnly={!!id} {...register("id")} />
-                {errors.id && <small role="alert">{errors.id.message}</small>}
-              </label>
-              <label>
-                Name
-                <input {...register("name")} />
-                {errors.name && (
-                  <small role="alert">{errors.name.message}</small>
-                )}
-              </label>
-              <label>
-                Position
-                <input {...register("position")} />
-              </label>
-              {canPay && (
-                <>
-                  <label>
-                    Daily rate (PHP)
-                    <input inputMode="decimal" {...register("rate")} />
-                    {dailyRate &&
-                      !validDailyRate(dailyRate) &&
-                      !errors.rate && (
-                        <small role="status">
-                          Estimates need a positive rate with up to two
-                          decimals.
-                        </small>
+            <fieldset
+              className="m-0 min-w-0 border-0 p-0"
+              disabled={isSubmitting}
+            >
+              <div className="profile-fields">
+                <label>
+                  Employee ID
+                  <input readOnly={!!id} {...register("id")} />
+                  {errors.id && <small role="alert">{errors.id.message}</small>}
+                </label>
+                <label>
+                  Name
+                  <input {...register("name")} />
+                  {errors.name && (
+                    <small role="alert">{errors.name.message}</small>
+                  )}
+                </label>
+                <label>
+                  Position
+                  <input {...register("position")} />
+                </label>
+                {canPay && (
+                  <>
+                    <label>
+                      Daily rate (PHP)
+                      <input inputMode="decimal" {...register("rate")} />
+                      {dailyRate &&
+                        !validDailyRate(dailyRate) &&
+                        !errors.rate && (
+                          <small role="status">
+                            Estimates need a positive rate with up to two
+                            decimals.
+                          </small>
+                        )}
+                      {errors.rate && (
+                        <small role="alert">{errors.rate.message}</small>
                       )}
-                    {errors.rate && (
-                      <small role="alert">{errors.rate.message}</small>
-                    )}
-                  </label>
-                  <label>
-                    Rate check
-                    <input placeholder="Optional note" {...register("check")} />
-                  </label>
-                </>
-              )}
-            </div>
-            <h3>
-              <CalendarDays /> Daily schedule
-            </h3>
-            <p>
-              Leave both times empty for no shift. An earlier end time means the
-              next day. Enter RD in Remark for a rest day.
-            </p>
-            {single && (
-              <label className="mb-4">
-                Work date
-                <input type="date" required {...register("schedule.0.date")} />
-              </label>
-            )}
-            {initial.schedule.length > pageSize && (
-              <div className="line mb-3">
-                <button
-                  type="button"
-                  disabled={start === 0}
-                  onClick={() => setStart(start - pageSize)}
-                >
-                  Earlier dates
-                </button>
-                <span aria-live="polite">
-                  {start + 1}–
-                  {Math.min(start + pageSize, initial.schedule.length)} of{" "}
-                  {initial.schedule.length}
-                </span>
-                <button
-                  type="button"
-                  disabled={start + pageSize >= initial.schedule.length}
-                  onClick={() => setStart(start + pageSize)}
-                >
-                  Later dates
-                </button>
-              </div>
-            )}
-            <div className="shift-days">
-              {initial.schedule.slice(start, start + pageSize).map((s, i) => (
-                <fieldset key={s.date}>
-                  <legend>{single ? "Shift" : s.date}</legend>
-                  {["start", "end", "department", "remark"].map((key, j) => (
-                    <label key={key}>
-                      {["Start", "End", "Department", "Remark"][j]}
+                    </label>
+                    <label>
+                      Rate check
                       <input
-                        type={j < 2 ? "time" : "text"}
-                        {...register("schedule." + (start + i) + "." + key)}
+                        placeholder="Optional note"
+                        {...register("check")}
                       />
                     </label>
-                  ))}
-                </fieldset>
-              ))}
-            </div>
-            <div className="editor-foot">
-              {error && <p role="alert">{error}</p>}
-              <div className="dialog-actions">
-                <button type="button" onClick={cancel}>
-                  Cancel
-                </button>
-                <button className="primary">Save employee</button>
+                  </>
+                )}
               </div>
-            </div>
+              <h3>
+                <CalendarDays /> Daily schedule
+              </h3>
+              <p>
+                Leave both times empty for no shift. An earlier end time means
+                the next day. Enter RD in Remark for a rest day.
+              </p>
+              {single && (
+                <label className="mb-4">
+                  Work date
+                  <input
+                    type="date"
+                    required
+                    {...register("schedule.0.date")}
+                  />
+                </label>
+              )}
+              {initial.schedule.length > pageSize && (
+                <div className="line mb-3">
+                  <button
+                    type="button"
+                    disabled={start === 0}
+                    onClick={() => setStart(start - pageSize)}
+                  >
+                    Earlier dates
+                  </button>
+                  <span aria-live="polite">
+                    {start + 1}–
+                    {Math.min(start + pageSize, initial.schedule.length)} of{" "}
+                    {initial.schedule.length}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={start + pageSize >= initial.schedule.length}
+                    onClick={() => setStart(start + pageSize)}
+                  >
+                    Later dates
+                  </button>
+                </div>
+              )}
+              <div className="shift-days">
+                {initial.schedule.slice(start, start + pageSize).map((s, i) => (
+                  <fieldset key={s.date}>
+                    <legend>{single ? "Shift" : s.date}</legend>
+                    {["start", "end", "department", "remark"].map((key, j) => (
+                      <label key={key}>
+                        {["Start", "End", "Department", "Remark"][j]}
+                        <input
+                          type={j < 2 ? "time" : "text"}
+                          {...register("schedule." + (start + i) + "." + key)}
+                        />
+                      </label>
+                    ))}
+                  </fieldset>
+                ))}
+              </div>
+              <div className="editor-foot">
+                {error && <p role="alert">{error}</p>}
+                <div className="dialog-actions">
+                  <button type="button" onClick={cancel}>
+                    Cancel
+                  </button>
+                  <button className="primary">
+                    {isSubmitting
+                      ? "Saving…"
+                      : focusDate
+                        ? "Save schedule"
+                        : "Save employee"}
+                  </button>
+                </div>
+              </div>
+            </fieldset>
           </form>
           {confirmation}
         </Dialog.Content>

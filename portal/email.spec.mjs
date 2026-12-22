@@ -102,11 +102,7 @@ test.describe("Staff email codes", () => {
           token: "01234567",
           type: "email",
         });
-        expect(
-          await page.evaluate(
-            () => localStorage.length + sessionStorage.length,
-          ),
-        ).toBe(0);
+        expect(await page.evaluate(() => localStorage.length)).toBe(0);
         expect(page.url()).not.toContain("01234567");
       },
     );

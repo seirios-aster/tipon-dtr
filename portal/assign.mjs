@@ -1,0 +1,77 @@
+import { newDates } from "../admin.mjs";
+import { localDay, stamp, weekday } from "../hours.mjs";
+
+import { calendarLimit } from "./roster.mjs";
+
+const key = (id, date) => JSON.stringify([id, date]);
+export function planShifts(
+  roster,
+  template,
+  selected,
+  range,
+  weekdays,
+  replace,
+) {
+  const span = newDates(range);
+  const dates = span.filter((day) => weekdays.includes(weekday(day)));
+  const people = roster.employees.filter(([id]) => selected.has(id));
+  if (!people.length || !dates.length)
+    return { error: "Select employees and at least one matching work date." };
+  if (dates.length * people.length > calendarLimit)
+    return { error: "Select fewer dates or employees for this assignment." };
+  const calendar = new Map(
+    roster.shifts.map((row) => [key(row[0], row[1]), row]),
+  );
+  const preview = [],
+    shifts = [];
+  let replacements = 0;
+  for (const [id, name] of people) {
+    for (const day of dates) {
+      const old = calendar.get(key(id, day));
+      const same = old?.[2] === template.starts && old[3] === template.ends;
+      const action = old?.[5]
+        ? "Keep remark"
+        : same
+          ? "Unchanged"
+          : old?.[2]
+            ? replace
+              ? "Replace"
+              : "Keep shift"
+            : "Assign";
+      const row = [id, day, template.starts, template.ends, old?.[4] || "", ""];
+      const changed = action === "Assign" || action === "Replace";
+      if (changed) {
+        if (action === "Replace") replacements++;
+        shifts.push([old ?? null, row]);
+        calendar.set(key(id, day), row);
+      }
+      preview.push({ id, name, day, old, action, changed });
+    }
+  }
+  let conflict = false;
+  for (const item of preview) {
+    if (!item.changed) continue;
+    const { id, day } = item;
+    const prev = calendar.get(key(id, localDay(stamp(day, -1440))));
+    const next = calendar.get(key(id, localDay(stamp(day, 1440))));
+    if (
+      (prev?.[2] && prev[3] < prev[2] && prev[3] > template.starts) ||
+      (next?.[2] && template.ends < template.starts && template.ends > next[2])
+    ) {
+      item.action = "Overlap";
+      conflict = true;
+    }
+  }
+  // A subset can be assigned for longer than the full directory fits on screen.
+  const maxDays = Math.floor(calendarLimit / roster.employees.length);
+  const display =
+    span.length > maxDays ? { from: span[0], to: span[maxDays - 1] } : range;
+  return {
+    display,
+    preview,
+    replacements,
+    conflict,
+    changes: { template, people, shifts },
+    next: { ...roster, shifts: [...calendar.values()] },
+  };
+}

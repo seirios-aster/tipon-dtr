@@ -22,7 +22,7 @@ export function MasterReview({
   saving = false,
   canPay = true,
   initialRules,
-  payRef,
+  onRules,
 }) {
   const overtime = section === "Overtime",
     reports = section === "Reports";
@@ -43,7 +43,18 @@ export function MasterReview({
     [error, fail] = useState("");
   const busy = saving || exporting;
   const estimate = usePayEstimate(data, approved, initialRules);
-  React.useImperativeHandle(payRef, () => estimate);
+  const rules =
+    estimate.enabled && !estimate.pay
+      ? undefined
+      : JSON.stringify(estimate.pay?.rules || null, [
+          "hours",
+          "multiplier",
+          "shortBreak",
+          "longBreak",
+        ]);
+  useEffect(() => {
+    onRules?.(rules);
+  }, [onRules, rules]);
   useEffect(() => {
     move(0);
     search("");

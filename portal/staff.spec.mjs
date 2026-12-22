@@ -2,14 +2,21 @@ import { test, expect } from "@playwright/test";
 for (const admin of [true, false]) {
   test(
     (admin ? "admin" : "timekeeper") +
-      " saves and reopens one employee without storing a browser session",
+      " saves client records and DTR edits independently across refresh",
     async ({ page }) => {
       let saved;
       let refuseSave = false;
-      let complete;
-      const pendingSave = new Promise((resolve) => {
-        complete = resolve;
-      });
+      const roster = {
+        employees: [],
+        rates: [],
+        shifts: [],
+        templates: admin
+          ? []
+          : [{ id: "shift", name: "Early", starts: "08:00", ends: "17:00" }],
+      };
+      const writes = [];
+      let timeRules = null;
+      let active = true;
       const user = {
         id: "00000000-0000-4000-8000-000000000001",
         email: "sample@example.test",
@@ -34,18 +41,39 @@ for (const admin of [true, false]) {
             expires_in: 3600,
             token_type: "bearer",
           };
-        if (path === "tipon_staff") data = [member];
+        if (path === "tipon_staff") data = active ? [member] : [];
         if (path === "tipon_clients") data = [client];
-        if (path === "tipon_cutoffs") {
-          if (request.headers().accept.includes("object")) data = saved;
-          else data = saved ? [saved] : [];
+        if (path === "tipon_roster") data = roster;
+        if (path === "tipon_set_time") {
+          const { p_grace, p_step } = request.postDataJSON();
+          timeRules = { grace: p_grace, ot_step: p_step };
+          data = true;
         }
-        if (path === "tipon_save") {
-          if (refuseSave)
-            return route.fulfill({
-              status: 409,
-              json: { code: "PT409", message: "Revision changed" },
-            });
+        if (path === "tipon_time_rules") {
+          data = timeRules ? [timeRules] : [];
+        }
+        if (path === "tipon_shift_templates") {
+          data = { id: "shift", ...request.postDataJSON() };
+          roster.templates = [data];
+        }
+        if (path === "tipon_write_roster") {
+          const { p_changes } = request.postDataJSON();
+          writes.push(p_changes);
+          for (const [kind, pairs] of Object.entries(p_changes).filter(([k]) =>
+            ["employees", "shifts", "rates"].includes(k),
+          ))
+            for (const [before, row] of pairs) {
+              const i = roster[kind].findIndex(
+                (r) => JSON.stringify(before) === JSON.stringify(r),
+              );
+              if (i < 0) roster[kind].push(row);
+              else roster[kind][i] = row;
+            }
+          data = true;
+        }
+        if (path === "tipon_cutoffs") data = saved ? [saved] : [];
+        if (path === "tipon_period") data = saved;
+        if (path === "tipon_process") {
           const p = request.postDataJSON();
           saved = {
             id: "key",
@@ -53,13 +81,27 @@ for (const admin of [true, false]) {
             ends: p.p_end,
             client_id: p.p_client,
             attendance: p.p_attendance,
-            decisions: p.p_decisions,
-            revision: 1,
-            tipon_pay: p.p_pay ? { details: p.p_pay } : null,
+            decisions: [],
+            revision: p.p_revision + 1,
+            pay: admin
+              ? { rates: [["007", "Alex", 700, ""]], rules: null }
+              : null,
             updated_at: new Date().toISOString(),
           };
           data = saved.id;
-          await pendingSave;
+        }
+        if (path === "tipon_review") {
+          const p = request.postDataJSON();
+          if (refuseSave || p.p_revision !== saved.revision)
+            return route.fulfill({ status: 409, json: { code: "PT409" } });
+          const c = p.p_change;
+          if ("rules" in c) saved.pay.rules = c.rules;
+          else
+            saved.decisions =
+              c.approved == null
+                ? []
+                : [[c.employee, c.date, c.approved, c.minutes]];
+          data = ++saved.revision;
         }
         await route.fulfill({ json: data });
       });
@@ -80,21 +122,9 @@ for (const admin of [true, false]) {
       await expect(button("Access")).toHaveCount(admin ? 1 : 0);
       await expect(button("Delete client")).toHaveCount(admin ? 1 : 0);
       const back = button("Back to cutoffs");
-      const discard = page.getByRole("alertdialog", {
-        name: "Discard unsaved changes?",
-      });
-      await button("New cutoff").click();
-      await goto("Settings");
-      await field("Grace (min)").fill("5");
-      await back.click();
-      await expect(discard).toBeVisible();
-      await expect(button("Keep editing")).toBeFocused();
-      await page.keyboard.press("Escape");
-      await expect(back).toBeFocused();
-      await expect(field("Grace (min)")).toHaveValue("5");
-      await field("Grace (min)").fill("0");
-      await back.click();
-      await button("New cutoff").click();
+      await button("Employees & schedules").click();
+      await expect(button("Save cutoff")).toHaveCount(0);
+      await expect(button("Finalize cutoff")).toHaveCount(0);
       await button("Add employee").click();
       await field("Employee ID").fill("007");
       await field("Name").fill("Alex");
@@ -110,10 +140,28 @@ for (const admin of [true, false]) {
       if (admin) await field("Daily rate (PHP)").fill("700");
       else await expect(field("Daily rate (PHP)")).toHaveCount(0);
       await button("Save employee").click();
+      await expect(button("Edit employee 007")).toBeVisible();
+      expect(writes.length).toBe(1);
+      expect(saved).toBeUndefined();
+      expect(writes[0].rates.length).toBe(admin ? 1 : 0);
+      await page.reload();
+      await button("Employees & schedules").click();
+      await expect(button("Edit employee 007")).toBeVisible();
+      await goto("Schedules");
+      await button("Edit schedule 007 2025-02-03").click();
+      await field("Department").fill("Assembly");
+      await button("Save schedule").click();
+      await expect(page.getByText("Schedule saved.")).toBeVisible();
+      expect(writes[1].employees).toEqual([]);
+      expect(writes[1].rates).toEqual([]);
+      expect(writes[1].shifts).toHaveLength(1);
+      await goto("Settings");
+      await field("Grace (min)").fill("3");
+      await expect.poll(() => timeRules?.grace).toBe(3);
       await back.click();
-      await expect(discard).toBeVisible();
-      await button("Keep editing").click();
-      await button("Process DTR").click();
+      await button("New cutoff").click();
+      await goto("DTR processing");
+      await expect(field("Grace (min)")).toHaveValue("3");
       await field("Biometric file").setInputFiles({
         name: "test.csv",
         mimeType: "text/csv",
@@ -132,89 +180,83 @@ for (const admin of [true, false]) {
       const pay = field("Include gross pay estimate");
       if (admin) await pay.check();
       else await expect(pay).toHaveCount(0);
-      await button("Save cutoff").click();
-      if (admin) await expect(pay).toBeDisabled();
-      await expect(button("Export Excel report")).toBeDisabled();
-      await expect(button("Return to inputs")).toBeDisabled();
-      complete();
-      await expect(page.getByText(/Cutoff saved/)).toBeVisible();
+      await expect(page.getByText("Saved", { exact: true })).toBeVisible();
       expect(saved.attendance.employees).toEqual([
         ["007", "Alex", "Froneri", ""],
       ]);
+      expect(saved.attendance.punches).toHaveLength(2);
       expect(saved.decisions).toEqual(
         admin ? [["007", "2025-02-03", true, 30]] : [],
       );
-      if (!admin) expect(saved.tipon_pay).toBeNull();
-      await back.click();
       if (admin) {
-        await expect(button("Delete client")).toBeDisabled();
-        await expect(
-          page.getByText("Clients with saved cutoffs cannot be deleted."),
-        ).toBeVisible();
+        expect(saved.pay.rules.hours).toBe(8);
+        await field("OT multiplier").fill("1.4");
+        await expect.poll(() => saved.pay.rules.multiplier).toBe(1.4);
       }
-      await page.getByText(/Revision 1/).click();
+      await page.reload();
+      await page.getByText(/Revision /).click();
       if (admin) await expect(approval).toHaveAttribute("aria-pressed", "true");
       else await expect(approval).toHaveCount(0);
       await goto("Reports");
-      if (admin)
-        await expect(page.getByText("₱754.69", { exact: true })).toBeVisible();
-      else await expect(pay).toHaveCount(0);
-      await back.click();
-      await page.getByText(/Revision 1/).click();
       if (admin) {
-        await approval.click();
-        await back.click();
-        await expect(discard).toBeVisible();
-        await button("Keep editing").click();
-        await approval.click();
-        await goto("Reports");
-        await field("OT multiplier").fill("1.4");
+        await expect(field("OT multiplier")).toHaveValue("1.4");
         refuseSave = true;
-        await button("Save cutoff").click();
-        await expect(page.getByRole("alert")).toContainText(
-          "The cutoff changed",
-        );
-        await back.click();
-        await expect(discard).toBeVisible();
-        await button("Keep editing").click();
-        await field("OT multiplier").fill("1.25");
-      }
+        await field("OT multiplier").fill("1.5");
+        await expect(page.getByRole("alert")).toContainText("Another edit");
+        await expect(
+          page.getByText("Not saved", { exact: true }),
+        ).toBeVisible();
+        expect(saved.pay.rules.multiplier).toBe(1.4);
+        refuseSave = false;
+        await button("Retry save").click();
+        await expect.poll(() => saved.pay.rules.multiplier).toBe(1.5);
+      } else await expect(pay).toHaveCount(0);
       await page.setViewportSize({ width: 320, height: 780 });
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
-      ).toBe(true);
-      await back.click();
-      await expect(button("New cutoff")).toBeVisible();
-      await button("New cutoff").click();
-      await back.click();
-      await page.getByText(/Revision 1/).click();
-      await button("Return to inputs").click();
-      const reset = page.getByRole("alertdialog", {
-        name: "Return to inputs?",
-      });
-      await reset.getByRole("button", { name: "Return to inputs" }).click();
-      await back.click();
-      await expect(discard).toBeVisible();
-      await button("Discard changes").click();
-      await button("New cutoff").click();
-      await field("Cutoff").selectOption("Weekly");
-      await back.click();
-      await expect(discard).toBeVisible();
-      expect(
-        await discard.evaluate((el) => el.scrollWidth <= el.clientWidth),
-      ).toBe(true);
-      await button("Discard changes").click();
-      await expect(button("New cutoff")).toBeVisible();
-      expect(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= innerWidth,
-        ),
       ).toBeTruthy();
+      await back.click();
+      await expect(button("New cutoff")).toBeVisible();
+      expect(await page.evaluate(() => localStorage.length)).toBe(0);
       expect(
-        await page.evaluate(() => localStorage.length + sessionStorage.length),
-      ).toBe(0);
+        await page.evaluate(() => JSON.stringify(sessionStorage)),
+      ).not.toMatch(/Alex|Assembly|2025-02-03|fictional-test/);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      roster.employees.push(["008", "Morgan", ""]);
+      await button("Employees & schedules").click();
+      await goto("Settings");
+      if (admin) {
+        await field("Shift name").fill("Early");
+        await button("Add template").click();
+        await expect(page.getByText("Shift template saved.")).toBeVisible();
+      } else await expect(button("Add template")).toHaveCount(0);
+      await goto("Schedules");
+      await page.setViewportSize({ width: 360, height: 780 });
+      await button("Assign shift").click();
+      await field("End date").fill("2025-02-04");
+      await button("Select all").click();
+      await button("Preview assignments").click();
+      await expect(
+        page.getByText("3 to apply · 0 replacements · 1 skipped"),
+      ).toBeVisible();
+      expect(roster.shifts.length).toBe(1);
+      const preview = page.getByRole("dialog", { name: "Review assignments" });
+      expect(
+        await preview.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+      await button("Apply shifts").click();
+      await expect(page.getByText("3 shifts saved.")).toBeVisible();
+      expect(roster.shifts.length).toBe(4);
+      expect(saved.attendance.schedules.length).toBe(1);
+      await back.click();
+      await expect(button("New cutoff")).toBeVisible();
+      if (admin) active = false;
+      else
+        await page.evaluate(() =>
+          sessionStorage.setItem("tipon.staff.until", "1"),
+        );
       await page.reload();
       await expect(
         button(
@@ -250,6 +292,8 @@ test("Admin confirms only the selected unused client and sees linked records pro
         token_type: "bearer",
       };
     if (path === "tipon_staff") data = [{ email: user.email, is_admin: true }];
+    if (path === "tipon_roster")
+      data = { employees: [], rates: [], shifts: [] };
     if (path === "tipon_assignments")
       data = [{ client_id: "one", email: "assigned@example.test" }];
     if (path === "tipon_clients") {

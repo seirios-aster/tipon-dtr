@@ -1,3 +1,4 @@
+import { saveError } from "./portal/saveError.mjs";
 import { useConfirmation } from "./Confirmation.jsx";
 import React, { useRef, useState } from "react";
 import * as Menu from "@radix-ui/react-dropdown-menu";
@@ -24,7 +25,9 @@ import {
   Pencil,
   Plus,
   RotateCcw,
-  Save,
+  CloudCheck,
+  CloudAlert,
+  LoaderCircle,
   Search,
   Settings2,
   Upload,
@@ -341,32 +344,13 @@ function Empty({ icon: Icon, title, children, action }) {
   );
 }
 
-// Compare editable content only. Navigation, filters and file names aren't edits.
-function cutoffSnapshot({ master, settings, result, decisions, payRules }) {
-  const { cutoff, anchor, through, grace, otStep } = settings;
-  const { Employees, Schedules } = masterSheets(master, "");
-  return JSON.stringify([
-    cutoff,
-    anchor,
-    through,
-    grace,
-    otStep,
-    Employees,
-    Schedules,
-    result?.punches,
-    result?.deviceSheet,
-    // Employee edits can renumber source lines. Compare decisions by shift.
-    result?.rows
-      .filter((r) => decisions.has(r.line))
-      .map((r) => [r.id, r.date, decisions.get(r.line)]),
-    payRules && [
-      payRules.hours,
-      payRules.multiplier,
-      payRules.shortBreak,
-      payRules.longBreak,
-    ],
+const payKey = (rules) =>
+  JSON.stringify(rules || null, [
+    "hours",
+    "multiplier",
+    "shortBreak",
+    "longBreak",
   ]);
-}
 
 export function Management(props) {
   const {
@@ -402,9 +386,11 @@ export function Management(props) {
   } = props;
   const canPay = !workspace || workspace.isAdmin;
   const links = workspace ? nav.filter(([name]) => name !== "Clients") : nav;
-  const payRef = useRef(null);
+
   const [page, change] = useState(
-      workspace?.saved?.run ? "DTR processing" : "Employees",
+      workspace?.saved?.run || (workspace?.processing && shifts?.master)
+        ? "DTR processing"
+        : "Employees",
     ),
     [editing, edit] = useState(null),
     [message, notify] = useState(""),
@@ -436,42 +422,105 @@ export function Management(props) {
     window.scrollTo(0, 0);
   }
   const [ask, confirmation] = useConfirmation();
-  function cutoffValues() {
-    return {
-      master,
-      settings: settings(),
-      result: data,
-      decisions,
-      payRules: data ? payRef.current?.pay?.rules : null,
-    };
-  }
-  const [baseline, markSaved] = useState(
-    () =>
-      workspace &&
-      cutoffSnapshot({
-        master,
-        settings: settings(),
-        result: data,
-        decisions,
-        payRules: workspace.saved?.payRules,
-      }),
+  const [issueText, problem] = useState("");
+  const initialPay = payKey(workspace?.saved?.payRules);
+  const [pay, setPay] = useState(initialPay);
+  const [savedPay, markPay] = useState(initialPay);
+  const { grace, otStep } = settings();
+  const timeKey = JSON.stringify([grace, otStep]);
+  const [savedTime, markTime] = useState(timeKey);
+  const timeChanged = workspace && timeKey !== savedTime;
+  const payChanged = workspace && data && pay !== savedPay;
+  const unsaved = !!(timeChanged || payChanged);
+  const valid =
+    (!timeChanged || (Number.isInteger(grace) && grace >= 0 && grace <= 60)) &&
+    (!payChanged || pay !== undefined);
+  const pendingFile = logs && !data && logs !== workspace?.saved?.logs;
+  const [writing, write] = useState(false);
+  const pendingRules = unsaved && valid && !issueText;
+  const [pendingOT, setOT] = useState(null);
+  const dirty = !!(
+    unsaved ||
+    writing ||
+    pendingFile ||
+    pendingOT ||
+    editing ||
+    busy
   );
+  React.useEffect(() => {
+    if (!workspace || !dirty) return;
+    const warn = (e) => {
+      e.preventDefault();
+      e.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [!!workspace, dirty]);
+
+  // Only one write may advance a cutoff revision at a time. A failed
+  // request keeps its edit visible until the user retries or leaves.
+  React.useEffect(() => {
+    if (!workspace || busy || issueText || (!pendingRules && !pendingOT))
+      return;
+    const timer = setTimeout(
+      async () => {
+        lock(true);
+        write(true);
+        try {
+          if (pendingOT) {
+            await workspace.review(pendingOT.change);
+            decide(pendingOT.next);
+            setOT(null);
+          } else if (payChanged) {
+            await workspace.review({ rules: JSON.parse(pay) });
+            markPay(pay);
+          } else {
+            await workspace.timeRules(grace, otStep);
+            markTime(timeKey);
+          }
+        } catch (e) {
+          problem(saveError(e));
+        } finally {
+          write(false);
+          lock(false);
+        }
+      },
+      pendingOT ? 0 : 300,
+    );
+    return () => clearTimeout(timer);
+  }, [
+    busy,
+    issueText,
+    pendingOT,
+    pendingRules,
+    pay,
+    timeKey,
+    savedTime,
+    savedPay,
+  ]);
+  function chooseOT(next) {
+    if (!workspace) return decide(next);
+    if (busy || pendingOT || issueText) return;
+    const row = ot.find((r) => decisions.get(r.line) !== next.get(r.line));
+    if (row)
+      setOT({
+        next,
+        change: {
+          employee: row.id,
+          date: row.date,
+          approved: next.get(row.line) ?? null,
+          minutes: row.rawOT,
+        },
+      });
+  }
   function returnToCutoffs() {
-    if (busy) return;
-    const pendingImport = logs && !data;
-    const invalidPay = data && payRef.current?.enabled && !payRef.current.pay;
-    if (
-      !pendingImport &&
-      !invalidPay &&
-      baseline === cutoffSnapshot(cutoffValues())
-    )
-      return workspace.close();
+    if (busy || pendingRules || (pendingOT && !issueText)) return;
+    if (!dirty) return workspace.close();
     ask({
       title: "Discard unsaved changes?",
-      description:
-        "Returning to cutoffs will discard your unsaved changes for " +
-        client +
-        ".",
+      description: pendingFile
+        ? "The selected file hasn’t been processed. Saved records will stay in place."
+        : "Some edits haven’t been saved. Returning will discard them.",
       cancel: "Keep editing",
       action: "Discard changes",
       onConfirm: workspace.close,
@@ -481,55 +530,43 @@ export function Management(props) {
     if (busy || workspace?.locked) return;
     function reset() {
       decide(new Map());
+      markPay("null");
+      setPay("null");
+      setOT(null);
+      problem("");
       resetReview();
     }
-    if (!data) return reset();
+    if (!data || (workspace && !dirty)) return reset();
     ask({
       title: "Return to inputs?",
-      description:
-        "This clears the current review, OT decisions and pay options. Employees and files stay in this tab.",
+      description: workspace
+        ? "Unsaved review changes will be lost. Your last saved review stays available until you process a replacement."
+        : "This clears the current review, OT decisions and pay options. Employees and files stay in this tab.",
       action: "Return to inputs",
       onConfirm: reset,
     });
   }
-  async function saveCutoff() {
-    if (!workspace || busy || !master) return;
-    notify("");
-    fail("");
-    if (logs && !data)
-      return fail(
-        "Process the selected punches or remove the file before saving.",
-      );
-    if (data && payRef.current?.enabled && !payRef.current?.pay)
-      return fail("Check the pay settings in Reports before saving.");
-    const outside =
-      range?.from &&
-      (master.days[0] < range.from || master.days.at(-1) > range.to);
-    if (outside || data?.imported > data?.scans.length)
-      return ask({
-        title: "Save dates outside this cutoff?",
-        description:
-          "This saves all employee schedules and processed punches, including dates outside the report. Use a smaller import to exclude them.",
-        action: "Save all dates",
-        destructive: false,
-        onConfirm: persist,
-      });
-    await persist();
-  }
-  async function persist() {
-    lock(true);
+  async function persistEmployee(updated, id) {
+    if (!workspace) return saveMaster(updated);
     try {
-      const values = cutoffValues();
-      const snapshot = cutoffSnapshot(values);
-      await workspace.save(values);
-      markSaved(snapshot);
-      notify("Cutoff saved. Later edits need another save.");
+      write(true);
+      await workspace.updateRoster(updated, id);
+      notify(editing.date ? "Schedule saved." : "Employee saved.");
     } catch (e) {
-      fail(e.message);
+      throw Error(saveError(e));
     } finally {
-      lock(false);
+      write(false);
     }
   }
+  const saving = writing || pendingRules || (pendingOT && !issueText) || busy;
+  const status =
+    issueText || !valid || (workspace && error)
+      ? "Not saved"
+      : saving
+        ? "Saving…"
+        : pendingFile
+          ? "File pending"
+          : "Saved";
   async function download() {
     lock(true);
     fail("");
@@ -562,7 +599,7 @@ export function Management(props) {
   const add = (
     <button
       className="primary"
-      disabled={busy || !!run || !canCreate}
+      disabled={busy || !!run || !canCreate || !!props.rosterProblem || !range}
       onClick={() => startEdit("")}
     >
       <UserPlus />
@@ -609,7 +646,10 @@ export function Management(props) {
   const readonly =
     !!run && (directory || page === "Clients" || page === "Settings");
   const periodBox = (
-    <fieldset disabled={!!run || busy} className="mg-range">
+    <fieldset
+      disabled={!!run || busy || !!workspace?.period}
+      className="mg-range"
+    >
       {period}
     </fieldset>
   );
@@ -641,7 +681,7 @@ export function Management(props) {
           <strong>{workspace ? "Staff access" : "Session only"}</strong>
           <em>
             {workspace
-              ? "Save your cutoff before leaving."
+              ? "Employees and dated shifts save to this client."
               : "Download your changes before closing this tab."}
           </em>
         </div>
@@ -678,7 +718,7 @@ export function Management(props) {
             <button
               className="plain link shrink-0 text-sm"
               aria-label="Back to cutoffs"
-              disabled={busy}
+              disabled={busy || !!saving}
               onClick={returnToCutoffs}
             >
               <ArrowLeft aria-hidden="true" />
@@ -712,17 +752,26 @@ export function Management(props) {
               <CircleHelp />
             </button>
             {workspace ? (
-              <button
-                aria-label="Save cutoff"
-                className="primary"
-                disabled={
-                  busy || !master || !!run?.deviceMaster || workspace.locked
+              <div
+                role="status"
+                className={
+                  "inline-flex items-center gap-1.5 text-xs font-medium " +
+                  (status === "Saved"
+                    ? "text-emerald-800!"
+                    : saving
+                      ? "text-blue-700!"
+                      : "text-amber-900!")
                 }
-                onClick={saveCutoff}
               >
-                <Save />
-                <span>Save cutoff</span>
-              </button>
+                {status === "Saved" ? (
+                  <CloudCheck />
+                ) : saving ? (
+                  <LoaderCircle className="animate-spin" />
+                ) : (
+                  <CloudAlert />
+                )}
+                {status}
+              </div>
             ) : (
               <button
                 aria-label="Clear session"
@@ -752,7 +801,8 @@ export function Management(props) {
             </div>
             {directory && !blocked && (
               <div className="mg-actions">
-                {master ? saveButton : importButton}
+                {master && saveButton}
+                {(!master || (workspace && !run)) && importButton}
                 {add}
               </div>
             )}
@@ -772,13 +822,34 @@ export function Management(props) {
             </Empty>
           ) : (
             <>
-              {workspace && master && !workspace.locked && (
+              {workspace &&
+                directory &&
+                master &&
+                !run &&
+                !workspace.period && (
+                  <div className="mb-4 rounded-xl bg-white p-4">
+                    {periodBox}
+                  </div>
+                )}
+              {workspace && !data && (
                 <p>
-                  Saving stores the entire employee master
-                  {canPay ? ", including rates," : ""} and all processed punches
-                  for {client}. Cutoff dates only filter the report.
+                  Employees and shifts save to {client}. Processing saves the
+                  normalized scans and a copy of the schedules for this report.
                 </p>
               )}
+              {workspace && data && (
+                <p>
+                  This report uses the schedules and rates at processing time.
+                  Changes in the client directory won’t alter it.
+                </p>
+              )}
+              {issueText && (
+                <div className="mg-banner">
+                  <span role="alert">{issueText}</span>
+                  <button onClick={() => problem("")}>Retry save</button>
+                </div>
+              )}
+              {props.notice && <p role="status">{props.notice}</p>}
               {workspace?.locked && (
                 <p role="status">
                   An admin has reviewed this cutoff. Only admins can make
@@ -804,9 +875,30 @@ export function Management(props) {
                   {message}
                 </p>
               )}
+              {workspace && calendar && master && !run && !workspace.period && (
+                <workspace.AssignShift
+                  workspace={workspace}
+                  master={master}
+                  busy={busy}
+                  lock={lock}
+                  settings={() => go("Settings")}
+                  onApplied={(dates, n, limited) => {
+                    props.showDates(dates);
+                    notify(
+                      n +
+                        " shift" +
+                        (n === 1 ? "" : "s") +
+                        " saved." +
+                        (limited
+                          ? " Showing dates through " + dates.to + "."
+                          : ""),
+                    );
+                  }}
+                />
+              )}
               {directory && (
                 <>
-                  {!master && (
+                  {(!master || (workspace && !run)) && (
                     <input
                       hidden
                       ref={input}
@@ -823,7 +915,7 @@ export function Management(props) {
                   {master ? (
                     <>
                       <Roster
-                        key={page}
+                        key={page + dates}
                         master={master}
                         calendar={calendar}
                         edit={startEdit}
@@ -833,7 +925,7 @@ export function Management(props) {
                       <div className="line mt-5">
                         <em>
                           {workspace
-                            ? "Save cutoff to keep employee and schedule changes."
+                            ? "Employee and schedule edits save when you submit the form."
                             : shifts.changed
                               ? "Unsaved changes in this tab. Download the master to keep them."
                               : "This directory includes every date in the master."}
@@ -955,7 +1047,13 @@ export function Management(props) {
                 <div className="card">
                   <h2>Attendance rules</h2>
                   <p>
-                    These settings apply to {client} for this cutoff.{" "}
+                    {workspace
+                      ? "Changes update the default rules for " +
+                        client +
+                        ". Processed reports keep their original rules. "
+                      : "These settings apply to " +
+                        client +
+                        " for this cutoff. "}
                     {canPay &&
                       "Configure gross pay and unpaid breaks in Reports after processing punches."}
                   </p>
@@ -963,6 +1061,13 @@ export function Management(props) {
                     {rules}
                   </fieldset>
                 </div>
+              )}
+              {workspace && page === "Settings" && !run && (
+                <workspace.Templates
+                  workspace={workspace}
+                  busy={busy}
+                  lock={lock}
+                />
               )}
               {reviewPage &&
                 !data &&
@@ -988,6 +1093,8 @@ export function Management(props) {
                     </button>
                     {mapper}
                   </>
+                ) : props.rosterProblem ? (
+                  <div className="card">{periodBox}</div>
                 ) : !master ? (
                   <Empty
                     title="Add employee records first"
@@ -1019,7 +1126,14 @@ export function Management(props) {
                       {fileInput}
                       <button
                         className="primary next"
-                        disabled={busy || !logs || !range}
+                        disabled={
+                          busy ||
+                          !logs ||
+                          !range ||
+                          !!saving ||
+                          !!issueText ||
+                          !valid
+                        }
                       >
                         {logs && !logs.clockLog
                           ? "Match device columns"
@@ -1034,7 +1148,7 @@ export function Management(props) {
                   <div className="line mb-4">
                     <button
                       className="plain link"
-                      disabled={busy || workspace?.locked}
+                      disabled={busy || !!saving || workspace?.locked}
                       onClick={restart}
                     >
                       <ArrowLeft />
@@ -1045,8 +1159,8 @@ export function Management(props) {
                   </div>
                   <MasterReview
                     canPay={canPay}
-                    saving={busy}
-                    payRef={payRef}
+                    saving={busy || !!pendingOT || !!issueText}
+                    onRules={workspace && canPay ? setPay : undefined}
                     initialRules={
                       data === workspace?.saved?.run?.result
                         ? workspace.saved.payRules
@@ -1057,7 +1171,7 @@ export function Management(props) {
                     onExport={onExport}
                     section={page}
                     decisions={decisions}
-                    decide={decide}
+                    decide={chooseOT}
                     onBusy={lock}
                   />
                 </div>
@@ -1065,7 +1179,7 @@ export function Management(props) {
               <div className="mg-note">
                 <LockKeyhole />
                 {workspace
-                  ? "Staff access · Save cutoff before leaving. Excel downloads stay on this device."
+                  ? "Staff access · Excel downloads stay on this device."
                   : "Session only · Download changes before closing this tab."}
               </div>
             </>
@@ -1080,7 +1194,7 @@ export function Management(props) {
           client={client}
           range={range}
           master={master}
-          save={saveMaster}
+          save={persistEmployee}
           close={() => edit(null)}
         />
       )}

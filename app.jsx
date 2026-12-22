@@ -1,5 +1,7 @@
 import { useConfirmation } from "./Confirmation.jsx";
 import "./portal/validation.mjs";
+import { rosterView } from "./portal/roster.mjs";
+import { saveError } from "./portal/saveError.mjs";
 import { Management } from "./Management.jsx";
 import React, { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -502,10 +504,12 @@ function App({ workspace }) {
     [clients, setClients] = useState(baseClients);
   const preferences = useRef(new Map());
   const [logs, setLogs] = useState(saved?.logs ?? null),
-    [shifts, setShifts] = useState(saved?.shifts ?? null),
+    [sessionShifts, setShifts] = useState(null),
     [template, setTemplate] = useState(null),
     [useRoster, setRoster] = useState(true),
-    [run, setRun] = useState(saved?.run ?? null),
+    [run, setRun] = useState(() =>
+      saved?.run ? { ...saved.run, snapshot: saved.shifts } : null,
+    ),
     [dialog, open] = useState(""),
     [busy, lock] = useState(false),
     [error, fail] = useState(""),
@@ -524,7 +528,15 @@ function App({ workspace }) {
           ...defaults,
           cutoff: "Full file",
           name: workspace.client.name,
+          ...workspace.defaults,
           ...saved?.config,
+          ...(workspace.period
+            ? {
+                cutoff: "Custom",
+                anchor: workspace.period.starts,
+                through: workspace.period.ends,
+              }
+            : {}),
         }
       : admin
         ? { ...defaults, name: baseClients[0], cutoff: "Full file" }
@@ -537,7 +549,20 @@ function App({ workspace }) {
     "anchor",
     "through",
   ]);
-  const range = importRange({ cutoff, anchor, through });
+  const selectedRange = importRange({ cutoff, anchor, through });
+  const range = workspace?.period
+    ? { from: workspace.period.starts, to: workspace.period.ends }
+    : selectedRange;
+  const directory = React.useMemo(
+    () => (workspace ? rosterView(workspace.roster, client, range) : null),
+    [workspace?.roster, client, range?.from, range?.to],
+  );
+  const shifts = workspace
+    ? run?.snapshot ||
+      (directory.master
+        ? { master: directory.master, name: "Client directory" }
+        : null)
+    : sessionShifts;
   const ready =
     (workspace ? workspace.client.name === client : clients.includes(client)) &&
     !!range;
@@ -600,6 +625,50 @@ function App({ workspace }) {
       onConfirm: remove,
     });
   }
+  async function startReview(config, result, processingMaster) {
+    if (!workspace) {
+      setRun({ config, result });
+      return;
+    }
+    async function commit() {
+      lock(true);
+      fail("");
+      try {
+        await workspace.process({
+          master: processingMaster,
+          settings: getValues(),
+          result,
+        });
+        replaced.current = true;
+        setRun({ config, result, snapshot: shifts });
+        window.scrollTo(0, 0);
+      } catch (e) {
+        fail(saveError(e));
+      } finally {
+        lock(false);
+      }
+    }
+    const outside = result.imported > result.scans.length;
+    const replace = workspace.saved?.run || replaced.current;
+    if (replace || outside)
+      return ask({
+        title: replace
+          ? "Replace processed punches?"
+          : "Include scans outside this cutoff?",
+        description:
+          (replace
+            ? "This replaces the previous review, including OT decisions and pay options. Review overtime again after processing. "
+            : "") +
+          (outside
+            ? "All normalized scans in this file will be stored, including those outside the report."
+            : ""),
+        action: replace ? "Replace and review" : "Include scans",
+        destructive: !!replace,
+        onConfirm: commit,
+      });
+    await commit();
+  }
+  const replaced = useRef(false);
   function start(values, input = logs, assigned = shifts) {
     if (!ready || busy) return;
     if (!input || (input.raw && !template)) {
@@ -623,6 +692,17 @@ function App({ workspace }) {
       range: importRange(values),
     };
     try {
+      if (workspace && assigned?.master) {
+        const context = rosterView(
+          workspace.roster,
+          client,
+          config.range,
+          true,
+        );
+        if (!context.master)
+          throw Error(context.problem || "Check the employee directory.");
+        assigned = { ...assigned, master: context.master };
+      }
       if (input.unlabeled && !assigned?.master)
         throw Error("Add the employee master to pair device punches.");
       if (assigned?.master && !input.clockLog) {
@@ -645,7 +725,7 @@ function App({ workspace }) {
           result.deviceSheet = input.deviceSheet;
           result.labeled = !!input.directions?.some(Boolean);
         }
-        setRun({ config, result });
+        startReview(config, result, assigned.master);
         fail("");
         note("");
         window.scrollTo(0, 0);
@@ -697,7 +777,35 @@ function App({ workspace }) {
             throw Error(
               "Use a master without pay rates or rate notes for timekeeping.",
             );
-          setShifts({ name: file.name, master });
+          if (workspace) {
+            const apply = async () => {
+              lock(true);
+              try {
+                await workspace.updateRoster(master, null, true);
+                if (!workspace.period) {
+                  setValue("cutoff", "Custom");
+                  setValue("anchor", master.days[0]);
+                  setValue("through", master.days.at(-1));
+                }
+                note("Employee master imported. Changes saved.");
+              } catch (e) {
+                fail(saveError(e));
+              } finally {
+                lock(false);
+              }
+            };
+            if (workspace.roster.employees.length)
+              ask({
+                title: "Merge employee records?",
+                description:
+                  "This will update matching IDs and dated shifts for " +
+                  client +
+                  ". Other employees and dates stay unchanged. Empty rate fields keep existing rates.",
+                action: "Import and update",
+                onConfirm: apply,
+              });
+            else await apply();
+          } else setShifts({ name: file.name, master });
         } else {
           if (admin || needsMaster)
             throw Error(
@@ -800,6 +908,11 @@ function App({ workspace }) {
   function back() {
     if (logs?.sample) setLogs(null);
     setRun(null);
+    if (workspace?.period) {
+      setValue("cutoff", "Custom");
+      setValue("anchor", workspace.period.starts);
+      setValue("through", workspace.period.ends);
+    }
     open("");
     window.scrollTo(0, 0);
   }
@@ -826,7 +939,9 @@ function App({ workspace }) {
           {cutoffOptions.map((value) => (
             <option key={value} value={value}>
               {value === "Full file"
-                ? "Entire file"
+                ? workspace
+                  ? "All schedule dates"
+                  : "Entire file"
                 : value === "Custom"
                   ? "Custom dates"
                   : value}
@@ -946,6 +1061,11 @@ function App({ workspace }) {
         <Management
           workspace={workspace}
           settings={getValues}
+          showDates={({ from, to }) => {
+            setValue("cutoff", "Custom");
+            setValue("anchor", from);
+            setValue("through", to);
+          }}
           logo={import.meta.env.BASE_URL + "logo.webp"}
           client={client}
           clients={clients}
@@ -955,7 +1075,9 @@ function App({ workspace }) {
           run={run}
           busy={busy}
           lock={lock}
-          error={error}
+          error={error || (!run && directory?.problem)}
+          rosterProblem={directory?.problem}
+          notice={notice}
           blocked={
             !!(template || logs?.raw || logs?.sheet || shifts?.schedules)
           }
@@ -990,14 +1112,17 @@ function App({ workspace }) {
                 master={run.deviceMaster}
                 config={run.config}
                 onReady={(result) => {
-                  setRun({ config: run.config, result });
+                  startReview(run.config, result, run.deviceMaster);
                   window.scrollTo(0, 0);
                 }}
               />
             )
           }
           templates={<Templates client={client} />}
-          dismissError={() => fail("")}
+          dismissError={() => {
+            fail("");
+            note("");
+          }}
         />
       ) : (
         <>
@@ -1400,11 +1525,10 @@ function App({ workspace }) {
           {workspace ? (
             <p>
               Import an employee master or add employees here. Match the
-              employee IDs to the Excel or CSV punch file. Process punches
-              before saving. Save cutoff stores employee records, shifts and
-              processed punches in Tipon’s staff database. Only admins can save
-              rates or decide overtime. Use Cutoffs to return to the client
-              list.
+              employee IDs to the Excel or CSV punch file. Process punches to
+              save the normalized scans. Employee and shift changes save
+              directly to the client directory. Only admins can save rates or
+              decide overtime. Use Cutoffs to return to the client list.
             </p>
           ) : (
             <Guide />
