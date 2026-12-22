@@ -657,7 +657,7 @@ function App({ workspace }) {
           : "Include scans outside this cutoff?",
         description:
           (replace
-            ? "This archives any corrections and clears OT decisions and pay options. Verify missing punches and review overtime again after processing. "
+            ? "This archives any corrections and requests and clears OT decisions and pay options. Verify missing punches and review overtime again after processing. "
             : "") +
           (outside
             ? "All normalized scans in this file will be stored, including those outside the report."
@@ -1106,7 +1106,10 @@ function App({ workspace }) {
           rules={timeControls}
           process={handleSubmit((v) => start(v), invalidSettings)}
           outage={
-            workspace?.isAdmin && !workspace.period && !logs
+            (workspace?.permissions.can_apply ||
+              workspace?.permissions.can_submit) &&
+            !workspace.period &&
+            !logs
               ? handleSubmit(
                   (v) =>
                     ask({

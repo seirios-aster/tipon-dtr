@@ -59,12 +59,24 @@ export function rosterView(roster, client, range, forProcessing = false) {
       );
   }
   try {
-    return {
-      master: readMaster(
-        Object.entries(sheets).map(([name, rows]) => ({ name, rows })),
-        client,
-      ),
-    };
+    const master = readMaster(
+      Object.entries(sheets).map(([name, rows]) => ({ name, rows })),
+      client,
+    );
+    const templates = new Map();
+    for (const t of roster.templates || []) {
+      const hours = t.starts + "-" + t.ends;
+      templates.set(hours, templates.has(hours) ? null : t);
+      templates.set(t.id, t);
+    }
+    for (const r of master.entries) {
+      if (!r.scheduled) continue;
+      const shift = shifts.get(JSON.stringify([r.id, r.date]));
+      const t = templates.get(shift[6] || shift[2] + "-" + shift[3]);
+      if (t?.schedule_id && t.starts === shift[2] && t.ends === shift[3])
+        r.scheduleId = t.schedule_id;
+    }
+    return { master };
   } catch {
     return {
       problem:
@@ -122,6 +134,13 @@ export function rosterEdit(roster, master, admin, employee, importing = false) {
     for (const row of edits[kind]) {
       const k = key(row, kind),
         previous = rows.get(k);
+      if (
+        kind === "shifts" &&
+        previous?.[6] &&
+        previous[2] === row[2] &&
+        previous[3] === row[3]
+      )
+        row.push(previous[6]);
       if (kind === "employees" && previous?.[3] && !row[3])
         row.push(previous[3]);
       if (

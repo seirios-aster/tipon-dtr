@@ -24,6 +24,9 @@ export function MasterReview({
   initialRules,
   onRules,
   corrections,
+  uploads: Uploads,
+  fillIds,
+  blockFill,
 }) {
   const overtime = section === "Overtime",
     reports = section === "Reports";
@@ -125,7 +128,7 @@ export function MasterReview({
       <div className="flex flex-wrap gap-2 items-center justify-between">
         <h2>
           {reports
-            ? "Excel export"
+            ? "Upload files"
             : overtime
               ? "Overtime decisions"
               : "Attendance review"}
@@ -282,6 +285,10 @@ export function MasterReview({
                         <corrections.Action
                           row={r}
                           data={data}
+                          permissions={corrections.permissions}
+                          pending={corrections.openRequests.has(
+                            r.id + "@" + r.date,
+                          )}
                           disabled={corrections.disabled}
                           onApply={corrections.onApply}
                         />
@@ -372,6 +379,17 @@ export function MasterReview({
       )}
       {(!section || reports) && (
         <>
+          {reports && Uploads && (
+            <Uploads
+              fillIds={fillIds}
+              blockFill={blockFill}
+              data={data}
+              config={config}
+              busy={busy}
+              onBusy={onBusy}
+            />
+          )}
+          {reports && <h2 className="mt-6">Internal review</h2>}
           {reports && (
             <p>
               Export attendance for the entire cutoff. Held shifts have no
@@ -390,7 +408,7 @@ export function MasterReview({
           </p>
           {error && <p role="alert">{error}</p>}
           <button
-            className="primary"
+            className={reports ? "quiet" : "primary"}
             disabled={busy || (estimate.enabled && !estimate.pay)}
             onClick={download}
           >

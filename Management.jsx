@@ -15,6 +15,7 @@ import {
   ChevronRight,
   CircleHelp,
   Clock3,
+  ClipboardCheck,
   Download,
   FileChartColumn,
   FileSpreadsheet,
@@ -51,7 +52,7 @@ const nav = [
   ["Clients", Building2],
   ["Settings", Settings2],
 ];
-const sections = { 0: "Workspace", 3: "Timekeeping", 6: "Configuration" };
+
 const dayLabel = new Intl.DateTimeFormat("en-PH", {
   month: "short",
   day: "numeric",
@@ -393,7 +394,24 @@ export function Management(props) {
     dismissError,
   } = props;
   const canPay = !workspace || workspace.isAdmin;
+  const sections = {
+    Overview: "Workspace",
+    "DTR processing": "Timekeeping",
+    [workspace ? "Settings" : "Clients"]: "Configuration",
+  };
   const links = workspace ? nav.filter(([name]) => name !== "Clients") : nav;
+  const permissions = workspace?.permissions;
+  const requests = workspace?.period?.requests || [];
+  const openRequests = new Set(
+    requests
+      .filter((q) => !q.archived && q.status === "Pending")
+      .map((q) => q.employee_id + "@" + q.work_date),
+  );
+  if (
+    permissions &&
+    (permissions.can_track || permissions.can_review || permissions.can_audit)
+  )
+    links.splice(4, 0, ["Corrections", ClipboardCheck]);
 
   const [page, change] = useState(
       links.some(([name]) => name === workspace?.page)
@@ -686,11 +704,39 @@ export function Management(props) {
     <>
       <Icon />
       {name}
+      {name === "Corrections" && openRequests.size > 0 && (
+        <span className="mg-count">{openRequests.size}</span>
+      )}
       {name === "Overtime" && pending > 0 && (
         <span className="mg-count">{pending}</span>
       )}
     </>
   );
+  const correctionDisabled = !!saving || !!issueText || !valid;
+  async function correct(row, change) {
+    lock(true);
+    try {
+      await workspace.correct(change);
+      if (["apply", "approve"].includes(change.operation))
+        decide((previous) => {
+          const next = new Map(previous);
+          next.delete(row.line);
+          return next;
+        });
+      const verb = {
+        submit: "submitted",
+        approve: "approved",
+        reject: "rejected",
+        withdraw: "withdrawn",
+        apply: change.kind === "Undo" ? "undone" : "applied",
+      }[change.operation];
+      notify(
+        "Correction " + verb + " for " + row.name + " · " + row.date + ".",
+      );
+    } finally {
+      lock(false);
+    }
+  }
   const readonly =
     !!run && (directory || page === "Clients" || page === "Settings");
   const periodBox = (
@@ -711,9 +757,11 @@ export function Management(props) {
           <span>{workspace && !canPay ? "Timekeeper" : "Admin"}</span>
         </div>
         <nav aria-label="Management">
-          {links.map((item, i) => (
+          {links.map((item) => (
             <React.Fragment key={item[0]}>
-              {sections[i] && <div className="mg-section">{sections[i]}</div>}
+              {sections[item[0]] && (
+                <div className="mg-section">{sections[item[0]]}</div>
+              )}
               <button
                 disabled={busy}
                 onClick={() => go(item[0])}
@@ -907,8 +955,8 @@ export function Management(props) {
               {props.notice && <p role="status">{props.notice}</p>}
               {workspace?.locked && (
                 <p role="status">
-                  An admin has reviewed this cutoff. Only admins can make
-                  further changes.
+                  This import is protected. Only an admin can replace the
+                  biometric file.
                 </p>
               )}
               {readonly && !workspace?.locked && (
@@ -1166,6 +1214,24 @@ export function Management(props) {
                   lock={lock}
                 />
               )}
+              {page === "Corrections" &&
+                (data ? (
+                  <workspace.Requests
+                    {...{ requests, data, permissions, events }}
+                    disabled={correctionDisabled}
+                    onApply={correct}
+                    go={() => go("DTR processing")}
+                  />
+                ) : (
+                  <Empty
+                    icon={ClipboardCheck}
+                    title="Open a processed cutoff"
+                    action={link("Process DTR", "DTR processing")}
+                  >
+                    Choose an existing cutoff from Cutoffs to review requests,
+                    or process attendance first.
+                  </Empty>
+                ))}
               {reviewPage &&
                 !data &&
                 (page !== "DTR processing" ? (
@@ -1288,37 +1354,21 @@ export function Management(props) {
                     section={page}
                     decisions={decisions}
                     decide={chooseOT}
+                    uploads={workspace?.Uploads}
+                    fillIds={workspace?.fillIds}
+                    blockFill={correctionDisabled}
                     corrections={
-                      workspace?.isAdmin && page === "DTR processing"
+                      workspace && page === "DTR processing"
                         ? {
                             Action: workspace.Correction,
-                            history: events?.length ? (
-                              <workspace.CorrectionHistory events={events} />
-                            ) : null,
-                            disabled: !!saving || !!issueText || !valid,
-                            onApply: async (row, change) => {
-                              lock(true);
-                              try {
-                                await workspace.correct(change);
-                                decide((previous) => {
-                                  const next = new Map(previous);
-                                  next.delete(row.line);
-                                  return next;
-                                });
-                                notify(
-                                  (change.kind === "Undo"
-                                    ? "Correction undone"
-                                    : "Correction applied") +
-                                    " for " +
-                                    row.name +
-                                    " · " +
-                                    row.date +
-                                    ".",
-                                );
-                              } finally {
-                                lock(false);
-                              }
-                            },
+                            permissions,
+                            openRequests,
+                            history:
+                              permissions.can_audit && events?.length ? (
+                                <workspace.CorrectionHistory events={events} />
+                              ) : null,
+                            disabled: correctionDisabled,
+                            onApply: correct,
                           }
                         : null
                     }

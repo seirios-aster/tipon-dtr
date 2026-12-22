@@ -11,6 +11,7 @@ export function planShifts(
   range,
   weekdays,
   replace,
+  includeRestDays = false,
 ) {
   const span = newDates(range);
   const dates = span.filter((day) => weekdays.includes(weekday(day)));
@@ -28,17 +29,29 @@ export function planShifts(
   for (const [id, name] of people) {
     for (const day of dates) {
       const old = calendar.get(key(id, day));
-      const same = old?.[2] === template.starts && old[3] === template.ends;
-      const action = old?.[5]
-        ? "Keep remark"
-        : same
-          ? "Unchanged"
-          : old?.[2]
-            ? replace
-              ? "Replace"
-              : "Keep shift"
-            : "Assign";
-      const row = [id, day, template.starts, template.ends, old?.[4] || "", ""];
+      const same =
+        old?.[2] === template.starts &&
+        old[3] === template.ends &&
+        (old[6] || null) === (template.id || null);
+      const action =
+        old?.[5] && !(includeRestDays && old[5].trim().toUpperCase() === "RD")
+          ? "Keep remark"
+          : same
+            ? "Unchanged"
+            : old?.[2]
+              ? replace
+                ? "Replace"
+                : "Keep shift"
+              : "Assign";
+      const row = [
+        id,
+        day,
+        template.starts,
+        template.ends,
+        old?.[4] || "",
+        old?.[5] || "",
+        ...(template.id ? [template.id] : []),
+      ];
       const changed = action === "Assign" || action === "Replace";
       if (changed) {
         if (action === "Replace") replacements++;

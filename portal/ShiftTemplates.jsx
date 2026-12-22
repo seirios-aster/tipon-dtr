@@ -12,6 +12,14 @@ const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Enter a time.");
 const schema = z
   .object({
     name: z.string().trim().min(1, "Name this shift.").max(60),
+    schedule_id: z
+      .string()
+      .trim()
+      .regex(
+        /^([1-9]\d{0,14})?$/,
+        "Use a positive schedule ID of up to 15 digits.",
+      )
+      .transform((v) => v || null),
     starts: time,
     ends: time,
   })
@@ -20,8 +28,12 @@ const schema = z
     message: "Start and end must differ.",
   });
 const hours = (a, b) => a + " – " + b + (b < a ? " (+1 day)" : "");
-const describe = (t) => t.name + " · " + hours(t.starts, t.ends);
-const empty = { name: "", starts: "08:00", ends: "17:00" };
+const describe = (t) =>
+  (t.schedule_id ? "ID " + t.schedule_id + " · " : "") +
+  t.name +
+  " · " +
+  hours(t.starts, t.ends);
+const empty = { schedule_id: "", name: "", starts: "08:00", ends: "17:00" };
 export function Templates({ workspace, busy, lock }) {
   const [editing, edit] = useState(null),
     [error, fail] = useState(""),
@@ -36,7 +48,7 @@ export function Templates({ workspace, busy, lock }) {
   } = useForm({ defaultValues: empty, resolver: zodResolver(schema) });
   const list = workspace.roster.templates || [];
   function start(row) {
-    reset(row || empty);
+    reset({ ...empty, ...row, schedule_id: row?.schedule_id || "" });
     edit(row);
     fail("");
     note("");
@@ -56,9 +68,11 @@ export function Templates({ workspace, busy, lock }) {
       );
     } catch (e) {
       fail(
-        e.code === "23505"
-          ? "This client already has a shift with that name."
-          : saveError(e),
+        e.code === "23503"
+          ? "This template is assigned. Reassign its shifts before removing it."
+          : e.code === "23505"
+            ? "This client already has a shift with that name or schedule ID."
+            : saveError(e),
       );
     } finally {
       lock(false);
@@ -70,8 +84,9 @@ export function Templates({ workspace, busy, lock }) {
         <Clock3 /> Shift templates
       </h2>
       <p>
-        Reusable hours for {workspace.client.name}. Changes apply to future
-        assignments only.
+        Use the schedule ID from {workspace.client.name}’s receiving system.
+        Editing the ID affects future imports. Existing assignments keep their
+        hours and processed cutoffs keep their IDs.
       </p>
       {list.map((t) => (
         <div key={t.id} className="flex flex-wrap items-center gap-2 py-2">
@@ -93,7 +108,7 @@ export function Templates({ workspace, busy, lock }) {
                 onClick={() =>
                   ask({
                     title: "Remove " + t.name + "?",
-                    description: "Existing assignments will keep their hours.",
+                    description: "Only unassigned templates can be removed.",
                     action: "Remove template",
                     onConfirm: () => persist(t, null),
                   })
@@ -121,6 +136,16 @@ export function Templates({ workspace, busy, lock }) {
               maxLength={60}
               disabled={busy}
               {...register("name")}
+            />
+          </label>
+          <label className="min-w-0 flex-auto">
+            Schedule ID
+            <input
+              inputMode="numeric"
+              maxLength={15}
+              placeholder="From receiving system"
+              disabled={busy}
+              {...register("schedule_id")}
             />
           </label>
           <label className="flex-auto">
@@ -225,7 +250,8 @@ function Assignment({ workspace, master, busy, lock, list, done }) {
   const [from, start] = useState(master.days[0]),
     [to, end] = useState(master.days.at(-1));
   const [days, week] = useState(new Set([0, 1, 2, 3, 4, 5, 6])),
-    [replace, overwrite] = useState(false);
+    [replace, overwrite] = useState(false),
+    [includeRestDays, include] = useState(false);
   const [plan, preview] = useState(null),
     [error, fail] = useState("");
   const template = list.find((t) => t.id === templateId);
@@ -243,6 +269,7 @@ function Assignment({ workspace, master, busy, lock, list, done }) {
       { from, to },
       [...days],
       replace,
+      includeRestDays,
     );
     fail(next.error || "");
     if (!next.error) preview(next);
@@ -384,8 +411,16 @@ function Assignment({ workspace, master, busy, lock, list, done }) {
               />{" "}
               Replace existing shifts
             </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={includeRestDays}
+                onChange={(e) => include(e.target.checked)}
+              />{" "}
+              Include rest days marked RD
+            </label>
             <span className="text-sm text-slate-600">
-              Dates with remarks, including leave or rest days, are always
+              Worked rest days keep the RD marker. Dates with other remarks are
               skipped.
             </span>
           </div>

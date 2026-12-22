@@ -1,0 +1,241 @@
+import { test, expect } from "@playwright/test";
+import Excel from "exceljs";
+import { database } from "./testDatabase.mjs";
+
+// Exercise the real migrations and browser together without sending any
+// credentials, employee data or test writes to Supabase.
+test("Delegate correction rights, review a proposal and download both upload files", async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  let cleanup;
+  const { sql, rows, login, id, db } = await database({
+    after: (cb) => {
+      cleanup = cb;
+    },
+  });
+  const staff = "staff@example.test",
+    admin = "admin@example.test";
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  try {
+    await sql(
+      "insert into tipon_staff(email,is_admin) values ('admin@example.test',true),('staff@example.test',false);insert into tipon_assignments(client_id,email) select id,'staff@example.test' from tipon_clients",
+    );
+    let who = 1;
+    await page.route("https://*.supabase.co/**", async (route) => {
+      const req = route.request(),
+        url = new URL(req.url()),
+        path = url.pathname.split("/").at(-1);
+      try {
+        let data = [];
+        if (path === "token") {
+          who = req.postDataJSON().email === staff ? 2 : 1;
+          await login(who);
+          data = {
+            user: { id: id(who), email: who === 1 ? admin : staff },
+            access_token: "fictional",
+            refresh_token: "fake",
+            expires_in: 3600,
+            token_type: "bearer",
+          };
+        }
+        if (path === "tipon_shift_templates") {
+          const t = req.postDataJSON();
+          data = (
+            await db.query(
+              "insert into tipon_shift_templates(client_id,name,starts,ends,schedule_id) values($1,$2,$3,$4,$5) returning id,name,starts,ends,schedule_id",
+              [t.client_id, t.name, t.starts, t.ends, t.schedule_id],
+            )
+          ).rows[0];
+        }
+        if (path === "tipon_assignments" && req.method() === "PATCH") {
+          const v = req.postDataJSON();
+          data = (
+            await db.query(
+              "update tipon_assignments set can_submit=$1,can_track=$2,can_apply=$3,can_review=$4,can_audit=$5 where email=$6 and client_id=$7 returning email",
+              [
+                v.can_submit,
+                v.can_track,
+                v.can_apply,
+                v.can_review,
+                v.can_audit,
+                url.searchParams.get("email").slice(3),
+                url.searchParams.get("client_id").slice(3),
+              ],
+            )
+          ).rows[0];
+        } else if (
+          [
+            "tipon_clients",
+            "tipon_staff",
+            "tipon_cutoffs",
+            "tipon_assignments",
+            "tipon_time_rules",
+          ].includes(path)
+        ) {
+          data = await rows("select * from " + path);
+          if (path === "tipon_staff" && url.searchParams.has("user_id"))
+            data = data.find((r) => r.user_id === id(who));
+        }
+        const calls = {
+          tipon_fill_ids: ["p_client", "p_id", "p_revision"],
+          tipon_roster: ["p_client"],
+          tipon_write_roster: ["p_client", "p_changes"],
+          tipon_period: ["p_client", "p_id"],
+          tipon_process: [
+            "p_client",
+            "p_start",
+            "p_end",
+            "p_id",
+            "p_revision",
+            "p_attendance",
+            "p_expected_rates",
+          ],
+          tipon_correct: ["p_client", "p_id", "p_revision", "p_change"],
+        };
+        if (Object.hasOwn(calls, path)) {
+          const params = req.postDataJSON(),
+            args = calls[path];
+          const q =
+            "select " +
+            path +
+            "(" +
+            args.map((_, i) => "$" + (i + 1)).join(",") +
+            ") as result";
+          data = (
+            await db.query(
+              q,
+              args.map((k) =>
+                typeof params[k] === "object" && params[k] !== null
+                  ? JSON.stringify(params[k])
+                  : params[k],
+              ),
+            )
+          ).rows[0].result;
+        }
+        await route.fulfill({ json: data });
+      } catch (e) {
+        errors.push(path + " " + e.message);
+        await route.fulfill({ status: 409, json: { code: e.code } });
+      }
+    });
+    const btn = (name) => page.getByRole("button", { name, exact: true });
+    const field = (name) => page.getByLabel(name, { exact: true });
+    const nav = (name) =>
+      page
+        .getByRole("navigation", { name: "Management" })
+        .getByRole("button", { name })
+        .click();
+    await page.goto("./");
+    async function signIn(email) {
+      if (process.env.VITE_TIPON_EMAIL_OTP === "true")
+        await btn("Use a password instead").click();
+      await field("Work email").fill(email);
+      await page.locator("input[name=password]").fill("fictional-test");
+      await btn("Sign in").click();
+      await expect(btn("New cutoff")).toBeVisible();
+    }
+    async function signOut() {
+      await btn("Back to cutoffs").click();
+      await btn("Sign out").click();
+      await expect(field("Work email")).toBeVisible();
+    }
+    const day = "2026-12-01";
+    await signIn(admin);
+    await btn("Access").click();
+    await btn("Permissions for " + staff).click();
+    await expect(field("Submit corrections")).toBeChecked();
+    await expect(field("Track own requests")).toBeChecked();
+    await expect(field("Apply and undo directly")).not.toBeChecked();
+    await field("Approve or reject").check();
+    await btn("Save permissions").click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await btn("Cutoffs").click();
+    await btn("Employees & schedules").click();
+    await btn("Add employee").click();
+    await field("Biometric No.").fill("01");
+    await field("Member ID").fill("123");
+    await field("Member Name").fill("Alex Sample");
+    await field("Work date").fill(day);
+    await field("Start").fill("08:00");
+    await field("End").fill("17:00");
+    await btn("Save employee").click();
+    await expect(btn("Edit employee 01")).toBeVisible();
+    await signOut();
+    await signIn(staff);
+    await expect(btn("Access")).toHaveCount(0);
+    await btn("New cutoff").click();
+    await field("Biometric file").setInputFiles({
+      name: "file.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from("Employee ID,Timestamp\n01,2026-12-01 08:00:23"),
+    });
+    await btn("Continue to review").click();
+    await btn("Request correction for 01 on " + day).click();
+    await field("Time out").fill("18:00");
+    await field("Reason").fill("Signed log verified");
+    await btn("Submit request").click();
+    await expect(
+      page.getByText("Correction pending", { exact: true }),
+    ).toBeVisible();
+    await nav("Corrections");
+    await expect(page.getByText("Pending", { exact: true })).toBeVisible();
+    await expect(btn("Approve request for 01 on " + day)).toHaveCount(0);
+    await signOut();
+    await signIn(admin);
+    await btn("Employees & schedules").click();
+    await nav("Settings");
+    await field("Shift name").fill("Day shift");
+    await field("Schedule ID").fill("7");
+    await btn("Add template").click();
+    await expect(page.getByText("Shift template saved.")).toBeVisible();
+    await btn("Back to cutoffs").click();
+    await page.getByRole("button", { name: /2026-12-01.*Revision/ }).click();
+    await nav("Corrections");
+    await btn("Approve request for 01 on " + day).click();
+    await btn("Approve request").click();
+    await expect(page.getByText("Approved", { exact: true })).toBeVisible();
+    await nav("Reports");
+    await expect(btn("Schedule (.xlsx)")).toBeDisabled();
+    await btn("Fill missing IDs").click();
+    await btn("Fill IDs").click();
+    await expect(btn("Timekeeping (.xlsx)")).toBeEnabled();
+    await nav("Corrections");
+    await page.reload();
+    await expect(page.getByText("Approved", { exact: true })).toBeVisible();
+    await signOut();
+    await signIn(staff);
+    await page.getByRole("button", { name: /2026-12-01.*Revision/ }).click();
+    await nav("Corrections");
+    await expect(page.getByText("Approved", { exact: true })).toBeVisible();
+    await expect(btn("Correction history")).toHaveCount(0);
+    await nav("Reports");
+    await expect(field("Include gross pay estimate")).toHaveCount(0);
+    await page.setViewportSize({ width: 360, height: 780 });
+    for (const [kind, sheet] of [
+      ["Schedule", "Sheet2"],
+      ["Timekeeping", "DAILIES"],
+    ]) {
+      const [dl] = await Promise.all([
+        page.waitForEvent("download"),
+        btn(kind + " (.xlsx)").click(),
+      ]);
+      const book = await new Excel.Workbook().xlsx.readFile(await dl.path());
+      expect(book.worksheets.map((s) => s.name)).toEqual([sheet]);
+      const row = book.worksheets[0].getRow(2);
+      expect(row.getCell(1).value).toBe(123);
+      expect(row.getCell(4).value).toEqual(
+        sheet === "Sheet2" ? 7 : new Date("1899-12-30T18:00:00Z"),
+      );
+    }
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBeTruthy();
+    expect(errors).toEqual([]);
+  } finally {
+    await cleanup();
+  }
+});

@@ -1,6 +1,8 @@
 export function saveError(error) {
   if (error.code === "PT409" || error.code === "PGRST116")
     return "Changes weren’t saved. Another edit or an access change was detected. Reopen the latest records before editing again.";
+  if (error.code === "PT424")
+    return "This shift has a pending request. Resolve it before applying another change.";
   if (error.code === "PT423")
     return "That Member ID is already linked to a different biometric number for this client.";
   if (error.code === "23505")

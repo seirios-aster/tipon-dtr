@@ -59,7 +59,7 @@ export function detect(row) {
   }
   return map;
 }
-async function workbook() {
+export async function workbook() {
   const Excel = (await import("exceljs")).default;
   return new Excel.Workbook();
 }
@@ -382,6 +382,9 @@ export async function buildBook(sheets) {
 
 export async function saveBook(name, sheets) {
   const book = await buildBook(sheets);
+  return downloadBook(name, book);
+}
+export async function downloadBook(name, book) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([await book.xlsx.writeBuffer()]));
   a.download = name + ".xlsx";

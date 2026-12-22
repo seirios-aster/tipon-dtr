@@ -1,39 +1,6 @@
-import { PGlite } from "@electric-sql/pglite";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-
-async function database(t, beforeRecords) {
-  const db = new PGlite();
-  t.after(() => db.close());
-  const sql = (q) => db.exec(q);
-  const rows = async (q) => (await db.query(q)).rows;
-  const id = (n) => "00000000-0000-4000-8000-00000000000" + n;
-  const login = (n) =>
-    sql(
-      `reset role; set role authenticated; set request.jwt.claim.sub='${id(n)}'`,
-    );
-  await sql(`
-    create role anon; create role authenticated;
-    create schema auth;
-    create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,deleted_at timestamptz,banned_until timestamptz);
-    create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
-    create table auth.sessions(id uuid primary key,user_id uuid,not_after timestamptz);
-    create function auth.jwt() returns jsonb language sql stable as $$select jsonb_build_object('session_id',auth.uid())$$;
-    grant usage on schema auth to authenticated;
-    insert into auth.users values ('${id(1)}','admin@example.test',now()), ('${id(2)}','staff@example.test',now()),
-      ('${id(3)}','other@example.test',now()), ('${id(4)}','pending@example.test',null);
-    insert into auth.sessions select id,id from auth.users;
-  `);
-  for (const path of readdirSync("supabase/migrations")
-    .filter((x) => x.endsWith(".sql"))
-    .sort()) {
-    if (path.endsWith("_client_records.sql") && beforeRecords)
-      await beforeRecords(sql);
-    await sql(readFileSync("supabase/migrations/" + path, "utf8"));
-  }
-  return { db, sql, rows, id, login };
-}
+import { database } from "./testDatabase.mjs";
 
 test("Existing cutoffs backfill employee records without changing the original review", async (t) => {
   const { rows } = await database(t, (sql) =>
@@ -356,7 +323,7 @@ test("Member links are unique per client and stale imports cannot reassign a dev
   );
 });
 
-test("Only admins can correct attendance, including an outage without scans", async (t) => {
+test("Only direct editors can apply attendance changes, including an outage without scans", async (t) => {
   const { db, sql, rows, login } = await database(t);
   await sql(
     "insert into tipon_staff(email,is_admin) values ('admin@example.test', true),('staff@example.test',false);insert into tipon_assignments select id,'staff@example.test' from tipon_clients",
@@ -397,7 +364,7 @@ test("Only admins can correct attendance, including an outage without scans", as
   });
   await login(2);
   await assert.rejects(
-    rpc("tipon_process", id, day, next, null, 0, outage),
+    rpc("tipon_process", id, day, next, null, 0, { ...outage, outage: false }),
     /Missing punches/,
   );
   const key = await rpc("tipon_process", id, day, next, null, 0, attendance);
@@ -514,4 +481,257 @@ test("Only admins can correct attendance, including an outage without scans", as
   await rpc("tipon_correct", id, blank, 3, { ...request, out_min: 1980 });
   await sql("reset role; set role anon");
   await assert.rejects(correct(7), /permission denied/);
+});
+
+test("Correction permissions belong to a single assignment, with immutable proposals and separate review", async (t) => {
+  const { sql, rows, login, db } = await database(t);
+  await sql(
+    "insert into tipon_staff(email,is_admin) values ('admin@example.test',true),('staff@example.test',false),('other@example.test',false);insert into tipon_clients(name) values ('Second')",
+  );
+  const [one, two] = await rows("select id from tipon_clients order by name");
+  await login(1);
+  await sql(
+    "insert into tipon_assignments(client_id,email) select id,'staff@example.test' from tipon_clients",
+  );
+  const grants = async (patch) =>
+    rows(
+      "update tipon_assignments set " +
+        patch +
+        " where client_id='" +
+        one.id +
+        "' and email='staff@example.test' returning can_apply",
+    );
+  const perms = await rows(
+    "select can_submit,can_track,can_review,can_audit,can_apply from tipon_assignments",
+  );
+  assert.deepEqual(perms[0], {
+    can_submit: true,
+    can_track: true,
+    can_review: false,
+    can_audit: false,
+    can_apply: false,
+  });
+  const date = "2026-12-01";
+  const rpc = async (name, ...args) =>
+    (
+      await db.query(
+        "select " +
+          name +
+          "(" +
+          args.map((_, i) => "$" + (i + 1)).join(",") +
+          ") v",
+        args.map((x) => (x && typeof x === "object" ? JSON.stringify(x) : x)),
+      )
+    ).rows[0].v;
+  const shift = ["12", date, "08:00", "17:00", "", "RD"];
+  for (const c of [one, two]) {
+    const [template] = await rows(
+      "insert into tipon_shift_templates(client_id,name,starts,ends,schedule_id) values ('" +
+        c.id +
+        "','Day','08:00','17:00','7') returning id,name,starts,ends,schedule_id",
+    );
+    await rpc("tipon_write_roster", c.id, {
+      template,
+      employees: [[null, ["12", "Alex", "", "101"]]],
+      shifts: [[null, [...shift, template.id]]],
+    });
+    const roster = await rpc("tipon_roster", c.id);
+    assert.equal(roster.shifts[0][6], template.id);
+    assert.equal(roster.templates[0].schedule_id, "7");
+    const snapshot = {
+      employees: [["12", "Alex", "Test", "", "101"]],
+      schedules: [[...shift, "7"]],
+      punches: [],
+      settings: {},
+      outage: true,
+    };
+    await login(2);
+    await assert.rejects(
+      rpc("tipon_process", c.id, date, date, null, 0, {
+        ...snapshot,
+        schedules: [[...shift, "8"]],
+      }),
+      /directory changed/,
+    );
+    c.cutoff = await rpc("tipon_process", c.id, date, date, null, 0, snapshot);
+    await login(1);
+  }
+  const read = (c = one) => rpc("tipon_period", c.id, c.cutoff);
+  const change = (rev, action, c = one) =>
+    rpc("tipon_correct", c.id, c.cutoff, rev, action);
+  const proposal = {
+    employee: "12",
+    date,
+    kind: "Power outage",
+    in_min: 480,
+    out_min: 1080,
+    reason: "Signed sheet",
+  };
+  const submit = { ...proposal, operation: "submit" };
+  await login(2);
+  assert.deepEqual(await grants("can_apply=true"), []);
+  await assert.rejects(
+    sql("select * from tipon_correction_requests"),
+    /permission denied/,
+  );
+  const pending = await change(1, submit);
+  assert.equal(pending.requests[0].status, "Pending");
+  assert.equal(pending.requests[0].mine, true);
+  assert.deepEqual(pending.corrections, []);
+  assert.equal((await read()).attendance.punches.length, 0);
+  const id = pending.requests[0].id;
+  await assert.rejects(change(2, submit), /Pending request/);
+  await assert.rejects(change(2, { operation: "approve", id }), /Admin only/);
+  await login(3);
+  assert.equal(await read(), null);
+  assert.deepEqual(await rpc("tipon_private.requests", one.cutoff), []);
+  await login(1);
+  assert.equal((await read()).requests[0].requester, "staff@example.test");
+  await assert.rejects(change(2, proposal), /Pending request/);
+  await assert.rejects(
+    change(2, { id, operation: "reject", reason: " " }),
+    /reason/,
+  );
+  await grants("can_review=true,can_apply=true,can_track=false");
+  await login(2);
+  assert.deepEqual((await read()).requests, []);
+  await assert.rejects(
+    change(2, { operation: "approve", id }),
+    /Separate reviewer/,
+  );
+  await assert.rejects(change(1, proposal, two), /Admin only/);
+  await login(1);
+  await change(2, { id, operation: "reject", reason: "Verify gate log" });
+  await grants("can_track=true,can_submit=false");
+  await login(2);
+  assert.equal((await read()).requests[0].rejection, "Verify gate log");
+  await assert.rejects(change(3, submit), /Admin only/);
+  await login(1);
+  const request = (await change(3, submit)).requests[0];
+  await login(2);
+  const accepted = await change(4, {
+    id: request.id,
+    operation: "approve",
+    out_min: 1200,
+  });
+  assert.equal(accepted.corrections[0].out_min, 1080);
+  assert.equal(accepted.corrections[0].reason, undefined);
+  await assert.rejects(
+    change(4, { id: request.id, operation: "approve" }),
+    /Revision/,
+  );
+  await assert.rejects(
+    change(5, { id: request.id, operation: "approve" }),
+    /Request changed/,
+  );
+  await change(5, { ...proposal, kind: "Undo" });
+  await change(6, proposal);
+  await assert.rejects(
+    rpc("tipon_review", one.id, one.cutoff, 7, { rules: {} }),
+    /Admin only/,
+  );
+  assert.equal((await read()).pay, null);
+  await login(1);
+  await grants("can_audit=true,can_apply=false");
+  await sql(
+    "update tipon_shift_templates set schedule_id='42' where client_id='" +
+      one.id +
+      "'",
+  );
+  await login(2);
+  const audit = await read();
+  assert.equal(audit.attendance.schedules[0][6], "7");
+  assert.equal(audit.corrections[0].reason, "Signed sheet");
+  assert.equal(audit.requests[0].reviewer, "staff@example.test");
+  await assert.rejects(change(7, { ...proposal, kind: "Undo" }), /Admin only/);
+  await login(1);
+  await sql("delete from tipon_assignments where client_id='" + one.id + "'");
+  await login(2);
+  assert.equal(await read(), null);
+  assert.deepEqual((await read(two)).requests, []);
+  const other = (await change(1, submit, two)).requests[0];
+  const withdrawn = await change(
+    2,
+    { id: other.id, operation: "withdraw" },
+    two,
+  );
+  assert.equal(withdrawn.requests[0].status, "Withdrawn");
+  assert.deepEqual(withdrawn.corrections, []);
+});
+
+test("Fill only missing IDs on a saved outage while preserving corrected hours and OT", async (t) => {
+  const { db, sql, rows, login } = await database(t);
+  await sql(
+    "insert into tipon_staff(email,is_admin) values ('admin@example.test',true),('staff@example.test',false); insert into tipon_assignments(client_id,email) select id,'staff@example.test' from tipon_clients",
+  );
+  const [{ id }] = await rows("select id from tipon_clients");
+  const day = "2026-12-01";
+  await login(1);
+  const [template] = await rows(
+    "insert into tipon_shift_templates(client_id,name,starts,ends) values ('" +
+      id +
+      "','Day','08:00','17:00') returning id,name,starts,ends",
+  );
+  const emp = ["12", "Test", ""],
+    shift = ["12", day, "08:00", "17:00", "", ""];
+  const write = (changes) =>
+    db.query("select tipon_write_roster($1,$2)", [id, JSON.stringify(changes)]);
+  await write({
+    employees: [[null, emp]],
+    template,
+    shifts: [[null, [...shift, template.id]]],
+  });
+  await assert.rejects(sql("delete from tipon_shift_templates"), /foreign key/);
+  const snapshot = {
+    employees: [["12", "Test", "Example", ""]],
+    schedules: [shift],
+    punches: [],
+    settings: {},
+    outage: true,
+  };
+  const [{ key }] = (
+    await db.query("select tipon_process($1,$2,$2,null,0,$3,$4) as key", [
+      id,
+      day,
+      JSON.stringify(snapshot),
+      JSON.stringify([["12", "Test", "", ""]]),
+    ])
+  ).rows;
+  const fill = (rev) =>
+    db.query("select tipon_fill_ids($1,$2,$3)", [id, key, rev]);
+  await db.query("select tipon_correct($1,$2,1,$3)", [
+    id,
+    key,
+    JSON.stringify({
+      employee: "12",
+      date: day,
+      kind: "Power outage",
+      in_min: 480,
+      out_min: 1080,
+      reason: "signed",
+    }),
+  ]);
+  await db.query("select tipon_review($1,$2,2,$3)", [
+    id,
+    key,
+    JSON.stringify({ employee: "12", date: day, minutes: 60, approved: true }),
+  ]);
+  await assert.rejects(fill(3), /No matching/);
+  await write({ employees: [[emp, [...emp, "999"]]] });
+  await sql("update tipon_shift_templates set schedule_id='7'");
+  await login(2);
+  await assert.rejects(fill(3), /Admin only/);
+  await login(1);
+  await assert.rejects(fill(2), /Revision/);
+  await fill(3);
+  const saved = (await db.query("select tipon_period($1,$2) as p", [id, key]))
+    .rows[0].p;
+  assert.equal(saved.attendance.employees[0][4], "999");
+  assert.equal(saved.attendance.schedules[0][6], "7");
+  assert.equal(saved.revision, 4);
+  assert.equal(saved.corrections[0].archived, false);
+  assert.equal(saved.corrections[0].out_min, 1080);
+  assert.deepEqual(saved.decisions, [["12", day, true, 60]]);
+  await sql("update tipon_shift_templates set schedule_id='8'");
+  await assert.rejects(fill(4), /No matching/);
 });

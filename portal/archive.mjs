@@ -23,7 +23,12 @@ const snapshot = z.object({
     .min(1)
     .max(10049),
   schedules: z
-    .array(z.tuple([text, text, text, text, text, text]))
+    .array(
+      z.union([
+        z.tuple([text, text, text, text, text, text]),
+        z.tuple([text, text, text, text, text, text, text]),
+      ]),
+    )
     .min(1)
     .max(10049),
   punches: z
@@ -67,7 +72,9 @@ export function archive({ client, period, master, settings, result }) {
     employees: Employees.slice(1).map((r) =>
       r[6] ? [...r.slice(0, 4), r[6]] : r.slice(0, 4),
     ),
-    schedules: Schedules.slice(1),
+    schedules: Schedules.slice(1).map((s, i) =>
+      master.entries[i].scheduleId ? [...s, master.entries[i].scheduleId] : s,
+    ),
     punches: result?.punches || [],
     deviceSheet: result?.deviceSheet,
     ...(result?.outage ? { outage: true } : {}),
@@ -101,11 +108,16 @@ export function restore(client, period, details) {
       row[4] || "",
     ]);
   }
-  sheets.Schedules.push(...schedules);
+  sheets.Schedules.push(...schedules.map((s) => s.slice(0, 6)));
   const master = readMaster(
     Object.entries(sheets).map(([name, rows]) => ({ name, rows })),
     client.name,
   );
+  const codes = new Map(schedules.map((s) => [s[0] + "@" + s[1], s[6]]));
+  for (const r of master.entries) {
+    const code = codes.get(r.id + "@" + r.date);
+    if (code) r.scheduleId = code;
+  }
   const range = bounds(settings, master);
   if (range.from !== period.starts || range.to !== period.ends)
     throw Error("Invalid saved period");

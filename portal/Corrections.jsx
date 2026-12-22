@@ -81,8 +81,9 @@ function minutes(value, day) {
   const [h, m] = value.split(":").map(Number);
   return Number(day) * 1440 + h * 60 + m;
 }
-function CorrectionForm({ row, data, onApply, close, disabled }) {
+function CorrectionForm({ row, data, onApply, close, disabled, permissions }) {
   const undo = row.correction;
+  const [request, propose] = useState(!permissions.can_apply);
   const [error, fail] = useState("");
   const {
     register,
@@ -100,6 +101,7 @@ function CorrectionForm({ row, data, onApply, close, disabled }) {
   async function submit(v) {
     if (disabled || isSubmitting) return;
     const change = {
+      operation: request ? "submit" : "apply",
       employee: row.id,
       date: row.date,
       kind: v.kind,
@@ -127,7 +129,11 @@ function CorrectionForm({ row, data, onApply, close, disabled }) {
       );
     }
   }
-  const action = undo ? "Undo correction" : "Apply correction";
+  const action = undo
+    ? "Undo correction"
+    : request
+      ? "Submit request"
+      : "Apply correction";
   return (
     <>
       <Dialog.Title>
@@ -201,6 +207,23 @@ function CorrectionForm({ row, data, onApply, close, disabled }) {
             </div>
           </>
         )}
+        {!undo && permissions.can_submit && permissions.can_apply && (
+          <label>
+            Action
+            <select
+              value={request ? "submit" : "apply"}
+              onChange={(e) => propose(e.target.value === "submit")}
+            >
+              <option value="apply">Apply directly</option>
+              <option value="submit">Request another reviewer</option>
+            </select>
+          </label>
+        )}
+        {request && (
+          <div className="text-sm text-blue-800">
+            Hours stay on hold until another reviewer approves.
+          </div>
+        )}
         <label>
           Reason
           <textarea
@@ -238,7 +261,19 @@ export function Correction(props) {
   const { row, disabled } = props;
   const [open, setOpen] = useState(false);
   if (!row.correction && !missingKind(row)) return null;
-  const label = row.correction ? "Undo correction" : "Correct attendance";
+  if (props.pending)
+    return <div className="mt-1 text-xs text-blue-800">Correction pending</div>;
+  if (
+    row.correction
+      ? !props.permissions.can_apply
+      : !props.permissions.can_apply && !props.permissions.can_submit
+  )
+    return null;
+  const label = row.correction
+    ? "Undo correction"
+    : props.permissions.can_apply
+      ? "Correct attendance"
+      : "Request correction";
   return (
     <div className="mt-1">
       <Dialog.Root
@@ -268,5 +303,199 @@ export function Correction(props) {
         </Dialog.Portal>
       </Dialog.Root>
     </div>
+  );
+}
+
+function Decision({ q, row, operation, onApply, disabled }) {
+  const [open, toggle] = useState(false),
+    [error, fail] = useState("");
+  const reject = operation === "reject";
+  const label = { approve: "Approve", reject: "Reject", withdraw: "Withdraw" }[
+    operation
+  ];
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { isSubmitting },
+  } = useForm();
+  const busy = disabled || isSubmitting;
+  return (
+    <Dialog.Root
+      open={open}
+      onOpenChange={(v) => {
+        if (!busy) {
+          toggle(v);
+          fail("");
+          reset();
+        }
+      }}
+    >
+      <Dialog.Trigger asChild>
+        <button
+          disabled={disabled}
+          className={operation === "approve" ? "primary" : ""}
+          aria-label={label + " request for " + row.id + " on " + row.date}
+        >
+          {label}
+        </button>
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay className="shade" />
+        <Dialog.Content className="modal">
+          <Dialog.Title>{label} correction?</Dialog.Title>
+          <Dialog.Description className="wrap-anywhere">
+            {row.name} · {row.date} · {pair(q.in_min, q.out_min)}
+          </Dialog.Description>
+          <p>
+            {operation === "approve"
+              ? "The DTR will use these times immediately. Overtime still needs separate approval."
+              : "This closes the request and leaves the shift on hold."}
+          </p>
+          <form
+            onSubmit={handleSubmit(async ({ reason }) => {
+              if (reject && !reason?.trim())
+                return fail("Give the timekeeper a reason.");
+              try {
+                await onApply(row, {
+                  operation,
+                  id: q.id,
+                  reason: reason?.trim(),
+                });
+                toggle(false);
+              } catch (e) {
+                fail(saveError(e));
+              }
+            })}
+            noValidate
+          >
+            {reject && (
+              <label>
+                Rejection reason
+                <textarea
+                  required
+                  maxLength={500}
+                  className="rounded-lg border border-slate-300 p-3 font-sans"
+                  {...register("reason")}
+                />
+              </label>
+            )}
+            {error && <p role="alert">{error}</p>}
+            <div className="dialog-actions">
+              <Dialog.Close asChild>
+                <button type="button" disabled={busy}>
+                  Cancel
+                </button>
+              </Dialog.Close>
+              <button className="primary" disabled={busy}>
+                {label} request
+              </button>
+            </div>
+          </form>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+export function Requests({
+  requests,
+  data,
+  permissions,
+  onApply,
+  disabled,
+  events,
+  go,
+}) {
+  const rows = new Map(data.rows.map((r) => [r.id + "@" + r.date, r]));
+  const sorted = [...requests].sort(
+    (a, b) =>
+      Number(b.status === "Pending" && !b.archived) -
+      Number(a.status === "Pending" && !a.archived),
+  );
+  return (
+    <section className="card">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2>Attendance corrections</h2>
+        {permissions.can_audit && events?.length > 0 && (
+          <CorrectionHistory events={events} />
+        )}
+      </div>
+      <p>
+        Pending requests do not count toward hours. Open DTR processing to
+        select a missing punch.
+      </p>
+      <button className="quiet" onClick={go}>
+        Open DTR processing
+      </button>
+      {!requests.length && <p>No requests to show for this cutoff.</p>}
+      <div className="mt-5 divide-y divide-slate-200">
+        {sorted.map((q) => {
+          const row =
+            !q.archived && rows.get(q.employee_id + "@" + q.work_date);
+          const pending = row && q.status === "Pending";
+          return (
+            <article
+              className="flex flex-wrap items-center gap-4 py-4"
+              key={q.id}
+            >
+              <div className="min-w-0 flex-auto basis-60 wrap-anywhere">
+                <div className="flex flex-wrap items-center gap-3">
+                  <strong>
+                    {row?.name || "Bio " + q.employee_id} · {q.work_date}
+                  </strong>
+                  <span
+                    className={
+                      "rounded-md px-2 py-1 text-xs font-semibold " +
+                      (pending
+                        ? "bg-amber-50 text-amber-900"
+                        : "bg-slate-100 text-slate-700")
+                    }
+                  >
+                    {q.archived ? "Archived · " : ""}
+                    {q.status}
+                  </span>
+                </div>
+                <p>
+                  {q.kind} · {q.mine ? "You" : q.requester} ·{" "}
+                  {when.format(new Date(q.created_at))}
+                </p>
+                {row && (
+                  <div>
+                    Bio {row.id} · Shift {row.schedule} · Device{" "}
+                    {pair(row.recordedIn, row.recordedOut)}
+                  </div>
+                )}
+                {row?.scans && (
+                  <div className="text-sm text-slate-600">{row.scans}</div>
+                )}
+                <div className="my-2 font-semibold text-blue-800 tabular-nums">
+                  Requested {pair(q.in_min, q.out_min)}
+                </div>
+                <div>{q.reason}</div>
+                {q.decided_at && (
+                  <p>
+                    {q.reviewer && q.reviewer + " · "}
+                    {when.format(new Date(q.decided_at))}
+                    {q.rejection && " · " + q.rejection}
+                  </p>
+                )}
+              </div>
+              {pending &&
+                (q.mine && permissions.can_track
+                  ? ["withdraw"]
+                  : !q.mine && permissions.can_review
+                    ? ["reject", "approve"]
+                    : []
+                ).map((operation) => (
+                  <Decision
+                    key={operation}
+                    {...{ q, row, operation, onApply, disabled }}
+                  />
+                ))}
+            </article>
+          );
+        })}
+      </div>
+    </section>
   );
 }

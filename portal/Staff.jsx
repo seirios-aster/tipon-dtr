@@ -1,3 +1,4 @@
+import { Uploads } from "./Uploads.jsx";
 import { useConfirmation } from "../Confirmation.jsx";
 import React, { useState, useEffect } from "react";
 import { z } from "zod";
@@ -22,7 +23,12 @@ import { LoginFeedback } from "./LoginFeedback.jsx";
 import { db, deadline, extendSession, clearSession } from "./connection.mjs";
 import { EmailCode } from "./EmailCode.jsx";
 import { EmployeeImport } from "./EmployeeImport.jsx";
-import { Correction, CorrectionHistory } from "./Corrections.jsx";
+import {
+  Permissions,
+  adminPermissions,
+  permissionFields,
+} from "./Permissions.jsx";
+import { Correction, CorrectionHistory, Requests } from "./Corrections.jsx";
 import { applyCorrections } from "./corrections.mjs";
 import { AssignShift, Templates } from "./ShiftTemplates.jsx";
 import { rosterEdit } from "./roster.mjs";
@@ -205,15 +211,13 @@ async function directory(user) {
           db.from("tipon_staff").select("email,is_admin").order("email"),
         )
       : [],
-    role.is_admin
-      ? allRows(() =>
-          db
-            .from("tipon_assignments")
-            .select("email,client_id")
-            .order("client_id")
-            .order("email"),
-        )
-      : [],
+    allRows(() =>
+      db
+        .from("tipon_assignments")
+        .select("email,client_id," + permissionFields)
+        .order("client_id")
+        .order("email"),
+    ),
     role.is_admin
       ? checked(
           db
@@ -558,13 +562,14 @@ function Directory({
                   <h2>Access to {client.name}</h2>
                   <p>
                     Admins have access to all clients. Assigned timekeepers can
-                    prepare attendance. Only admins can correct attendance, view
-                    pay or decide overtime.
+                    prepare attendance, submit corrections and track their
+                    requests by default. Adjust permissions for this client
+                    only.
                   </p>
                   {staff
                     .filter((r) => !r.is_admin)
                     .map(({ email }) => {
-                      const assigned = assignments.some(
+                      const assigned = assignments.find(
                         (a) => a.email === email && a.client_id === client.id,
                       );
                       const table = db.from("tipon_assignments");
@@ -577,7 +582,7 @@ function Directory({
                             aria-label={
                               (assigned ? "Unassign " : "Assign ") + email
                             }
-                            aria-pressed={assigned}
+                            aria-pressed={!!assigned}
                             onClick={() =>
                               update(
                                 assigned
@@ -588,6 +593,23 @@ function Directory({
                           >
                             {assigned ? "Unassign" : "Assign"}
                           </button>
+                          {assigned && (
+                            <Permissions
+                              key={client.id + email}
+                              assignment={assigned}
+                              client={client}
+                              busy={busy}
+                              save={(current, values) =>
+                                update(
+                                  table
+                                    .update(values)
+                                    .match({ ...pair, ...current })
+                                    .select("email")
+                                    .single(),
+                                )
+                              }
+                            />
+                          )}
                           <button
                             disabled={busy}
                             aria-label={"Remove staff " + email}
@@ -845,6 +867,14 @@ export function Staff({ App }) {
         window.scrollTo(0, 0);
         await perform(async () => {});
       },
+      permissions: isAdmin
+        ? adminPermissions
+        : account.assignments.find(
+            (a) =>
+              a.client_id === work.client.id && a.email === account.role.email,
+          ) || {},
+      Requests,
+      Uploads,
       Correction,
       CorrectionHistory,
       applyCorrections,
@@ -853,7 +883,7 @@ export function Staff({ App }) {
       Templates,
       template: async (old, values) => {
         const table = db.from("tipon_shift_templates");
-        const query = old
+        let query = old
           ? (values ? table.update(values) : table.delete())
               .eq("client_id", work.client.id)
               .eq("id", old.id)
@@ -861,7 +891,13 @@ export function Staff({ App }) {
               .eq("starts", old.starts)
               .eq("ends", old.ends)
           : table.insert({ ...values, client_id: work.client.id });
-        const row = await checked(query.select("id,name,starts,ends").single());
+        if (old)
+          query = old.schedule_id
+            ? query.eq("schedule_id", old.schedule_id)
+            : query.is("schedule_id", null);
+        const row = await checked(
+          query.select("id,name,starts,ends,schedule_id").single(),
+        );
         setWork((w) => {
           if (!w) return w;
           const templates = (w.roster.templates || []).filter(
@@ -937,6 +973,10 @@ export function Staff({ App }) {
               period: {
                 id,
                 revision: p_revision + 1,
+                reviewed: !!p_attendance.outage,
+                requests:
+                  w.period?.requests?.map((q) => ({ ...q, archived: true })) ||
+                  [],
                 corrections:
                   w.period?.corrections?.map((event) => ({
                     ...event,
@@ -948,6 +988,29 @@ export function Staff({ App }) {
             },
         );
       },
+      fillIds: isAdmin
+        ? async () => {
+            const keys = { p_client: work.client.id, p_id: work.period.id };
+            await checked(
+              db.rpc("tipon_fill_ids", {
+                ...keys,
+                p_revision: work.period.revision,
+              }),
+            );
+            const period = await checked(db.rpc("tipon_period", keys));
+            const saved = restore(work.client, period, period.pay);
+            setWork(
+              (w) =>
+                w && {
+                  ...w,
+                  period,
+                  saved,
+                  page: "Reports",
+                  idRefresh: period.revision,
+                },
+            );
+          }
+        : undefined,
       correct: async (change) => {
         const event = await checked(
           db.rpc("tipon_correct", {
@@ -963,9 +1026,13 @@ export function Staff({ App }) {
               ...w,
               period: {
                 ...w.period,
-                reviewed: true,
-                revision: event.revision,
-                corrections: [...(w.period.corrections || []), event],
+                ...(event.requests
+                  ? event
+                  : {
+                      reviewed: true,
+                      revision: event.revision,
+                      corrections: [...(w.period.corrections || []), event],
+                    }),
               },
             },
         );
@@ -982,7 +1049,7 @@ export function Staff({ App }) {
         setWork((w) => w && { ...w, period: { ...w.period, revision } });
       },
     };
-    return <App workspace={workspace} />;
+    return <App key={work.idRefresh || 0} workspace={workspace} />;
   }
   return (
     <Directory
