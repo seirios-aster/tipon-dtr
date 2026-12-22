@@ -32,7 +32,7 @@ import { cutoffOptions, importRange } from "./cutoff.mjs";
 import { FlatReview } from "./flat.jsx";
 import { RegisterReview } from "./register.jsx";
 import { loadTemplate, templateSchedules } from "./template.mjs";
-import { isRawExtract, replayScans } from "./rawlogs.mjs";
+import { isRawExtract, replayScans, readBiometricReport } from "./rawlogs.mjs";
 import { MasterReview } from "./MasterReview.jsx";
 import { isMaster, isClockLog, readMaster, processMaster } from "./master.mjs";
 import { sampleSheets } from "./sample.mjs";
@@ -169,9 +169,11 @@ function FileInput({
                   item.master.days.length +
                   (item.master.days.length === 1 ? " date" : " dates")
                 : item.clockLog
-                  ? item.sheets[0].rows.length -
+                  ? item.clockLog.length -
                     1 +
-                    " scans · Employee ID and timestamp"
+                    (item.sourceLines
+                      ? " scans · RAWLOGS from column G"
+                      : " scans · Employee ID and timestamp")
                   : isSchedule
                     ? item.schedules.byId.size +
                       " employee ID" +
@@ -276,10 +278,12 @@ function Guide() {
       </p>
       <h3>2. Match the file format</h3>
       <p>
-        <b>Froneri two-file import</b> uses scans with Employee ID and Timestamp
-        only. Upload the Excel master under Employee master &amp; schedules. It
-        includes Employees and Schedules sheets. No separate schedule or
-        original register is needed.
+        <b>Froneri two-file import</b> accepts two columns (Employee ID and
+        Timestamp) or a standalone A–G report with dated RAWLOGS in column G.
+        Use the repeated employee headers from the Froneri example. Upload the
+        Excel master under Employee master &amp; schedules. It includes
+        Employees and Schedules sheets. No separate schedule or original
+        register is needed.
       </p>
       <p>
         <b>Individual scans</b> need employee ID, timestamp and event. Use IN,
@@ -379,7 +383,7 @@ function Templates() {
                       "Sample Employee",
                       "Froneri",
                       "Operator",
-                      null,
+                      700,
                       null,
                     ],
                   ],
@@ -526,9 +530,10 @@ function App() {
       if (input.clockLog) {
         if (!assigned?.master) throw Error("Add the employee master workbook.");
         const result = processMaster(
-          input.sheets[0].rows,
+          input.clockLog,
           assigned.master,
           config,
+          input.sourceLines,
         );
         setRun({ config, result });
         fail("");
@@ -571,7 +576,7 @@ function App() {
         if (isMaster(sheets)) {
           if (template || (logs && !logs.clockLog))
             throw Error(
-              "Use the employee master with a two-column scan file and no output template.",
+              "Use the employee master with two-column scans or a standalone Froneri A–G report. Remove any output template.",
             );
           setShifts({ name: file.name, master: readMaster(sheets, client) });
         } else {
@@ -588,16 +593,18 @@ function App() {
           throw Error(
             "Upload the employee master below. This box is for biometric logs.",
           );
-        const clockLog = isClockLog(sheets);
+        const report = readBiometricReport(sheets);
+        const clockLog =
+          report?.scans || (isClockLog(sheets) ? sheets[0].rows : null);
         if (clockLog && (template || (shifts && !shifts.master)))
           throw Error(
-            "Remove the output template or schedule-only file. Two-column scans require an employee master.",
+            "Remove the output template or schedule-only file. These scans require an employee master.",
           );
         if (!clockLog && shifts?.master)
           throw Error(
-            "The master expects two columns in this order: Employee ID and Timestamp.",
+            "The master needs Employee ID and Timestamp columns or a standalone Froneri A–G report.",
           );
-        const sheet = registerSheet(sheets);
+        const sheet = clockLog ? null : registerSheet(sheets);
         if (sheet && (shifts || template))
           throw Error(
             "This register already has schedules. Remove the schedule and output files first.",
@@ -607,7 +614,14 @@ function App() {
           throw Error(
             "Remove the separate schedule file first. RAWLOGS comparison uses schedules from ALL.",
           );
-        setLogs({ name: file.name, sheets, sheet, raw, clockLog });
+        setLogs({
+          name: file.name,
+          sheets,
+          sheet,
+          raw,
+          clockLog,
+          sourceLines: report?.lines,
+        });
       }
     } catch (err) {
       if (schedule) setShifts(null);

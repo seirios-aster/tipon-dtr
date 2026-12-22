@@ -1,8 +1,9 @@
+import { PayEstimate, usePayEstimate } from "./PayEstimate.jsx";
 import React, { useState } from "react";
 import { Download } from "lucide-react";
 import { ReviewTotals } from "./ReviewTotals.jsx";
 import { saveBook } from "./excel.mjs";
-import { masterReport, statusFor } from "./master.mjs";
+import { masterReport, needsAttention, statusFor } from "./master.mjs";
 import { stamp } from "./hours.mjs";
 
 const duration = (n) =>
@@ -12,15 +13,20 @@ const duration = (n) =>
 const size = 50;
 export function MasterReview({ data, config, onExport }) {
   const { rows, employees, from, to } = data;
+  const needsReview = (r) => needsAttention(r, config.grace);
   const [approved, setApproved] = useState(new Set()),
     [query, search] = useState(""),
-    [view, filter] = useState("All dates"),
+    [view, filter] = useState(() =>
+      rows.some(needsReview) ? "Exceptions and OT" : "All dates",
+    ),
     [page, move] = useState(0),
     [busy, lock] = useState(false),
     [error, fail] = useState("");
+  const estimate = usePayEstimate(data, approved);
   const amount = (fn) =>
     duration(rows.reduce((sum, r) => sum + (fn(r) || 0), 0));
   const filters = {
+    "Exceptions and OT": needsReview,
     "All dates": () => true,
     "Scheduled shifts": (r) => r.scheduled,
     "Held shifts": (r) => r.hold,
@@ -46,7 +52,7 @@ export function MasterReview({ data, config, onExport }) {
     try {
       await saveBook(
         "DTR-" + config.code + "-" + from + "-" + to,
-        masterReport(data, config, approved),
+        masterReport(data, config, approved, estimate.pay),
       );
       onExport();
     } catch {
@@ -166,7 +172,16 @@ export function MasterReview({ data, config, onExport }) {
                     </details>
                   )}
                 </td>
-                <td className={r.hold || r.note ? "warn" : ""}>
+                <td
+                  className={
+                    r.hold ||
+                    r.note ||
+                    r.rawLate > config.grace ||
+                    r.rawEarly > 0
+                      ? "warn"
+                      : ""
+                  }
+                >
                   {statusFor(r, config.grace)}
                 </td>
                 <td>{duration(r.rawRegular)}</td>
@@ -210,12 +225,17 @@ export function MasterReview({ data, config, onExport }) {
           </button>
         </div>
       </div>
+      <PayEstimate state={estimate} busy={busy} duration={duration} />
       <p>
         The Excel review includes every employee in the cutoff, daily records
-        and scan evidence. Confirm unpaid breaks separately before payroll.
+        and scan evidence. Summary times are shown in hours and minutes.
       </p>
       {error && <p role="alert">{error}</p>}
-      <button className="primary" disabled={busy} onClick={download}>
+      <button
+        className="primary"
+        disabled={busy || (estimate.enabled && !estimate.pay)}
+        onClick={download}
+      >
         <Download />
         Export review
       </button>

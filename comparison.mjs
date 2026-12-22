@@ -5,7 +5,7 @@ const pad = (n) => String(n).padStart(2, "0");
 const fmt = (m) => pad(Math.floor(m / 60)) + ":" + pad(m % 60);
 const at = (m) =>
   fmt(((m % 1440) + 1440) % 1440) + (m >= 1440 ? " +1" : m < 0 ? " -1" : "");
-function tokens(v) {
+export function scanTokens(v) {
   if (v == null || v === "") return [];
   if (v instanceof Date) return [v.toISOString().slice(11, 19)];
   if (typeof v === "number" && v >= 0 && v < 1) {
@@ -30,7 +30,7 @@ export function compareRegister(sheet, entries, otStep = 30) {
       section = i + 1;
     if (!sections.has(section) || !(row[1] instanceof Date)) return;
     const date = row[1].toISOString().slice(0, 10);
-    for (const clock of tokens(row[6])) {
+    for (const clock of scanTokens(row[6])) {
       evidence.push({ section, date, line: i + 1, clock });
     }
   });

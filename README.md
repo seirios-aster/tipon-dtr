@@ -21,7 +21,7 @@ For a standalone copy, run `npm run offline` after the build. Copy `dist/Tipon-D
 
 Use **Admin** to open a Froneri employee master or start a new one. Select the client and cutoff. Choose a dated cutoff to add the first employee manually, or Entire file to open an existing master. Enter IDs as they appear in the logs. Each employee has one schedule row per work date. Leave both times blank for an unassigned day and use the remark field for rest days or leave. An end earlier than the start means an overnight shift.
 
-**Save employee** updates the current tab. **Process DTR** uses the loaded master with a two-column RAWLOGS file. **Download master** writes a new workbook of supported fields for all employees and dates, including position, rate, rate check, department and remark. Additional sheets, custom columns, formulas and formatting from the original file are not copied. Keep your original. The Admin view has no sign-in or server-side storage. Download changes before closing the tab or clearing the session.
+**Save employee** updates the current tab. **Process DTR** uses the loaded master with a RAWLOGS file. **Download master** writes a new workbook of supported fields for all employees and dates, including position, rate, rate check, department and remark. Additional sheets, custom columns, formulas and formatting from the original file are not copied. Keep your original. The Admin view has no sign-in or server-side storage. Download changes before closing the tab or clearing the session.
 
 ## Process a cutoff
 
@@ -36,11 +36,20 @@ Use **Admin** to open a Froneri employee master or start a new one. Select the c
 Choose the client and cutoff, then supply these files in either order. Download matching fictional examples under **Templates**.
 
 - **Biometric file** accepts RAWLOGS with exactly two columns in order, Employee ID and Timestamp. Use Excel date-times or YYYY-MM-DD HH:MM:SS in Philippine time. Preserve adjacent scans for overnight shifts.
-- **Employee master & schedules** accepts one Excel workbook. Employees requires Employee ID, Name and Client. Position is optional. Schedules requires Employee ID, Date, Shift start and Shift end, with optional Department and Remark. Use one row per employee per date. Leave both times blank when no shift is assigned. Keep leading zeros as text. Rates are informational and do not affect hours.
+- **Standalone Froneri report** can replace the two-column biometric file. Upload a single A–G worksheet with repeated employee blocks. Column A holds the ID five rows above each DATE / TIME IN / TIME OUT / RAWLOGS header. B holds Excel or ISO dates. G holds the raw times separated by spaces. The app ignores existing D–F results, preserves the source row for each punch and uses the separate master for schedules. This layout is based on the example register and needs confirmation against the upstream system.
+- **Employee master & schedules** accepts one Excel workbook. Employees requires Employee ID, Name and Client. Position is optional. Schedules requires Employee ID, Date, Shift start and Shift end, with optional Department and Remark. Use one row per employee per date. Leave both times blank when no shift is assigned. Keep leading zeros as text. Daily rate (PHP) and Rate check are optional and do not affect attendance.
 
-Matching uses the same whole-minute scan windows as workbook comparison and includes employees without scans. Missing and ambiguous pairs are held. Review regular overlap before break deductions and approve post-shift OT individually. Export includes the whole cutoff, even when filtered. Verify breaks and exceptions before payroll. This workflow needs no existing ALL workbook. The three-column ALL row extract remains available for comparing a completed workbook.
+Matching uses the same whole-minute scan windows as workbook comparison and includes employees without scans. Missing and ambiguous pairs are held. Review **Exceptions and OT** first or switch to **All dates**. Review regular overlap before break deductions and approve post-shift OT individually. Export includes the whole cutoff, even when filtered. Verify breaks and exceptions before payroll. This workflow needs no existing ALL workbook. The three-column ALL row extract remains available for comparing a completed workbook.
 
 The separate **Schedules (.xlsx)** and **Schedules (.csv)** templates work with labeled scans or daily biometric files.
+
+## Gross pay estimate
+
+Excel Summary times are numeric elapsed durations such as **108h 00m**. Daily time columns marked **min** still contain minutes. Formulas that previously expected minute totals in Summary should multiply the new values by 1,440.
+
+In the two-file Froneri review, turn on **Include gross pay estimate** to preview all employees and add a separate **Gross estimate** worksheet. Leave it off to export attendance without rates or pay. Edit **Daily rate (PHP)** in Admin before processing. Use a positive amount with up to two decimals and clear **Rate check** only after verification. Missing or flagged rates and employees without paired shifts leave pay blank. A subtotal may cover only part of the cutoff. Check held shifts, scan warnings and missing dates.
+
+The editable examples divide each daily rate by 8 paid hours. The divisor does not cap scheduled time or move the OT threshold. A shift of up to 8 hours has no unpaid break by default. Longer shifts have a centered 60-minute break. Only its overlap with attendance is deducted. The estimate adds approved OT at 1.25× the hourly rate. Regular and OT pay are each rounded once per employee per cutoff to the nearest centavo. Rules and amounts are a snapshot. Change inputs in Tipon and export again. Confirm the rules with the client.
 
 ## Accepted inputs
 
@@ -72,7 +81,7 @@ This register's OT comparison uses completed increments after shift end. Workboo
 
 ## Privacy and limits
 
-There is no login, application backend, database or browser storage of records. Input files are read in memory and stay on the device. Use a trusted copy and keep all downloads private. This is a time review tool. Wages, daily rates, allowances, premiums and formal approval history are outside its scope. Confirm the client's rules and actual scanner format before payroll use.
+There is no login, application backend, database or browser storage of records. Input files are read in memory and stay on the device. Use a trusted copy and keep all downloads private. This is a time review tool. Estimates exclude allowances, holiday, rest-day and night premiums, and payroll deductions. There is no formal approval history. Confirm the client's rules and actual scanner format before payroll use.
 
 ### Fill an existing Excel register from device logs
 

@@ -1,5 +1,6 @@
 import Papa from "papaparse";
-import { readRegister } from "./excel.mjs";
+import { scanTokens } from "./comparison.mjs";
+import { day, readRegister, reportHeader } from "./excel.mjs";
 
 const columns = ["Employee ID", "Timestamp", "ALL row"];
 export const isRawExtract = (sheets) =>
@@ -66,4 +67,57 @@ export function replayScans(rows, template, config) {
   if (data.evidence.length !== rows.length - 1)
     throw Error("Some scans could not be assigned to the workbook.");
   return { ...data, fromCSV: true };
+}
+
+// A standalone A–G report has the repeated headers from Froneri, without the
+// schedule or computed columns of a completed register. Use only raw punches.
+// IDs on the block cover adjacent context dates whose column A is blank.
+export function readBiometricReport(sheets) {
+  if (sheets.length !== 1) return null;
+  const { rows } = sheets[0];
+  const text = (v) => String(v ?? "").trim();
+  if (!rows.some(reportHeader) || rows.some((r) => r?.slice(7).some(text)))
+    return null;
+  const scans = [["Employee ID", "Timestamp"]],
+    lines = [null];
+  let id = "";
+  const ids = new Set();
+  rows.forEach((r, i) => {
+    if (!r) return;
+    const line = i + 1;
+    if (reportHeader(r)) {
+      id = text(rows[i - 5]?.[0]);
+      if (!id || ids.has(id))
+        throw Error(
+          "Missing or repeated employee ID five rows above RAWLOGS row " +
+            line +
+            ".",
+        );
+      ids.add(id);
+      return;
+    }
+    const dated = r[1] instanceof Date || /^\d{4}-\d\d-\d\d$/.test(text(r[1]));
+    if (!dated) {
+      if (text(r[6]) || (text(r[0]) && !reportHeader(rows[i + 5])))
+        throw Error(
+          "Check the employee block or date on report row " +
+            line +
+            ". Use Excel dates or YYYY-MM-DD.",
+        );
+      return;
+    }
+    if (!id || (text(r[0]) && text(r[0]) !== id))
+      throw Error("Check the employee ID on report row " + line + ".");
+    const date = day(r[1], "MDY");
+    for (const time of scanTokens(r[6])) {
+      if (!/^([01]?\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(time))
+        throw Error("Invalid RAWLOGS time on report row " + line + ".");
+      scans.push([id, date + " " + time]);
+      lines.push(line);
+      if (scans.length > 10001)
+        throw Error("Split the report into batches of up to 10,000 scans.");
+    }
+  });
+  if (scans.length === 1) throw Error("No punches found in RAWLOGS column G.");
+  return { scans, lines };
 }

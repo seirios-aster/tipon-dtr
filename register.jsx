@@ -1,3 +1,4 @@
+import { breakOverlap } from "./pay.mjs";
 import { ReviewTotals } from "./ReviewTotals.jsx";
 import "./register.css";
 import { rawCSV } from "./rawlogs.mjs";
@@ -56,12 +57,7 @@ function simulate(r, policy, approved) {
   const minutes = policy[r.span];
   if (!clearRow(r) || minutes == null || minutes === "") return r;
   const unpaid = Number(minutes);
-  // All minute offsets are relative to the scheduled work date, including overnight shifts.
-  const mid = r.a + Math.floor((r.span - unpaid) / 2);
-  const deduction = Math.max(
-    0,
-    Math.min(mid + unpaid, r.rawEnd) - Math.max(mid, r.rawStart),
-  );
+  const deduction = breakOverlap(r, unpaid);
   const net = Math.max(0, r.rawRegular - deduction);
   const otOK = approved[r.line] ? r.rawOT : 0;
   return { ...r, unpaid, deduction, net, otOK, total: net + otOK };

@@ -1,3 +1,4 @@
+import { paySheet, payNotes, validDailyRate } from "./pay.mjs";
 import { clock, day } from "./excel.mjs";
 import { matchScans } from "./comparison.mjs";
 import { stamp } from "./hours.mjs";
@@ -61,8 +62,7 @@ export function readMaster(sheets, client) {
       throw Error("Missing name or missing or duplicate employee ID.");
     if (text(get("client")).toLowerCase() !== client.toLowerCase())
       throw Error("Client does not match the selected client.");
-    // Rates are reference data only. A misformatted rate must not prevent
-    // attendance review or turn an Excel date into a peso amount.
+    // Invalid rates must not block attendance or turn dates into peso amounts.
     const rawRate = get("daily rate (php)");
     const rate =
       typeof rawRate === "number"
@@ -70,9 +70,7 @@ export function readMaster(sheets, client) {
         : rawRate instanceof Date && Number.isFinite(rawRate.getTime())
           ? rawRate.toISOString().slice(0, 10)
           : text(rawRate);
-    const invalidRate =
-      rate !== "" &&
-      (!/^\d+(\.\d+)?$/.test(String(rate)) || !Number.isFinite(Number(rate)));
+    const invalidRate = rate !== "" && !validDailyRate(rate);
     people.set(id, {
       name,
       position: text(get("position")),
@@ -138,7 +136,7 @@ export function readMaster(sheets, client) {
   return { people, days, entries };
 }
 
-export function processMaster(logs, master, config) {
+export function processMaster(logs, master, config, sourceLines) {
   const { days, people } = master;
   const from = config.range.from || days[0],
     to = config.range.to || days.at(-1);
@@ -151,20 +149,19 @@ export function processMaster(logs, master, config) {
   const evidence = [];
   logs.forEach((row, i) => {
     if (!i) return;
+    const line = sourceLines?.[i] ?? i + 1;
     const id = text(row[0]),
       value = row[1];
     if (!people.has(id))
       throw Error(
-        "Unknown employee ID on scan row " +
-          (i + 1) +
-          ". Check the master file.",
+        "Unknown employee ID on scan row " + line + ". Check the master file.",
       );
     if (
       row.length !== 2 ||
       (!(value instanceof Date) &&
         !/^\d{4}-\d\d-\d\d[ T]\d{1,2}:\d\d(:\d\d)?$/.test(text(value)))
     )
-      throw Error("Use YYYY-MM-DD HH:MM:SS on scan row " + (i + 1) + ".");
+      throw Error("Use YYYY-MM-DD HH:MM:SS on scan row " + line + ".");
     const date = day(value, "MDY");
     if (
       stamp(date) < stamp(days[0], -1440 * 2) ||
@@ -172,10 +169,10 @@ export function processMaster(logs, master, config) {
     )
       throw Error(
         "Scan row " +
-          (i + 1) +
+          line +
           " falls outside the master period and its adjacent dates.",
       );
-    evidence.push({ section: id, date, clock: clock(value), line: i + 1 });
+    evidence.push({ section: id, date, clock: clock(value), line });
   });
   if (!evidence.length) throw Error("No biometric scans found.");
   matchScans(entries, evidence, config.otStep);
@@ -190,13 +187,14 @@ export function processMaster(logs, master, config) {
     scans,
     from,
     to,
+    people,
     imported: evidence.length,
     employees: people.size,
     days: days.filter((d) => d >= from && d <= to).length,
   };
 }
 
-export function masterReport(data, config, approved) {
+export function masterReport(data, config, approved, pay) {
   const people = new Map();
   const detail = [
     [
@@ -263,6 +261,7 @@ export function masterReport(data, config, approved) {
       ],
       ...people.values(),
     ],
+    ...(pay ? { "Gross estimate": paySheet(pay.items) } : {}),
     "Daily records": detail,
     "Scan evidence": [
       [
@@ -296,16 +295,29 @@ export function masterReport(data, config, approved) {
         "Regular time",
         "Shift overlap before break deductions. Held shifts have no calculated hours.",
       ],
+      ["Overtime", "Only approved post-shift OT counts."],
       [
-        "Overtime",
-        "Only approved post-shift OT counts. All durations are in minutes.",
+        "Units",
+        "Summary durations use elapsed hours and minutes. Daily records use minutes.",
       ],
+      ...(pay ? payNotes(pay.rules) : []),
     ],
   };
 }
+export function needsAttention(r, grace) {
+  return Boolean(
+    r.hold || r.note || r.rawOT || r.rawLate > grace || r.rawEarly > 0,
+  );
+}
+
 export function statusFor(r, grace) {
   if (!r.paired) return r.hold || r.note || r.remark || "No schedule";
-  return [r.rawLate > grace ? "Late" : "On time", r.note]
+  const late = r.rawLate > grace;
+  return [
+    late ? "Late" : !r.rawEarly && "On time",
+    r.rawEarly > 0 && "Early exit",
+    r.note,
+  ]
     .filter(Boolean)
     .join(" · ");
 }

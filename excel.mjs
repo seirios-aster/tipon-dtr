@@ -131,11 +131,28 @@ function value(c) {
     return String(v).padStart(c.numFmt.length, "0");
   return typeof v === "object" ? c.text : v;
 }
+export function reportHeader(row) {
+  const label = (v) =>
+    String(v ?? "")
+      .trim()
+      .toUpperCase()
+      .replace(/\s+/g, "");
+  return (
+    label(row?.[1]) === "DATE" &&
+    label(row[3]) === "TIMEIN" &&
+    label(row[4]) === "TIMEOUT" &&
+    label(row[6]) === "RAWLOGS"
+  );
+}
 export async function readBook(file) {
   if (!file || file.size > 10000000)
     throw Error("Select a workbook under 10 MB.");
   if (/\.csv$/i.test(file.name)) {
-    const result = Papa.parse(await file.text(), { skipEmptyLines: "greedy" });
+    const csv = await file.text();
+    let result = Papa.parse(csv, { skipEmptyLines: "greedy" });
+    // Froneri locates the block ID by row offset. Preserve blank spacer rows.
+    if (result.data.some(reportHeader))
+      result = Papa.parse(csv, { delimiter: result.meta.delimiter });
     if (result.errors.length)
       throw Error("Invalid CSV. Check delimiters and quotes.");
     return [{ name: "CSV", rows: result.data }];
@@ -286,15 +303,53 @@ export function convert(rows, header, map, daily, order) {
     ...scans,
   ]);
 }
-export async function saveBook(name, sheets) {
+export async function buildBook(sheets) {
   const book = await workbook();
   for (const [title, rows] of Object.entries(sheets)) {
+    const summary = title === "Summary" || title === "Gross estimate";
     const sheet = book.addWorksheet(title, {
-      views: [{ state: "frozen", ySplit: 1 }],
+      views: [{ state: "frozen", ySplit: 1, xSplit: summary ? 1 : 0 }],
     });
     sheet.addRows(rows);
     sheet.columns.forEach((col, i) => {
-      col.width = Math.max(19, String(rows[0][i]).length + 5);
+      const header = String(rows[0][i]);
+      if (summary && /\bmin\b/.test(header)) {
+        sheet.getCell(1, i + 1).value = header.replace(" min", "");
+        col.eachCell((cell, n) => {
+          if (n === 1 || typeof cell.value !== "number") return;
+          // Excel stores elapsed time in days. [h] preserves cutoff totals over 24h.
+          cell.value /= 1440;
+          cell.numFmt = '[h]"h "mm"m"';
+        });
+      }
+      if (title === "Gross estimate" && header.endsWith("(PHP)")) {
+        col.eachCell((cell, n) => {
+          if (n === 1) return;
+          cell.numFmt = '"₱"#,##0.00';
+          if (header.startsWith("Gross"))
+            cell.font = { bold: true, color: { argb: "FF1054AD" } };
+        });
+      }
+      col.width = Math.max(19, header.length + 6);
+      if (summary && header === "Name") col.width = 40;
+      if (summary && header === "Review status") col.width = 49;
+      if (title === "Rules") col.width = i ? 88 : 28;
+      if (
+        (summary && ["Name", "Review status"].includes(header)) ||
+        title === "Rules"
+      ) {
+        col.eachCell((cell, n) => {
+          if (n === 1) return;
+          cell.alignment = { wrapText: true, vertical: "middle" };
+          const row = sheet.getRow(n);
+          row.height = Math.max(
+            row.height || 19,
+            18 * Math.ceil(String(cell.value).length / (col.width - 8)),
+          );
+          if (header === "Review status" && cell.value !== "Estimated")
+            cell.font = { color: { argb: "FF9A410A" } };
+        });
+      }
     });
     sheet.getRow(1).eachCell((c) => {
       c.fill = {
@@ -307,6 +362,11 @@ export async function saveBook(name, sheets) {
     sheet.getRow(1).height = 24;
     sheet.autoFilter = { from: "A1", to: { row: 1, column: rows[0].length } };
   }
+  return book;
+}
+
+export async function saveBook(name, sheets) {
+  const book = await buildBook(sheets);
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([await book.xlsx.writeBuffer()]));
   a.download = name + ".xlsx";

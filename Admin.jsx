@@ -1,3 +1,4 @@
+import { validDailyRate } from "./pay.mjs";
 import React, { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -51,8 +52,10 @@ function EmployeeEditor({ master, client, id, range, save, close }) {
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors, isDirty },
   } = useForm({ resolver: zodResolver(profile), defaultValues: initial });
+  const dailyRate = watch("rate").trim();
   function submit(values) {
     try {
       save(saveEmployee(master, client, id, values));
@@ -118,6 +121,11 @@ function EmployeeEditor({ master, client, id, range, save, close }) {
               <label>
                 Daily rate (PHP)
                 <input inputMode="decimal" {...register("rate")} />
+                {dailyRate && !validDailyRate(dailyRate) && !errors.rate && (
+                  <small role="status">
+                    Estimates need a positive rate with up to two decimals.
+                  </small>
+                )}
                 {errors.rate && (
                   <small role="alert">{errors.rate.message}</small>
                 )}

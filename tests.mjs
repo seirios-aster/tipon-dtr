@@ -932,3 +932,257 @@ test("Unexpected date in a rate cell stays out of calculations and is flagged in
   assert.equal(person.check, "Verify rate");
   assert.equal(processMaster(punches, master, setup).rows[0].rawRegular, 480);
 });
+
+import { buildBook } from "./excel.mjs";
+import { estimatePay, exampleRules, paySchema, breakOverlap } from "./pay.mjs";
+
+test("Excel Summary stores elapsed time over 24h, including zero, without changing raw detail or shift counts", async () => {
+  const rows = [
+    ["Employee ID", "Shifts", "Regular min", "Approved OT min", "Total min"],
+    ["007", 12, 6480, 0, 6485],
+  ];
+  const book = await buildBook({ Summary: rows, Daily: rows });
+  const summary = book.getWorksheet("Summary");
+  assert.equal(summary.getCell("A2").value, "007");
+  assert.equal(summary.getCell("B2").value, 12);
+  assert.equal(summary.getCell("C1").value, "Regular");
+  assert.equal(summary.getCell("C2").value, 4.5);
+  assert.equal(summary.getCell("D2").value, 0);
+  assert.equal(summary.getCell("E2").value, 6485 / 1440);
+  assert.equal(summary.getCell("D2").numFmt, '[h]"h "mm"m"');
+  assert.equal(book.getWorksheet("Daily").getCell("C2").value, 6480);
+  assert.equal(rows[1][2], 6480);
+  const zip = await JSZip.loadAsync(await book.xlsx.writeBuffer());
+  assert.match(
+    await zip.file("xl/worksheets/sheet1.xml").async("string"),
+    /<c r="C2"[^>]*><v>4\.5<\/v>/,
+  );
+});
+
+test("Gross estimate uses paired shift overlap and only approved OT, rounding at the cutoff", async () => {
+  const data = processMaster(
+    punches,
+    readMaster(masterFixture(), "Froneri"),
+    setup,
+  );
+  data.people.get("001").rate = 700;
+  data.people.get("002").rate = 800;
+  const overnight = data.rows[0];
+  assert.equal(estimatePay(data, new Set(), exampleRules)[0].gross, 700);
+  assert.equal(
+    estimatePay(data, new Set([overnight.line]), {
+      ...exampleRules,
+      shortBreak: 30,
+      multiplier: 1.5,
+      hours: 7.5,
+    })[0].gross,
+    770,
+  );
+  data.rows = Array.from({ length: 12 }, (_, i) => ({
+    ...overnight,
+    line: i + 1,
+    span: 540,
+    rawRegular: 540,
+    rawOT: i < 10 ? 30 : 0,
+    rawEnd: overnight.a + 570,
+  }));
+  data.rows.push({
+    ...data.rows[0],
+    line: 13,
+    paired: false,
+    rawOT: null,
+    rawRegular: null,
+    hold: "Missing in",
+  });
+  const approved = new Set(data.rows.map((r) => r.line));
+  const [r] = estimatePay(data, approved, exampleRules);
+  assert.equal(r.regular, 5760);
+  assert.equal(r.breaks, 720);
+  assert.equal(r.ot, 300);
+  assert.equal(r.base, 8400);
+  assert.equal(r.extra, 546.88);
+  assert.equal(r.gross, 8946.88);
+  assert.match(r.status, /1 held/);
+  assert.equal(estimatePay(data, new Set(), exampleRules)[0].gross, 8400);
+  const normal = masterReport(data, setup, approved);
+  assert.equal(normal["Gross estimate"], undefined);
+  assert.ok(!JSON.stringify(normal).includes("700"));
+  const withPay = masterReport(data, setup, approved, {
+    rules: exampleRules,
+    items: [r],
+  });
+  assert.deepEqual(withPay.Summary, normal.Summary);
+  const book = await buildBook(withPay);
+  assert.equal(book.getWorksheet("Summary").getCell("F2").value, 4.5);
+  assert.equal(book.getWorksheet("Daily records").getCell("M2").value, 540);
+  const pay = book.getWorksheet("Gross estimate");
+  assert.equal(pay.getCell("E2").value, 4);
+  assert.equal(pay.getCell("I2").value, 8946.88);
+  assert.match(pay.getCell("I2").numFmt, /₱/);
+});
+
+test("Invalid rates, flags and missing pairs have blank pay, dates and scan warnings stay visible", () => {
+  const data = processMaster(
+    punches,
+    readMaster(masterFixture(), "Froneri"),
+    setup,
+  );
+  const person = data.people.get("001");
+  data.people.get("002").rate = 800;
+  for (const rate of [
+    "",
+    0,
+    -1,
+    Infinity,
+    "2026-01-01",
+    "1e2",
+    "700.001",
+    null,
+  ]) {
+    person.rate = rate;
+    const [a, b] = estimatePay(data, new Set(), exampleRules);
+    assert.equal(a.gross, null);
+    assert.match(a.status, /Verify daily rate/);
+    assert.equal(b.gross, null);
+    assert.match(b.status, /No paired shifts/);
+  }
+  person.rate = "725.25";
+  person.check = "Review";
+  data.days = 0;
+  data.rows[0].note = "Repeated minute";
+  const [a] = estimatePay(data, new Set(), exampleRules);
+  assert.equal(a.gross, null);
+  assert.match(a.status, /Missing dates/);
+  assert.match(a.status, /Check scans/);
+  person.check = "";
+  assert.equal(estimatePay(data, new Set(), exampleRules)[0].gross, 725.25);
+});
+
+test("Break overlap respects actual attendance and validation rejects invalid pay settings", () => {
+  const shift = {
+    a: 1320,
+    span: 540,
+    scheduled: true,
+    rawStart: 1320,
+    rawEnd: 1580,
+  };
+  assert.equal(breakOverlap(shift, 60), 20);
+  assert.equal(breakOverlap({ ...shift, rawEnd: 1559 }, 60), 0);
+  const schema = paySchema([shift, { scheduled: true, span: 120 }]);
+  assert.ok(schema.safeParse(exampleRules).success);
+  for (const change of [
+    { hours: NaN },
+    { hours: 0 },
+    { hours: 24.1 },
+    { multiplier: 0.8 },
+    { shortBreak: -1 },
+    { shortBreak: 120 },
+    { longBreak: 540 },
+    { longBreak: 0.1 },
+  ]) {
+    assert.ok(!schema.safeParse({ ...exampleRules, ...change }).success);
+  }
+});
+
+import { readBiometricReport } from "./rawlogs.mjs";
+
+test("Standalone A–G report uses raw times only and retains row references across overnight dates", () => {
+  const rows = [
+    ["001"],
+    [],
+    [],
+    [],
+    [],
+    ["", "Date", "Day", "Time In", "Time Out", "Regular", "RAWLOGS"],
+    [
+      "001",
+      new Date("2025-02-03T00:00Z"),
+      "Mon",
+      "01:00",
+      "02:00",
+      1,
+      "21:59:27",
+    ],
+    ["", "2025-02-04", "Tue", "", "", "", "06:51:16 06:51:16"],
+    ["002"],
+    [],
+    [],
+    [],
+    [],
+    ["", "Date", "Day", "Time In", "Time Out", "Regular", "RAWLOGS"],
+    ["002", "2025-02-03", "Mon", "", "", "", "08:12 17:00"],
+  ];
+  const read = () => readBiometricReport([{ name: "ALL", rows }]);
+  const { scans, lines } = read();
+  const data = processMaster(
+    scans,
+    readMaster(masterFixture(), "Froneri"),
+    setup,
+    lines,
+  );
+  assert.equal(data.imported, 5);
+  assert.deepEqual(
+    data.scans.map((r) => r.line),
+    [7, 8, 8, 15, 15],
+  );
+  assert.equal(data.rows[0].rawRegular, 480);
+  assert.equal(data.rows[0].rawOT, 30);
+  assert.match(data.rows[0].note, /Repeated minute/);
+  assert.equal(data.rows[1].rawRegular, 528);
+  rows[6][8] = "22:00";
+  assert.equal(read(), null);
+  rows[6].length = 7;
+  rows[6][0] = "002";
+  assert.throws(read, /employee ID/);
+  rows[6][0] = "001";
+  rows[6][6] = "28:31";
+  assert.throws(read, /time on report row 7/);
+  rows[6][6] = "21:00";
+  rows[6][1] = "02/03/25";
+  assert.throws(read, /date on report row 7/);
+  rows[0] = [];
+  assert.throws(read, /employee ID/);
+});
+
+test("Unassigned punches are flagged in gross estimates, and unsupported rates are marked in Admin", () => {
+  const fixture = masterFixture();
+  fixture[0].rows[0].push("Daily rate (PHP)");
+  fixture[0].rows[1].push(700);
+  fixture[0].rows[2].push(700.001);
+  const master = readMaster(fixture, "Froneri");
+  assert.equal(master.people.get("002").check, "Verify rate");
+  const data = processMaster(
+    [...punches, ["001", "2025-02-04 20:00"]],
+    master,
+    { ...setup, range: {} },
+  );
+  const [item] = estimatePay(data, new Set(), exampleRules);
+  assert.equal(item.gross, 700);
+  assert.match(item.status, /Check scans/);
+});
+
+import { needsAttention, statusFor } from "./master.mjs";
+test("Review includes early exits and late starts beyond grace even without OT", () => {
+  const r = { paired: true, rawLate: 5, rawEarly: 0, rawOT: 0 };
+  assert.equal(needsAttention(r, 5), false);
+  assert.equal(needsAttention(r, 4), true);
+  assert.equal(needsAttention({ ...r, rawEarly: 2 }, 5), true);
+  assert.equal(statusFor({ ...r, rawEarly: 2 }, 5), "Early exit");
+  assert.equal(statusFor({ ...r, rawEarly: 2 }, 0), "Late · Early exit");
+});
+
+test("Repeated headers preserve blank CSV rows for block ID offsets and scan references", async () => {
+  const csv = [
+    "001,Sample,,,,,",
+    ",,,,,,",
+    ",,,,,,",
+    ",,,,,,",
+    ",,,,,,",
+    ",DATE,DAY,TIME IN,TIME OUT,REGULAR,RAWLOGS",
+    ",2025-02-03,Mon,,,,09:15 17:00",
+  ].join("\n");
+  const sheets = await readBook({ name: "report.csv", text: async () => csv });
+  const { scans, lines } = readBiometricReport(sheets);
+  assert.equal(scans[1][0], "001");
+  assert.deepEqual(lines, [null, 7, 7]);
+});

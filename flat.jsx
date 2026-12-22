@@ -364,6 +364,10 @@ async function exportRows(rows, config, from, to, sheet, period, anchor) {
         ["Field", "Value"],
         ["Client", config.name],
         ["Period", period],
+        [
+          "Units",
+          "Summary durations use elapsed hours and minutes. Daily records use minutes.",
+        ],
         ["Cycle anchor", ["Weekly", "Biweekly"].includes(period) ? anchor : ""],
         ["Worksheet", sheet],
         ["From", from],
