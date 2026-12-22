@@ -102,63 +102,147 @@
 }
 .staff-home nav {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 18px;
+  gap: clamp(8px, 2vw, 24px);
+  border-bottom: 1px solid #d1ddec;
+  margin-bottom: 22px;
 }
-.staff-home button[aria-pressed="true"] {
-  color: #064eaf;
-  background: #e1edff;
-  border-color: #8fb7fa;
+.staff-home nav button {
+  background: transparent;
+  border: none;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  margin-bottom: -1px;
+  padding: 0 10px 10px;
+  color: var(--muted);
+}
+.staff-home nav button[aria-pressed="true"] {
+  color: var(--blue);
+  border-bottom-color: var(--blue);
 }
 .staff-grid {
   display: grid;
-  grid-template-columns: minmax(260px, 30%) minmax(0, 1fr);
+  grid-template-columns: minmax(296px, 30%) minmax(0, 1fr);
   gap: 20px;
   align-items: start;
 }
 .staff-grid .card {
   min-width: 0;
-  padding: 25px;
+  margin: 0;
+  padding: 24px;
 }
-.staff-client,
-.staff-period {
-  display: flex;
+.staff-grid .staff-clients {
+  padding: 18px;
+}
+.staff-clients .line {
+  padding-inline: 4px;
+  min-height: 38px;
+}
+.staff-clients .mg-search {
+  margin-top: 14px;
+  min-width: 0;
+  max-width: none;
+}
+.staff-list {
+  position: relative;
+  margin-top: 12px;
+  max-height: min(52vh, 540px);
+  overflow: auto;
+  padding: 5px;
+  margin-inline: -5px;
+  display: grid;
+  gap: 4px;
+}
+.staff-list:empty {
+  display: none;
+}
+.staff-client {
   width: 100%;
-  justify-content: space-between;
+  padding: 12px;
+  justify-content: start;
+  gap: 12px;
+  border-color: transparent;
   text-align: left;
-  margin: 8px 0;
   overflow-wrap: anywhere;
 }
-.staff-period {
-  padding: 17px;
-  margin-top: 15px;
+.staff-client svg {
+  color: #647995;
+}
+.staff-client span,
+.staff-period span {
+  flex: 1;
+  min-width: 0;
+}
+.staff-client[aria-pressed="true"],
+.staff-person button[aria-pressed="true"] {
+  color: #094dac;
+  background: #eaf2ff;
+  border-color: #cfe0ff;
+}
+.staff-client[aria-pressed="true"] svg {
+  color: var(--blue);
+}
+.staff-subhead {
+  font-size: 14px;
+  margin: 24px 0 14px;
+}
+.staff-period,
+.staff-empty {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 15px;
+  margin-top: 10px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.staff-empty {
+  margin-top: 24px;
+  background: #f7f9fd;
+  border: 1px dashed #cbd9eb;
+  border-radius: 12px;
+}
+.staff-empty p {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+.staff-period svg:first-child,
+.staff-empty svg,
+.staff-add h2 svg {
+  width: 38px;
+  height: 38px;
+  padding: 9px;
+  background: #eaf2ff;
+  color: var(--blue);
+  border-radius: 10px;
 }
 .staff-period em {
   font-size: 12px;
   margin-top: 5px;
 }
-.staff-person,
-.staff-add {
+.staff-person {
   display: flex;
   gap: 12px;
   flex-wrap: wrap;
-  align-items: end;
+  align-items: center;
   border-top: 1px solid var(--line);
-  padding-top: 18px;
-  margin-top: 16px;
+  padding-top: 20px;
+  margin-top: 20px;
 }
-.staff-add label,
 .staff-person span {
   flex: 1;
   min-width: min(100%, 170px);
   overflow-wrap: anywhere;
 }
-.staff-person {
-  align-items: center;
+.staff-add {
+  width: min(440px, 93%);
 }
-.staff-add input {
-  width: 100%;
+.staff-add form {
+  padding-top: 2px;
+}
+.staff-add .dialog-actions {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
 }
 .staff-home .bar {
   justify-content: start;
@@ -272,25 +356,42 @@
   line-height: 1.55;
   margin-bottom: 0;
 }
-.staff-add {
-  gap: var(--field-gap);
-  padding-top: 20px;
-  margin-top: 20px;
-}
-.staff-add small[role="alert"] {
-  flex-basis: 100%;
-  margin-top: -8px;
-}
-.staff-person {
-  padding-top: 20px;
-  margin-top: 20px;
+@media (max-width: 780px) {
+  .staff-list {
+    max-height: 164px;
+  }
+  .staff-home main {
+    padding-top: 18px;
+  }
+  .staff-grid {
+    gap: 14px;
+  }
+  .staff-grid .card {
+    padding: 16px;
+  }
+  .staff-home nav button {
+    padding: 0 4px 8px;
+  }
 }
 @media (max-width: 600px) {
-  .staff-add button,
-  .staff-add label {
-    flex-basis: 100%;
-  }
   .staff-panel form {
     padding: 24px 20px;
+  }
+  .staff-empty {
+    align-items: flex-start;
+  }
+  .staff-home .mg-welcome {
+    padding: 18px;
+    margin-bottom: 16px;
+  }
+  .staff-home .mg-welcome h1 {
+    font-size: 24px;
+    margin: 8px 0;
+  }
+  .staff-home .mg-welcome p {
+    font-size: 13px;
+  }
+  .staff-home nav {
+    margin-bottom: 14px;
   }
 }

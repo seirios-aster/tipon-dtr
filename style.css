@@ -128,7 +128,10 @@ button.primary {
   min-height: 45px;
   font-weight: 610;
   padding: 0 20px;
-  box-shadow: 0 2px 3px #0f54be20;
+  background-image: linear-gradient(#ffffff0e, transparent);
+  box-shadow:
+    inset 0 1px 0 #ffffff2b,
+    0 2px 4px #0f54be24;
 }
 button.primary:hover:not(:disabled) {
   background: #0948ad;
@@ -1217,7 +1220,7 @@ tr:last-child td {
   min-height: 38px;
   max-width: 210px;
   font-weight: 640;
-  padding: 4px 10px;
+  padding: 4px 38px 4px 10px;
   color: #132f57;
 }
 .mg-client-picker select:focus-visible {
@@ -1260,7 +1263,9 @@ tr:last-child td {
   min-width: 0;
   background: #fff;
   border: 1px solid var(--mg-border);
-  box-shadow: 0 2px 4px #16315205;
+  box-shadow:
+    0 1px 2px #16315208,
+    0 6px 18px #16315204;
   border-radius: 16px;
 }
 .mg-main .card {
@@ -1358,10 +1363,11 @@ tr:last-child td {
   min-width: min(230px, 100%);
 }
 .mg-search input {
-  padding-left: 38px;
+  padding-left: 40px;
   width: 100%;
 }
 .mg-search svg {
+  pointer-events: none;
   position: absolute;
   top: 13px;
   left: 12px;
@@ -1668,6 +1674,9 @@ tr:last-child td {
 /* Shared field rhythm in staff, demo, and offline forms. */
 :root {
   --control-h: 44px;
+  --field-bg: #f8fafd;
+  --field-line: #cbd6e4;
+  --focus-halo: 0 0 0 4px #1864dc1a;
   --field-gap: 16px;
   --section-gap: 24px;
 }
@@ -1684,16 +1693,17 @@ textarea {
   min-height: var(--control-h);
   max-width: 100%;
   color: #122b4b;
-  background-color: white;
-  border: 1px solid #c5d3e5;
-  border-radius: 10px;
+  background-color: var(--field-bg);
+  border: 1px solid var(--field-line);
+  border-radius: 11px;
   font:
     450 14px/1.4 Inter,
     system-ui,
     sans-serif;
   letter-spacing: -0.01em;
-  box-shadow: 0 1px 2px #123b7008;
+  box-shadow: inset 0 1px 2px #122b4b04;
   transition:
+    background-color 0.15s,
     border-color 0.15s,
     box-shadow 0.15s;
 }
@@ -1711,7 +1721,8 @@ textarea {
     select,
     textarea
   ):enabled:hover {
-  border-color: #91aacb;
+  background-color: white;
+  border-color: #829dbc;
 }
 :is(
     input:not([type="checkbox"], [type="radio"], [type="file"]),
@@ -1719,7 +1730,8 @@ textarea {
     textarea
   ):enabled:focus {
   border-color: var(--blue);
-  box-shadow: 0 0 0 3px #176cf41c;
+  background-color: white;
+  box-shadow: var(--focus-halo);
   outline: 2px solid transparent;
 }
 :is(
@@ -1729,7 +1741,7 @@ textarea {
 ):disabled,
 input[readonly]:not([type="checkbox"]) {
   color: #475d78;
-  background-color: #f3f6fa;
+  background-color: #edf2f8;
   border-color: #dbe3ed;
   box-shadow: none;
   opacity: 1;
@@ -1740,7 +1752,8 @@ input[readonly]:not([type="checkbox"]) {
 label:has(> small[role="alert"]) > :is(input, select),
 :is(input, textarea, select)[aria-invalid="true"]:enabled {
   border-color: #c24132;
-  box-shadow: 0 0 0 2px #dc262611;
+  background-color: #fff9f8;
+  box-shadow: 0 0 0 3px #dc262611;
 }
 small[role="alert"] {
   font-size: 12px;
@@ -1914,6 +1927,9 @@ form button.primary,
   margin-top: 7px;
 }
 .daily-filters button {
+  background-color: var(--field-bg);
+  border: 1px solid var(--field-line);
+  border-radius: 11px;
   padding: 8px 13px;
   justify-content: space-between;
 }
@@ -1967,5 +1983,140 @@ form button.primary,
   }
   .modal .correction-times {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Native selection and keyboard behavior, with a styled picker where supported. */
+select:not([multiple]) {
+  appearance: none;
+  padding-inline-end: 38px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23435974' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 8 5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 18px;
+  text-overflow: ellipsis;
+}
+select:has(option:checked[hidden]) {
+  color: #536780;
+}
+@supports (appearance: base-select) {
+  select:not([multiple], :where(.mg-client-picker select)),
+  select:not([multiple], :where(.mg-client-picker select))::picker(select) {
+    appearance: base-select;
+  }
+  select:not([multiple], :where(.mg-client-picker select)) {
+    background-image: none;
+    padding-inline-end: 14px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  select::picker-icon {
+    content: "";
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border: solid #435974;
+    border-width: 0 1.8px 1.8px 0;
+    transform: translateY(-2px) rotate(45deg);
+    margin-inline: 3px;
+  }
+  select:open::picker-icon {
+    transform: translateY(2px) rotate(225deg);
+  }
+  select::picker(select) {
+    margin-block: 6px;
+    padding: 5px;
+    border: 1px solid #d5dfeb;
+    border-radius: 13px;
+    background: #fff;
+    box-shadow:
+      0 14px 36px #1030591f,
+      0 2px 6px #1030590d;
+    max-height: min(340px, 48dvh);
+    max-width: calc(100vw - 20px);
+    overscroll-behavior: contain;
+    scroll-padding: 5px;
+  }
+  select option:not([hidden]) {
+    font:
+      470 14px/1.45 Inter,
+      system-ui,
+      sans-serif;
+    color: #263d5b;
+    border-radius: 8px;
+    padding: 10px 12px;
+    min-height: 40px;
+    gap: 12px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    align-items: center;
+    cursor: pointer;
+  }
+  select option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+    color: var(--blue);
+  }
+  select option:checked {
+    color: #074aac;
+    background: #eaf2ff;
+    font-weight: 620;
+  }
+  select option:enabled:hover {
+    background: #f0f5fc;
+    color: #074aac;
+  }
+  select option:focus-visible {
+    outline: 2px solid #5488dc;
+    outline-offset: -2px;
+  }
+  select option:disabled {
+    color: #68788c;
+    cursor: default;
+  }
+}
+@media (forced-colors: active) {
+  select:not([multiple]) {
+    appearance: auto;
+    background-image: none;
+    padding-inline-end: 8px;
+  }
+}
+input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.7;
+}
+input[readonly]::-webkit-calendar-picker-indicator {
+  cursor: default;
+}
+.client-create {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-block: 20px 12px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.client-create label {
+  flex: 1 1 175px;
+}
+.client-create button {
+  min-height: var(--control-h);
+}
+.client-create small {
+  flex-basis: 100%;
+}
+@media (max-width: 600px) {
+  input:not([type="checkbox"], [type="radio"], [type="file"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  .client-create button {
+    flex: 1 0 auto;
   }
 }

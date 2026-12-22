@@ -9,6 +9,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
   ArrowRight,
   Building2,
+  Search,
+  CalendarDays,
+  X,
   Check,
   ClipboardList,
   History,
@@ -234,12 +237,19 @@ async function directory(user) {
 
 function AddRecord({ kind, add, busy }) {
   const people = kind === "Timekeeper email";
+  const [open, show] = useState(false);
+  const title = people ? "Add timekeeper" : "Add client";
+  const Icon = people ? UserRoundCog : Building2;
+  const errorId = React.useId();
   const {
     register,
+    setError,
+    setFocus,
     handleSubmit,
     reset,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm({
+    defaultValues: { value: "" },
     resolver: zodResolver(
       z.object({
         value: people
@@ -247,35 +257,98 @@ function AddRecord({ kind, add, busy }) {
           : z
               .string()
               .trim()
-              .min(1, "Enter a name.")
-              .max(60)
+              .min(1, "Enter a client name.")
+              .max(60, "Use up to 60 characters.")
               .transform((s) => s.replace(/\s+/g, " ")),
       }),
     ),
   });
+  const saving = busy || isSubmitting;
+  function change(next) {
+    if (saving) return;
+    reset();
+    show(next);
+  }
   return (
-    <form
-      className="staff-add"
-      noValidate
-      onSubmit={handleSubmit(async ({ value }) => {
-        if (await add(value)) reset();
-      })}
-    >
-      <label>
-        {kind}
-        <input
-          autoComplete="off"
-          type={people ? "email" : "text"}
-          aria-invalid={!!errors.value}
-          {...register("value")}
-        />
-      </label>
-      <button disabled={busy}>
-        <Plus />
-        {people ? "Add timekeeper" : "Add client"}
-      </button>
-      {errors.value && <small role="alert">{errors.value.message}</small>}
-    </form>
+    <Dialog.Root open={open} onOpenChange={change}>
+      <Dialog.Trigger asChild>
+        <button className="quiet" disabled={busy}>
+          <Plus />
+          {title}
+        </button>
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay className="shade" />
+        <Dialog.Content
+          className="modal staff-add"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            setFocus("value");
+          }}
+          onInteractOutside={(e) => e.preventDefault()}
+        >
+          <div className="line">
+            <Dialog.Title className="flex items-center gap-3">
+              <Icon />
+              {title}
+            </Dialog.Title>
+            <Dialog.Close asChild>
+              <button className="plain" aria-label="Close" disabled={saving}>
+                <X />
+              </button>
+            </Dialog.Close>
+          </div>
+          <Dialog.Description>
+            {people
+              ? "Use an existing verified account. Assign clients separately after adding the timekeeper. No invitation is sent."
+              : "This client will have its own employees, shifts and cutoffs."}
+          </Dialog.Description>
+          <form
+            noValidate
+            onSubmit={handleSubmit(async ({ value }) => {
+              const ok = await add(value, (message) =>
+                setError("value", { message }, { shouldFocus: true }),
+              );
+              if (ok) show(false);
+            })}
+          >
+            <label>
+              {kind}
+              <input
+                autoComplete="off"
+                readOnly={saving}
+                type={people ? "email" : "text"}
+                placeholder={
+                  people ? "name@company.com" : "Enter the company name"
+                }
+                aria-invalid={!!errors.value}
+                aria-describedby={errors.value ? errorId : undefined}
+                {...register("value")}
+              />
+            </label>
+            {errors.value && (
+              <small className="block mt-2" id={errorId} role="alert">
+                {errors.value.message}
+              </small>
+            )}
+            <div className="dialog-actions">
+              <Dialog.Close asChild>
+                <button type="button" disabled={saving}>
+                  Cancel
+                </button>
+              </Dialog.Close>
+              <button className="primary" disabled={saving}>
+                {saving
+                  ? "Adding…"
+                  : people
+                    ? "Add timekeeper"
+                    : "Create client"}
+              </button>
+            </div>
+          </form>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 
@@ -359,11 +432,26 @@ function Directory({
         ]
       : []),
   ];
-  const update = (request) => {
+  const [query, search] = useState("");
+  const list = React.useRef(null);
+  const searchable = clients.length > 5;
+  const visible = searchable
+    ? clients.filter((c) =>
+        c.name.toLowerCase().includes(query.trim().toLowerCase()),
+      )
+    : clients;
+  useEffect(() => {
+    const container = list.current;
+    const active = container?.querySelector('[aria-pressed="true"]');
+    if (active)
+      container.scrollTop =
+        active.offsetTop - (container.clientHeight - active.offsetHeight) / 2;
+  }, [client?.id, tab, searchable, query]);
+  const update = (request, onError) => {
     setRemoved("");
     return perform(async () => {
       await checked(request);
-    });
+    }, onError);
   };
   async function removeClient() {
     const ok = await update(
@@ -452,48 +540,70 @@ function Directory({
           </section>
         ) : (
           <div className="staff-grid">
-            <section className="card">
-              <h2>
-                <Building2 /> Clients
-              </h2>
-              <p>
-                {role.is_admin
-                  ? "Choose a client to manage."
-                  : "Only assigned clients are shown."}
-              </p>
-              {clients.map((c) => (
-                <button
-                  key={c.id}
-                  className="staff-client"
-                  disabled={busy}
-                  aria-pressed={client === c}
-                  onClick={() => pick(c.id)}
-                >
-                  {c.name}
-                  {client === c && <Check />}
-                </button>
-              ))}
-              {role.is_admin && (
-                <AddRecord
-                  kind="Client name"
-                  busy={busy}
-                  add={async (name) => {
-                    let added;
-                    const ok = await update(
-                      db
-                        .from("tipon_clients")
-                        .insert({ name })
-                        .select("id")
-                        .single()
-                        .then((res) => {
-                          added = res.data;
-                          return res;
-                        }),
-                    );
-                    if (ok) pick(added.id);
-                    return ok;
-                  }}
-                />
+            <section className="card staff-clients">
+              <div className="line">
+                <h2>Clients</h2>
+                {role.is_admin && (
+                  <AddRecord
+                    kind="Client name"
+                    busy={busy}
+                    add={async (name, onError) => {
+                      let added;
+                      const ok = await update(
+                        db
+                          .from("tipon_clients")
+                          .insert({ name })
+                          .select("id")
+                          .single()
+                          .then((res) => {
+                            added = res.data;
+                            return res;
+                          }),
+                        onError,
+                      );
+                      if (ok) {
+                        search("");
+                        pick(added.id);
+                      }
+                      return ok;
+                    }}
+                  />
+                )}
+              </div>
+              {searchable && (
+                <label className="mg-search">
+                  <Search />
+                  <input
+                    type="search"
+                    aria-label="Search clients"
+                    placeholder="Search clients"
+                    value={query}
+                    onChange={(e) => search(e.target.value)}
+                  />
+                </label>
+              )}
+              <div ref={list} className="staff-list">
+                {visible.map((c) => (
+                  <button
+                    key={c.id}
+                    className="staff-client"
+                    disabled={busy}
+                    aria-pressed={client === c}
+                    onClick={() => pick(c.id)}
+                  >
+                    <Building2 />
+                    <span>{c.name}</span>
+                    {client === c && <Check />}
+                  </button>
+                ))}
+              </div>
+              {searchable && !visible.length && (
+                <p>
+                  No matching clients.{" "}
+                  <button className="plain link" onClick={() => search("")}>
+                    Clear search
+                  </button>
+                </p>
               )}
             </section>
             <section className="card">
@@ -523,11 +633,19 @@ function Directory({
                   >
                     <UserRoundCog /> Employees &amp; schedules
                   </button>
-                  {!records.length && (
-                    <p>
-                      Set up your team and shifts once. For each cutoff, upload
-                      the biometric logs.
-                    </p>
+                  {!records.length ? (
+                    <div className="staff-empty">
+                      <CalendarDays />
+                      <div>
+                        <strong>No cutoffs yet</strong>
+                        <p>
+                          Set up employees and shifts, then start a new cutoff
+                          to import biometric logs.
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <h3 className="staff-subhead">Saved cutoffs</h3>
                   )}
                   {records.map((p) => (
                     <button
@@ -536,6 +654,7 @@ function Directory({
                       key={p.id}
                       onClick={() => open(client, p)}
                     >
+                      <CalendarDays />
                       <span>
                         {p.starts} – {p.ends}
                         <em>
@@ -561,7 +680,19 @@ function Directory({
                 </>
               ) : (
                 <>
-                  <h2>Access to {client.name}</h2>
+                  <div className="line">
+                    <h2>Access to {client.name}</h2>
+                    <AddRecord
+                      kind="Timekeeper email"
+                      busy={busy}
+                      add={(email, onError) =>
+                        update(
+                          db.from("tipon_staff").insert({ email }),
+                          onError,
+                        )
+                      }
+                    />
+                  </div>
                   <p>
                     Admins have access to all clients. Assigned timekeepers can
                     prepare attendance, submit corrections and track their
@@ -637,18 +768,6 @@ function Directory({
                         </div>
                       );
                     })}
-                  <AddRecord
-                    kind="Timekeeper email"
-                    busy={busy}
-                    add={(email) =>
-                      update(db.from("tipon_staff").insert({ email }))
-                    }
-                  />
-                  <p>
-                    Use the verified email of an existing Supabase Auth account.
-                    Adding a timekeeper grants no clients until you assign one.
-                    No invitation is sent.
-                  </p>
                 </>
               )}
             </section>
@@ -757,7 +876,7 @@ export function Staff({ App }) {
     setAccount(next);
     return next;
   }
-  async function perform(task) {
+  async function perform(task, onError = fail) {
     lock(true);
     fail("");
     try {
@@ -765,7 +884,7 @@ export function Staff({ App }) {
       await login(account.user);
       return true;
     } catch (e) {
-      fail(
+      onError(
         e.code === "23503"
           ? "A linked record prevents deletion. Check employees, attendance rules, cutoffs and assignments."
           : e.code === "PGRST116"

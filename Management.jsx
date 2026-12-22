@@ -94,6 +94,29 @@ function Clients({ client, clients, switchClient, locked, period }) {
           Switch clients before loading records. Clear the session to remove all
           clients and files you added.
         </p>
+        {locked ? (
+          <p>Client selection is locked while files or employees are loaded.</p>
+        ) : (
+          <form
+            className="client-create"
+            autoComplete="off"
+            onSubmit={handleSubmit(add)}
+          >
+            <label>
+              New client
+              <input
+                aria-invalid={!!errors.name}
+                placeholder="Client name"
+                {...register("name")}
+              />
+            </label>
+            <button className="quiet">
+              <Plus />
+              Add client
+            </button>
+            {errors.name && <small role="alert">{errors.name.message}</small>}
+          </form>
+        )}
         {clients.map((c) => (
           <div className="mg-client" key={c}>
             <Building2 />
@@ -107,25 +130,6 @@ function Clients({ client, clients, switchClient, locked, period }) {
             )}
           </div>
         ))}
-        {locked ? (
-          <p>Client selection is locked while files or employees are loaded.</p>
-        ) : (
-          <form
-            className="mt-6"
-            autoComplete="off"
-            onSubmit={handleSubmit(add)}
-          >
-            <label>
-              New client
-              <input placeholder="Client name" {...register("name")} />
-            </label>
-            {errors.name && <p role="alert">{errors.name.message}</p>}
-            <button className="quiet mt-3">
-              <Plus />
-              Add client
-            </button>
-          </form>
-        )}
       </div>
       <div className="card">
         <h2>{client}</h2>

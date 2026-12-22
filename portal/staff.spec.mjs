@@ -136,6 +136,8 @@ for (const admin of [true, false]) {
       await field("Work email").fill(user.email);
       await page.locator("input[name=password]").fill("fictional-test");
       await button("Sign in").click();
+      await expect(button("Employees & schedules")).toBeVisible();
+      await expect(button("Add client")).toHaveCount(admin ? 1 : 0);
       await expect(button("Access")).toHaveCount(admin ? 1 : 0);
       await expect(button("Delete client")).toHaveCount(admin ? 1 : 0);
       const back = button("Back to cutoffs");
@@ -509,6 +511,10 @@ test("Admin confirms only the selected unused client and sees linked records pro
   const user = { id: "admin", email: "admin@example.test" };
   const clients = [
     { id: "one", name: "Assigned" },
+    ...Array.from({ length: 10 }, (_, i) => ({
+      id: "group-" + i,
+      name: "Office " + i,
+    })),
     { id: "two", name: "Unused" },
   ];
   const deletes = [];
@@ -540,6 +546,12 @@ test("Admin confirms only the selected unused client and sees linked records pro
             json: { code: "23503", message: "Linked records" },
           });
         data = { id: clients.pop().id };
+      } else if (request.method() === "POST") {
+        const { name } = request.postDataJSON();
+        if (clients.some((c) => c.name === name))
+          return route.fulfill({ status: 409, json: { code: "23505" } });
+        data = { id: "created", name };
+        clients.push(data);
       } else data = clients;
     }
     await route.fulfill({ json: data });
@@ -580,4 +592,35 @@ test("Admin confirms only the selected unused client and sees linked records pro
   await expect(button("Unused")).toHaveCount(0);
   await expect(button("Assigned")).toHaveAttribute("aria-pressed", "true");
   expect(deletes).toEqual(["eq.two", "eq.two"]);
+  const trigger = button("Add client");
+  const search = page.getByLabel("Search clients");
+  await search.fill("office 9");
+  await expect(button("Office 9")).toBeVisible();
+  await expect(button("Assigned")).toHaveCount(0);
+  await trigger.click();
+  const name = page.getByLabel("Client name", { exact: true });
+  await expect(name).toBeFocused();
+  await name.fill("Discard");
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await expect(name).toHaveValue("");
+  await button("Create client").click();
+  await expect(page.getByRole("alert")).toHaveText("Enter a client name.");
+  await name.fill("Assigned");
+  await button("Create client").click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
+    "already exists",
+  );
+  await name.fill("  New   Company  ");
+  await name.press("Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(search).toHaveValue("");
+  await expect(button("New Company")).toHaveAttribute("aria-pressed", "true");
+  await expect(button("New Company")).toBeInViewport();
+  await button("Access").click();
+  await button("Add timekeeper").click();
+  await expect(page.getByLabel("Timekeeper email")).toBeFocused();
+  await button("Cancel").click();
+  await expect(button("Add timekeeper")).toBeFocused();
 });

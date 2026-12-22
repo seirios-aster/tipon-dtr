@@ -39,6 +39,15 @@ test("Demo and its admin shortcut work without a staff session or Supabase", asy
   await expect(
     page.getByRole("button", { name: "Admin", exact: true }),
   ).toBeVisible();
+  await page.getByLabel("Client", { exact: true }).selectOption("Froneri");
+  const cutoff = page.getByLabel("Cutoff", { exact: true });
+  await cutoff.focus();
+  await page.keyboard.press("Alt+ArrowDown");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(cutoff).toHaveValue("Weekly");
+  await expect(page.getByLabel("First day of cutoff")).toBeVisible();
   await page.goto("demo/#admin");
   await page.reload();
   await expect(
