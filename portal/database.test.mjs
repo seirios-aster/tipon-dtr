@@ -277,3 +277,81 @@ test("PostgreSQL enforces staff, assignment, compensation, approval and revision
   await assert.rejects(write(a, add), /Access denied/);
   await assert.rejects(review(4, approve), /Admin only/);
 });
+
+test("Member links are unique per client and stale imports cannot reassign a device", async (t) => {
+  const { db, sql, rows, login } = await database(t);
+  await sql(
+    "insert into tipon_staff(email,is_admin) values ('admin@example.test', true),('staff@example.test',false); insert into tipon_clients(name) values('Second')",
+  );
+  const [a, b] = await rows("select id from tipon_clients order by name");
+  await sql(
+    "insert into tipon_assignments values ('" +
+      a.id +
+      "','staff@example.test')",
+  );
+  const write = (client, ...pairs) =>
+    db.query("select tipon_write_roster($1,$2)", [
+      client.id,
+      JSON.stringify({ employees: pairs }),
+    ]);
+  const old = ["01", "Alex", ""],
+    linked = [...old, "009"];
+  await login(1);
+  await write(a, [null, old]);
+  await write(a, [old, linked]);
+  await write(b, [null, linked]);
+  await assert.rejects(
+    write(
+      a,
+      [null, ["02", "Sam", "", "008"]],
+      [null, ["03", "Taylor", "", "009"]],
+    ),
+    /already linked/,
+  );
+  assert.equal(
+    (await rows("select count(*)::int n from tipon_employees"))[0].n,
+    2,
+  );
+  await login(2);
+  await assert.rejects(
+    write(a, [old, ["01", "Alex", "Lead"]]),
+    /Employee changed/,
+  );
+  await assert.rejects(write(a, [linked, [...old, "002"]]), /requires admin/);
+  assert.deepEqual(
+    await rows("select tipon_roster(id)->'employees' as e from tipon_clients"),
+    [{ e: [linked] }],
+  );
+  const data = {
+    employees: [["01", "Alex", "Froneri", "", "009"]],
+    schedules: [["01", "2025-02-03", "", "", "", ""]],
+    settings: {},
+    punches: [["01", "2025-02-03 08:00:00", 2, null]],
+  };
+  const process = () =>
+    db.query("select tipon_process($1,'2025-02-03','2025-02-03',null,0,$2)", [
+      a.id,
+      JSON.stringify(data),
+    ]);
+  data.employees[0][4] = "099";
+  await assert.rejects(process(), /directory changed/);
+  data.employees[0][4] = "009";
+  await process();
+  await login(1);
+  await write(a, [linked, [...old, "010"]]);
+  const changeRate = (person) =>
+    db.query("select tipon_write_roster($1,$2)", [
+      a.id,
+      JSON.stringify({ people: [person], rates: [[null, ["01", "750", ""]]] }),
+    ]);
+  await assert.rejects(changeRate(linked), /Employee changed/);
+  await changeRate([...old, "010"]);
+  assert.equal(
+    (
+      await rows(
+        "select attendance->'employees'->0->>4 as prior from tipon_cutoffs",
+      )
+    )[0].prior,
+    "009",
+  );
+});

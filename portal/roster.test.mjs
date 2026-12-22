@@ -23,6 +23,7 @@ test("A new date reuses people and rates without carrying over another day's shi
   const edit = saveEmployee(master, "Example", "007", form);
   const { changes, next } = rosterEdit(roster, edit, true, "007");
   assert.deepEqual(changes, {
+    people: [roster.employees[0]],
     employees: [],
     rates: [],
     shifts: [[null, ["007", "2025-02-04", "22:00", "06:00", "", ""]]],
@@ -195,4 +196,117 @@ test("Employee lists need only ID and name and preserve existing shifts, positio
     () => list([...headers, "Client"], ["007", "Alex", "Other"]),
     /Client does not match/,
   );
+});
+
+import {
+  masterReport,
+  masterlistHeaders,
+  masterlistSheet,
+} from "../master.mjs";
+import { standardLog } from "../device.mjs";
+const payGroup = (...rows) =>
+  readEmployeeList(
+    [{ name: masterlistSheet, rows: [masterlistHeaders, ...rows] }],
+    "Example",
+  );
+test("Pay Group Members requires distinct, intact identifiers and preserves links through edits and legacy imports", () => {
+  const list = payGroup(["007", "0123", "Alex", "Lead", 750], [5, 5, "Taylor"]);
+  const { next } = rosterEdit(roster, list, true, null, true);
+  assert.deepEqual(next.employees[0], ["007", "Alex", "Lead", "0123"]);
+  assert.deepEqual(next.employees.at(-1), ["5", "Taylor", "", "5"]);
+  assert.deepEqual(next.rates, [["007", "750", ""]]);
+  const rateUpdate = rosterEdit(
+    next,
+    payGroup(["007", "0123", "Alex", "Lead", 800]),
+    true,
+    null,
+    true,
+  );
+  assert.deepEqual(rateUpdate.changes.people, [next.employees[0]]);
+  const old = readEmployeeList(
+    [
+      {
+        name: "Employees",
+        rows: [
+          ["Employee ID", "Name"],
+          ["007", "Alex"],
+        ],
+      },
+    ],
+    "Example",
+  );
+  assert.deepEqual(
+    rosterEdit(next, old, true, null, true).next.employees,
+    next.employees,
+  );
+  const { master } = rosterView(next, "Example");
+  const form = employeeFields(master, "007");
+  form.position = "Clerk";
+  assert.equal(
+    saveEmployee(master, "Example", "007", form).people.get("007").memberId,
+    "0123",
+  );
+  assert.throws(() => payGroup(["007", "", "Alex"]), /required/);
+  assert.throws(
+    () => payGroup([1, 2, "Alex"], [1, 3, "Taylor"]),
+    /Duplicate Biometric/,
+  );
+  assert.throws(
+    () => payGroup([1, 2, "Alex"], [3, "2", "Taylor"]),
+    /Duplicate Member/,
+  );
+  assert.throws(() => payGroup([1, 1234567890123456, "Alex"]), /as text/);
+  for (const pair of [
+    ["007", "456"],
+    ["123", "0123"],
+  ])
+    assert.throws(
+      () => rosterEdit(next, payGroup([...pair, "Name"]), true, null, true),
+      /already linked/,
+    );
+});
+test("Device matching uses Biometric No. and the original Member ID survives cutoff replay and report export", () => {
+  const client = { id: "test", name: "Example" },
+    date = "2025-02-03";
+  const { master } = rosterView(
+    { ...roster, employees: [["007", "Alex", "", "00021"]] },
+    client.name,
+  );
+  const settings = {
+    cutoff: "Custom",
+    anchor: date,
+    through: date,
+    otStep: 30,
+    grace: 0,
+  };
+  const { scans } = standardLog([
+    {
+      rows: [
+        ["Biometric No.", "Timestamp"],
+        ["007", date + " 08:00"],
+        ["007", date + " 17:00"],
+      ],
+    },
+  ]);
+  const config = { ...settings, range: { from: date, to: date } };
+  assert.throws(
+    () => processMaster([scans[0], ["00021", date + " 08:00"]], master, config),
+    /Unknown employee/,
+  );
+  const result = processMaster(scans, master, config);
+  const { p_attendance } = archive({ client, settings, master, result });
+  const restored = restore(client, {
+    starts: date,
+    ends: date,
+    attendance: p_attendance,
+    decisions: [],
+  });
+  const report = masterReport(restored.run.result, config, new Set());
+  for (const sheet of ["Summary", "Daily records", "Scan evidence"]) {
+    assert.deepEqual(report[sheet][0].slice(0, 2), [
+      "Biometric No.",
+      "Member ID",
+    ]);
+    assert.deepEqual(report[sheet][1].slice(0, 2), ["007", "00021"]);
+  }
 });

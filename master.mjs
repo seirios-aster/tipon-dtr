@@ -13,7 +13,9 @@ export function isClockLog(sheets) {
   return (
     sheets.length === 1 &&
     header?.length === 2 &&
-    text(header[0]).toLowerCase() === "employee id" &&
+    ["employee id", "biometric no.", "biometric no"].includes(
+      text(header[0]).toLowerCase(),
+    ) &&
     text(header[1]).toLowerCase() === "timestamp"
   );
 }
@@ -46,14 +48,49 @@ function minutes(v) {
   return h * 60 + m;
 }
 
-function readPeople(employees, client, list = false) {
+export const masterlistSheet = "Pay Group Members";
+export const masterlistHeaders = [
+  "Biometric No.",
+  "Member ID",
+  "Member Name",
+  "Position",
+  "Daily Rate",
+];
+
+function identifier(value, label) {
+  if (value == null || value === "") return "";
+  if (typeof value === "string") return value.trim();
+  if (
+    typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= 0 &&
+    value < 1e15
+  )
+    return String(value);
+  throw Error("Enter " + label + " as text to preserve the exact ID.");
+}
+
+function readPeople(employees, client, list = false, dual = false) {
+  const members = new Set();
   const people = new Map();
   readTable(
     employees,
-    ["employee id", "name", ...(list ? [] : ["client"])],
+    dual
+      ? ["biometric no.", "member id", "member name"]
+      : ["employee id", "name", ...(list ? [] : ["client"])],
     (get) => {
-      const id = text(get("employee id")),
-        name = text(get("name"));
+      const id = identifier(
+          get(dual ? "biometric no." : "employee id"),
+          "Biometric No.",
+        ),
+        memberId = identifier(get("member id"), "Member ID"),
+        name = text(get(dual ? "member name" : "name"));
+      if (dual && (!id || !memberId || !name))
+        throw Error("Biometric No., Member ID and Member Name are required.");
+      if (dual && people.has(id)) throw Error("Duplicate Biometric No.");
+      if (memberId && members.has(memberId))
+        throw Error("Duplicate Member ID.");
+      if (memberId) members.add(memberId);
       if (!id || !name || people.has(id))
         throw Error("Missing name or missing or duplicate employee ID.");
       if (
@@ -62,7 +99,7 @@ function readPeople(employees, client, list = false) {
       )
         throw Error("Client does not match the selected client.");
       // Invalid rates must not block attendance or turn dates into peso amounts.
-      const rawRate = get("daily rate (php)");
+      const rawRate = get(dual ? "daily rate" : "daily rate (php)");
       const rate =
         typeof rawRate === "number"
           ? rawRate
@@ -72,6 +109,7 @@ function readPeople(employees, client, list = false) {
       const invalidRate = rate !== "" && !validDailyRate(rate);
       people.set(id, {
         name,
+        ...(memberId ? { memberId } : {}),
         position: text(get("position")),
         rate,
         check: text(get("rate check")) || (invalidRate ? "Verify rate" : ""),
@@ -84,10 +122,18 @@ function readPeople(employees, client, list = false) {
 }
 
 export function readEmployeeList(sheets, client) {
-  const employees = tab(sheets, "employees");
+  const source = tab(sheets, masterlistSheet.toLowerCase());
+  const employees = source || tab(sheets, "employees");
   if (!employees || sheets.length !== 1)
-    throw Error("Choose the .xlsx employee list with one Employees sheet.");
-  return { people: readPeople(employees, client, true), days: [], entries: [] };
+    throw Error("Choose a masterlist with one Pay Group Members sheet.");
+  const dual =
+    !!source ||
+    employees.rows[0]?.some((h) => text(h).toLowerCase() === "biometric no.");
+  return {
+    people: readPeople(employees, client, true, dual),
+    days: [],
+    entries: [],
+  };
 }
 
 export function readMaster(sheets, client) {
@@ -320,7 +366,7 @@ export function masterReport(data, config, approved, pay, decisions) {
       ...(pay ? paidMinutes(r, pay.rules, ot) : []),
     ]);
   }
-  return {
+  const sheets = {
     Summary: [
       [
         "Employee ID",
@@ -389,6 +435,17 @@ export function masterReport(data, config, approved, pay, decisions) {
       ...(pay ? payNotes(pay.rules) : []),
     ],
   };
+  // Keep the original scan key and add the external ID to each employee row.
+  if ([...data.people.values()].some((p) => p.memberId)) {
+    for (const rows of Object.values(sheets)) {
+      if (rows[0][0] !== "Employee ID") continue;
+      rows[0][0] = "Biometric No.";
+      rows[0].splice(1, 0, "Member ID");
+      for (const row of rows.slice(1))
+        row.splice(1, 0, data.people.get(row[0])?.memberId || "");
+    }
+  }
+  return sheets;
 }
 export function needsAttention(r, grace) {
   return Boolean(

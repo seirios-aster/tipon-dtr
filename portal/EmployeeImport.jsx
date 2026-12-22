@@ -2,7 +2,14 @@ import React, { useState, useRef } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Download, Upload, X } from "lucide-react";
 import { saveBook, readBook } from "../excel.mjs";
-import { readEmployeeList, isMaster, readMaster } from "../master.mjs";
+import { validateLinks } from "./roster.mjs";
+import {
+  masterlistHeaders,
+  masterlistSheet,
+  readEmployeeList,
+  isMaster,
+  readMaster,
+} from "../master.mjs";
 import { saveError } from "./saveError.mjs";
 
 export function EmployeeImport({ workspace, busy, lock, done }) {
@@ -21,9 +28,9 @@ export function EmployeeImport({ workspace, busy, lock, done }) {
     lock(true);
     fail("");
     try {
-      const columns = ["Employee ID", "Name", "Position"];
-      if (isAdmin) columns.push("Daily rate (PHP)");
-      await saveBook("Employee-list-template", { Employees: [columns] });
+      await saveBook("Employee-Masterlist", {
+        [masterlistSheet]: [masterlistHeaders],
+      });
     } catch {
       fail("Could not download the template. Try again.");
     } finally {
@@ -48,6 +55,7 @@ export function EmployeeImport({ workspace, busy, lock, done }) {
         throw Error(
           "Only admins can upload rates. Remove pay data and try again.",
         );
+      validateLinks(roster, list);
       const existing = roster.employees.filter(([id]) => list.people.has(id));
       const renamed = existing.filter(
         ([id, name]) => list.people.get(id).name !== name,
@@ -106,6 +114,31 @@ export function EmployeeImport({ workspace, busy, lock, done }) {
                 {batch.list.people.size - batch.matched} new · {batch.matched}{" "}
                 matching IDs
               </strong>
+              <div
+                className="my-3 max-h-52 overflow-auto"
+                tabIndex={0}
+                role="region"
+                aria-label="Employee preview"
+              >
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Biometric No.</th>
+                      <th>Member ID</th>
+                      <th>Member Name</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[...batch.list.people].map(([id, p]) => (
+                      <tr key={id}>
+                        <td>{id}</td>
+                        <td>{p.memberId || "—"}</td>
+                        <td>{p.name}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
               {batch.matched > 0 && (
                 <p>
                   Matching IDs update existing records. Other employees keep
@@ -139,11 +172,12 @@ export function EmployeeImport({ workspace, busy, lock, done }) {
           ) : (
             <>
               <p>
-                Use one row per employee. Enter their biometric ID and name.{" "}
+                Choose the Excel masterlist with a{" "}
+                <strong>Pay Group Members</strong> sheet. Each row needs a
+                Biometric No., Member ID and Member Name.{" "}
                 {isAdmin
-                  ? "Position and daily rate are optional."
-                  : "Position is optional."}{" "}
-                Assign shifts later in Schedules.
+                  ? "Position and Daily Rate are optional."
+                  : "Leave Daily Rate blank. Only admins can import pay data."}
               </p>
               <input
                 hidden

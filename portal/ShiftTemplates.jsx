@@ -229,8 +229,11 @@ function Assignment({ workspace, master, busy, lock, list, done }) {
   const [plan, preview] = useState(null),
     [error, fail] = useState("");
   const template = list.find((t) => t.id === templateId);
-  const visible = roster.employees.filter(([id, name]) =>
-    (id + " " + name).toLowerCase().includes(filter.trim().toLowerCase()),
+  const visible = roster.employees.filter(([id, name, , memberId]) =>
+    [id, name, memberId]
+      .join(" ")
+      .toLowerCase()
+      .includes(filter.trim().toLowerCase()),
   );
   function check() {
     const next = planShifts(
@@ -357,7 +360,7 @@ function Assignment({ workspace, master, busy, lock, list, done }) {
               </button>
             </div>
             <div className="max-h-44 overflow-auto rounded-lg bg-slate-50 p-2">
-              {visible.map(([id, name]) => (
+              {visible.map(([id, name, , memberId]) => (
                 <label
                   className="flex cursor-pointer items-center gap-2 p-2 wrap-anywhere"
                   key={id}
@@ -367,7 +370,8 @@ function Assignment({ workspace, master, busy, lock, list, done }) {
                     checked={people.has(id)}
                     onChange={() => choose(toggle(people, id))}
                   />
-                  {name} · {id}
+                  {name} · Bio {id}
+                  {memberId && " · Member " + memberId}
                 </label>
               ))}
               {!visible.length && <p>No matching employees.</p>}

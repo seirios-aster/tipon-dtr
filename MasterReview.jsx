@@ -74,7 +74,10 @@ export function MasterReview({
   const visible = rows.filter(
     (r) =>
       (overtime ? r.rawOT > 0 : filters[view](r)) &&
-      (r.id + " " + r.name).toLowerCase().includes(term),
+      [r.id, r.name, data.people.get(r.id)?.memberId]
+        .join(" ")
+        .toLowerCase()
+        .includes(term),
   );
   const scheduled = rows.filter((r) => r.scheduled).length;
   const partial = data.days !== (stamp(to) - stamp(from)) / 86400000 + 1;
@@ -216,7 +219,13 @@ export function MasterReview({
                     <td>
                       {r.name}
                       <em>
-                        {r.id} · {r.position}
+                        {data.people.get(r.id)?.memberId
+                          ? "Bio " +
+                            r.id +
+                            " · Member " +
+                            data.people.get(r.id).memberId
+                          : r.id}{" "}
+                        · {r.position}
                       </em>
                     </td>
                     <td>

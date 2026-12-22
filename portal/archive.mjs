@@ -13,7 +13,12 @@ const settingsSchema = z.object({
 const text = z.string();
 const snapshot = z.object({
   employees: z
-    .array(z.tuple([text, text, text, text]))
+    .array(
+      z.union([
+        z.tuple([text, text, text, text]),
+        z.tuple([text, text, text, text, text]),
+      ]),
+    )
     .min(1)
     .max(10049),
   schedules: z
@@ -57,7 +62,9 @@ export function archive({ client, period, master, settings, result }) {
       "Saved cutoff dates are fixed. Start a new cutoff to change them.",
     );
   const attendance = snapshot.parse({
-    employees: Employees.slice(1).map((r) => r.slice(0, 4)),
+    employees: Employees.slice(1).map((r) =>
+      r[6] ? [...r.slice(0, 4), r[6]] : r.slice(0, 4),
+    ),
     schedules: Schedules.slice(1),
     punches: result?.punches || [],
     deviceSheet: result?.deviceSheet,
@@ -86,8 +93,9 @@ export function restore(client, period, details) {
   for (const row of employees) {
     const rate = rates.get(row[0]);
     sheets.Employees.push([
-      ...row,
+      ...row.slice(0, 4),
       ...(rate && rate.name === row[1] ? [rate.rate, rate.check] : [null, ""]),
+      row[4] || "",
     ]);
   }
   sheets.Schedules.push(...schedules);

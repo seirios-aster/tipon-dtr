@@ -7,6 +7,7 @@ const types = {
     "Employee ID",
     "empid",
     "employeeid",
+    "biometricno",
     "employee no",
     "personnel no",
     "badge",
@@ -321,7 +322,10 @@ export async function buildBook(sheets) {
     sheet.columns.forEach((col, i) => {
       const header = String(rows[0][i]);
       // Preserve leading zeros when typing IDs into an empty Excel template.
-      if (header === "Employee ID" && ["Employees", "Schedules"].includes(title))
+      if (
+        ["Biometric No.", "Member ID"].includes(header) ||
+        (header === "Employee ID" && ["Employees", "Schedules"].includes(title))
+      )
         col.numFmt = "@";
       if (summary && /\bmin\b/.test(header)) {
         sheet.getCell(1, i + 1).value = header.replace(" min", "");
@@ -341,6 +345,7 @@ export async function buildBook(sheets) {
         });
       }
       col.width = Math.max(19, header.length + 6);
+      if (header === "Member Name") col.width = 38;
       if (summary && header === "Name") col.width = 40;
       if (summary && header === "Review status") col.width = 49;
       if (title === "Rules") col.width = i ? 88 : 28;

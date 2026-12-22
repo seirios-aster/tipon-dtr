@@ -783,6 +783,17 @@ function App({ workspace }) {
         if (
           workspace &&
           sheets.length === 1 &&
+          sheets[0].name.trim().toLowerCase() === "pay group members" &&
+          sheets[0].rows[0]?.some(
+            (h) => String(h).trim().toLowerCase() === "member name",
+          )
+        )
+          throw Error(
+            "Choose the biometric logs here. Masterlists belong under Employees.",
+          );
+        if (
+          workspace &&
+          sheets.length === 1 &&
           sheets[0].name.trim().toLowerCase() === "employees"
         ) {
           const headers = (sheets[0].rows[0] || []).map((h) =>
@@ -1525,9 +1536,9 @@ function App({ workspace }) {
             <p>
               Add employees individually or use Import employees in Employees.
               Assign their shifts in Schedules. For each cutoff, upload just the
-              biometric logs in DTR processing. Use Excel or CSV with matching
-              employee IDs and punch times. Only admins can save rates or decide
-              overtime.
+              biometric logs in DTR processing. Match punches using Biometric
+              No. Member ID identifies the employee in the receiving system.
+              Only admins can save rates or decide overtime.
             </p>
           ) : (
             <Guide />

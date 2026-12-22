@@ -31,6 +31,7 @@ export function employeeFields(master, id, range) {
     : (master?.days || newDates(range)).map((date) => shiftFields({ date }));
   return {
     id: id || "",
+    memberId: person?.memberId || "",
     name: person?.name || "",
     position: person?.position || "",
     rate: String(person?.rate ?? ""),
@@ -50,6 +51,7 @@ export function masterSheets(master, client) {
       "Position",
       "Daily rate (PHP)",
       "Rate check",
+      "Member ID",
     ],
   ];
   const Schedules = [
@@ -64,6 +66,7 @@ export function masterSheets(master, client) {
         p.position,
         p.rate ?? null,
         p.check || "",
+        ...(p.memberId ? [p.memberId] : []),
       ]);
     for (const row of master.entries)
       Schedules.push(scheduleRow(row.id, shiftFields(row)));
@@ -87,6 +90,7 @@ export function saveEmployee(master, client, original, person) {
     person.position.trim(),
     person.rate === "" ? null : Number(person.rate),
     person.check.trim(),
+    person.memberId?.trim() || master?.people.get(id)?.memberId || "",
   ];
   if (original) {
     const i = sheets.Employees.findIndex((r, i) => i > 0 && r[0] === original);

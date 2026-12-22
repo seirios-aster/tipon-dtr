@@ -7,6 +7,7 @@ for (const admin of [true, false]) {
     async ({ page }) => {
       let saved;
       let refuseSave = false;
+      let pendingCorrection;
       const roster = {
         employees: [],
         rates: [],
@@ -58,6 +59,7 @@ for (const admin of [true, false]) {
           roster.templates = [data];
         }
         if (path === "tipon_write_roster") {
+          if (pendingCorrection) await pendingCorrection;
           const { p_changes } = request.postDataJSON();
           writes.push(p_changes);
           for (const [kind, pairs] of Object.entries(p_changes).filter(([k]) =>
@@ -140,23 +142,31 @@ for (const admin of [true, false]) {
       ]);
       const book = new ExcelJS.Workbook();
       await book.xlsx.readFile(await download.path());
-      expect(book.worksheets.map((s) => s.name)).toEqual(["Employees"]);
-      expect(book.worksheets[0].columnCount).toBe(admin ? 4 : 3);
+      expect(book.worksheets.map((s) => s.name)).toEqual(["Pay Group Members"]);
+      expect(book.worksheets[0].getRow(1).values.slice(1)).toEqual([
+        "Biometric No.",
+        "Member ID",
+        "Member Name",
+        "Position",
+        "Daily Rate",
+      ]);
       for (const sheet of book.worksheets) {
         expect(sheet.rowCount).toBe(1);
         expect(sheet.getColumn(1).numFmt).toBe("@");
+        expect(sheet.getColumn(2).numFmt).toBe("@");
       }
       expect(writes).toHaveLength(0);
       await button("Close").click();
       await button("Add employee").click();
-      await field("Employee ID").fill("007");
-      await field("Name").fill("Alex");
+      await field("Biometric No.").fill("007");
+      await field("Member ID").fill("000201");
+      await field("Member Name").fill("Alex");
       await button("Cancel").click();
       await expect(
         page.getByRole("alertdialog", { name: "Discard employee changes?" }),
       ).toBeVisible();
       await button("Keep editing").click();
-      await expect(field("Name")).toHaveValue("Alex");
+      await expect(field("Member Name")).toHaveValue("Alex");
       await field("Work date").fill("2025-02-03");
       await field("Start").fill("08:00");
       await field("End").fill("17:00");
@@ -169,6 +179,9 @@ for (const admin of [true, false]) {
       expect(writes[0].rates.length).toBe(admin ? 1 : 0);
       await page.reload();
       await expect(button("Edit employee 007")).toBeVisible();
+      await expect(
+        page.getByRole("cell", { name: "000201", exact: true }),
+      ).toBeVisible();
       await goto("Schedules");
       await button("Edit schedule 007 2025-02-03").click();
       await field("Department").fill("Assembly");
@@ -219,7 +232,7 @@ for (const admin of [true, false]) {
       else await expect(pay).toHaveCount(0);
       await expect(page.getByText("Saved", { exact: true })).toBeVisible();
       expect(saved.attendance.employees).toEqual([
-        ["007", "Alex", "Froneri", ""],
+        ["007", "Alex", "Froneri", "", "000201"],
       ]);
       expect(saved.attendance.punches).toHaveLength(2);
       expect(saved.decisions).toEqual(
@@ -266,18 +279,62 @@ for (const admin of [true, false]) {
       await page.setViewportSize({ width: 1280, height: 800 });
       await button("Employees & schedules").click();
       await button("Import employees").click();
-      book.worksheets[0].addRow(["008", "Morgan"]);
-      await field("Employee list file").setInputFiles({
-        name: "employees.xlsx",
-        mimeType:
-          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        buffer: await book.xlsx.writeBuffer(),
-      });
+      const row = book.worksheets[0].addRow([
+        "008",
+        "000201",
+        "Morgan",
+        "Clerk",
+        625,
+      ]);
+      const send = async () =>
+        field("Employee list file").setInputFiles({
+          name: "employees.xlsx",
+          mimeType:
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          buffer: await book.xlsx.writeBuffer(),
+        });
+      if (!admin) {
+        await send();
+        await expect(card.getByRole("alert")).toContainText("Only admins");
+        row.getCell(5).value = null;
+      }
+      await send();
+      await expect(card.getByRole("alert")).toContainText("already linked");
+      expect(roster.employees).toHaveLength(1);
+      row.getCell(2).value = "000202";
+      await send();
       await expect(page.getByText("1 new · 0 matching IDs")).toBeVisible();
       expect(roster.employees.length).toBe(1);
       await button("Save employees").click();
       await expect(button("Edit employee 008")).toBeVisible();
       expect(writes.at(-1).shifts).toEqual([]);
+      expect(writes.at(-1).employees).toEqual([
+        [null, ["008", "Morgan", "Clerk", "000202"]],
+      ]);
+      expect(writes.at(-1).rates.length).toBe(admin ? 1 : 0);
+      await field("Find employee").fill("000202");
+      await expect(button("Edit employee 007")).toHaveCount(0);
+      await expect(button("Edit employee 008")).toBeVisible();
+      await button("Edit employee 008").click();
+      if (admin) {
+        let release;
+        pendingCorrection = new Promise((resolve) => {
+          release = resolve;
+        });
+        await field("Member ID").fill("000203");
+        await button("Save employee").click();
+        await button("Change Member ID").click();
+        await expect(field("Member ID")).toBeDisabled();
+        await page.keyboard.press("Escape");
+        await expect(field("Member ID")).toBeVisible();
+        release();
+        await expect(field("Member ID")).toHaveCount(0);
+        await field("Find employee").fill("000203");
+        await expect(button("Edit employee 008")).toBeVisible();
+      } else {
+        await expect(field("Member ID")).toHaveAttribute("readonly", "");
+        await button("Cancel").click();
+      }
       await goto("Settings");
       if (admin) {
         await field("Shift name").fill("Early");

@@ -42,7 +42,7 @@ export function rosterView(roster, client, range, forProcessing = false) {
   const rates = index(roster.rates),
     shifts = index(roster.shifts, "shifts");
   const sheets = masterSheets(null, client);
-  for (const [id, name, position] of roster.employees) {
+  for (const [id, name, position, memberId] of roster.employees) {
     const rate = rates.get(id);
     sheets.Employees.push([
       id,
@@ -51,6 +51,7 @@ export function rosterView(roster, client, range, forProcessing = false) {
       position,
       rate?.[1] ?? "",
       rate?.[2] ?? "",
+      memberId ?? "",
     ]);
     for (const date of days)
       sheets.Schedules.push(
@@ -72,14 +73,42 @@ export function rosterView(roster, client, range, forProcessing = false) {
   }
 }
 
+// Reject cross-links before preview and again before saving. A legacy list
+// can omit Member ID but cannot remove a previously linked number.
+export function validateLinks(roster, master) {
+  const byDevice = index(roster.employees);
+  const byMember = new Map(
+    roster.employees.filter((r) => r[3]).map((r) => [r[3], r[0]]),
+  );
+  for (const [id, { memberId }] of master.people) {
+    if (!memberId) continue;
+    const current = byDevice.get(id)?.[3];
+    if (current && current !== memberId)
+      throw Error(
+        "Biometric No. " +
+          id +
+          " is already linked to another Member ID. Check the employee record before importing.",
+      );
+    if (byMember.has(memberId) && byMember.get(memberId) !== id)
+      throw Error(
+        "Member ID " +
+          memberId +
+          " is already linked to another biometric number.",
+      );
+  }
+}
+
 // Keep absent people, other dates and hidden rates intact during edits/imports.
 export function rosterEdit(roster, master, admin, employee, importing = false) {
+  if (importing) validateLinks(roster, master);
   const { Employees, Schedules } = masterSheets(master, "");
   const people = Employees.slice(1).filter(
     (r) => !employee || employee === r[0],
   );
   const edits = {
-    employees: people.map(([id, name, , position]) => [id, name, position]),
+    employees: people.map(([id, name, , position, , , member]) =>
+      member ? [id, name, position, member] : [id, name, position],
+    ),
     shifts: Schedules.slice(1).filter((r) => !employee || employee === r[0]),
     rates: admin
       ? people.map(([id, , , , rate, note]) => [id, String(rate ?? ""), note])
@@ -93,6 +122,8 @@ export function rosterEdit(roster, master, admin, employee, importing = false) {
     for (const row of edits[kind]) {
       const k = key(row, kind),
         previous = rows.get(k);
+      if (kind === "employees" && previous?.[3] && !row[3])
+        row.push(previous[3]);
       if (
         importing &&
         kind === "employees" &&
@@ -116,6 +147,14 @@ export function rosterEdit(roster, master, admin, employee, importing = false) {
     }
     next[kind] = [...rows.values()];
   }
+  // A dependent edit still needs to match the same person if someone
+  // changed a member link since the directory was opened.
+  const checkIds = new Set(
+    [...changes.shifts, ...changes.rates].map(([, row]) => row[0]),
+  );
+  for (const [, row] of changes.employees) checkIds.delete(row[0]);
+  if (checkIds.size)
+    changes.people = roster.employees.filter(([id]) => checkIds.has(id));
   const renamed = new Set(
     changes.employees
       .filter(([prev, row]) => prev && prev[1] !== row[1])

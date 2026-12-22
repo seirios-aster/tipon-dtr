@@ -136,7 +136,7 @@ function Clients({ client, clients, switchClient, locked, period }) {
   );
 }
 
-function Roster({ master, calendar, edit, locked, canPay }) {
+function Roster({ master, calendar, edit, locked, canPay, staff }) {
   const [query, search] = useState(""),
     [filter, choose] = useState("all"),
     [offset, move] = useState(0);
@@ -151,7 +151,8 @@ function Roster({ master, calendar, edit, locked, canPay }) {
     })
     .filter(
       ({ id, p, count }) =>
-        (id + " " + p.name + " " + p.position)
+        [id, p.memberId, p.name, p.position]
+          .join(" ")
           .toLowerCase()
           .includes(query.trim().toLowerCase()) &&
         (filter === "all" || (filter === "rate" ? issue(p) : !count)),
@@ -225,6 +226,7 @@ function Roster({ master, calendar, edit, locked, canPay }) {
                     </th>
                   ))
                 : [
+                    ...(staff ? ["Member ID"] : []),
                     "Position",
                     "Scheduled days",
                     ...(canPay ? ["Daily rate", "Rate status"] : []),
@@ -251,7 +253,13 @@ function Roster({ master, calendar, edit, locked, canPay }) {
                     </span>
                     <span>
                       {p.name}
-                      <em>{id}</em>
+                      <em>
+                        {staff ? "Biometric No. " : ""}
+                        {id}
+                      </em>
+                      {staff && calendar && p.memberId && (
+                        <em>Member ID {p.memberId}</em>
+                      )}
                     </span>
                   </button>
                 </td>
@@ -274,6 +282,7 @@ function Roster({ master, calendar, edit, locked, canPay }) {
                   })
                 ) : (
                   <>
+                    {staff && <td>{p.memberId || "—"}</td>}
                     <td>{p.position || "—"}</td>
                     <td>
                       {count} / {master.days.length}
@@ -583,7 +592,10 @@ export function Management(props) {
     try {
       const sheets = masterSheets(master, client);
       if (!canPay)
-        sheets.Employees = sheets.Employees.map((row) => row.slice(0, 4));
+        sheets.Employees = sheets.Employees.map((row) => [
+          ...row.slice(0, 4),
+          row[6] || "",
+        ]);
       await saveBook(
         master
           ? "Employee-Master-" + master.days[0] + "-" + master.days.at(-1)
@@ -946,6 +958,7 @@ export function Management(props) {
                   {master ? (
                     <>
                       <Roster
+                        staff={!!workspace}
                         key={page + dates}
                         master={master}
                         calendar={calendar}
@@ -1190,9 +1203,11 @@ export function Management(props) {
                     <div className="card files">
                       <h2>Biometric punches</h2>
                       <p>
-                        {count === 1
-                          ? "Import just this employee’s punches. A file with Employee ID and Timestamp columns works."
-                          : "Import the device export with matching employee IDs."}{" "}
+                        {workspace
+                          ? "Match device punches by Biometric No. Use the timestamp for each scan."
+                          : count === 1
+                            ? "Import just this employee’s punches. A file with Employee ID and Timestamp columns works."
+                            : "Import the device export with matching employee IDs."}{" "}
                         Include next-day exits for overnight shifts.
                       </p>
                       {workspace && !scheduled ? (
@@ -1265,6 +1280,7 @@ export function Management(props) {
       </div>
       {editing && (
         <EmployeeEditor
+          staff={!!workspace}
           canPay={canPay}
           id={editing.id}
           focusDate={editing.date}

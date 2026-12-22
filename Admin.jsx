@@ -11,6 +11,7 @@ import { localDay } from "./hours.mjs";
 
 const profile = z.object({
   id: z.string().trim().min(1, "Enter an employee ID."),
+  memberId: z.string().trim(),
   name: z.string().trim().min(1, "Enter the employee’s name."),
   position: z.string(),
   check: z.string(),
@@ -34,6 +35,7 @@ const profile = z.object({
 
 function EmployeeEditor({
   canPay = true,
+  staff = false,
   master,
   client,
   id,
@@ -59,20 +61,51 @@ function EmployeeEditor({
     watch,
     formState: { errors, isDirty, isSubmitting },
   } = useForm({ resolver: zodResolver(profile), defaultValues: initial });
+  const [saving, setSaving] = useState(false);
+  const pending = saving || isSubmitting;
   const dailyRate = watch("rate").trim();
   async function submit(values) {
+    if (saving) return;
     try {
       if (single && !values.schedule[0]?.date)
         throw Error("Choose a shift date.");
-      await save(saveEmployee(master, client, id, values), values.id);
-      close();
+      if (staff && (!id || initial.memberId) && !values.memberId)
+        throw Error("Enter the Member ID.");
+      const updated = saveEmployee(master, client, id, values);
+      async function persist() {
+        setSaving(true);
+        try {
+          fail("");
+          await save(updated, values.id);
+          close();
+        } catch (e) {
+          fail(e.message);
+        } finally {
+          setSaving(false);
+        }
+      }
+      if (initial.memberId && values.memberId !== initial.memberId)
+        return ask({
+          title: "Change Member ID?",
+          description:
+            "Biometric No. " +
+            id +
+            " will link to " +
+            values.memberId +
+            " instead of " +
+            initial.memberId +
+            ". Saved reports keep their original IDs.",
+          action: "Change Member ID",
+          onConfirm: persist,
+        });
+      await persist();
     } catch (e) {
       fail(e.message);
     }
   }
   const [ask, confirmation] = useConfirmation();
   function cancel() {
-    if (isSubmitting) return;
+    if (pending) return;
     if (!isDirty) return close();
     ask({
       title: "Discard employee changes?",
@@ -110,32 +143,41 @@ function EmployeeEditor({
               type="button"
               className="plain"
               onClick={cancel}
+              disabled={pending}
               aria-label="Close"
             >
               <X />
             </button>
           </div>
           <Dialog.Description>
-            {client} · Use the employee ID from the biometric logs, including
-            leading zeros.
+            {client} ·{" "}
+            {staff
+              ? "Use the Biometric No. from the device and Member ID from the masterlist. Keep leading zeros."
+              : "Use the employee ID from the biometric logs, including leading zeros."}
           </Dialog.Description>
           <form
             autoComplete="off"
             onSubmit={handleSubmit(submit)}
             onChange={() => fail("")}
           >
-            <fieldset
-              className="m-0 min-w-0 border-0 p-0"
-              disabled={isSubmitting}
-            >
+            <fieldset className="m-0 min-w-0 border-0 p-0" disabled={pending}>
               <div className="profile-fields">
                 <label>
-                  Employee ID
+                  {staff ? "Biometric No." : "Employee ID"}
                   <input readOnly={!!id} {...register("id")} />
                   {errors.id && <small role="alert">{errors.id.message}</small>}
                 </label>
+                {staff && (
+                  <label>
+                    Member ID
+                    <input
+                      readOnly={!!initial.memberId && !canPay}
+                      {...register("memberId")}
+                    />
+                  </label>
+                )}
                 <label>
-                  Name
+                  {staff ? "Member Name" : "Name"}
                   <input {...register("name")} />
                   {errors.name && (
                     <small role="alert">{errors.name.message}</small>
@@ -235,7 +277,7 @@ function EmployeeEditor({
                     Cancel
                   </button>
                   <button className="primary">
-                    {isSubmitting
+                    {pending
                       ? "Saving…"
                       : focusDate
                         ? "Save schedule"
