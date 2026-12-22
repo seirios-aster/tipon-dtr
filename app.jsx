@@ -29,6 +29,7 @@ import { readSchedules } from "./schedule.mjs";
 import { cutoffOptions } from "./cutoff.mjs";
 import { FlatReview } from "./flat.jsx";
 import { RegisterReview } from "./register.jsx";
+import { loadTemplate, templateSchedules } from "./template.mjs";
 import { sampleSheets } from "./sample.mjs";
 
 const scheduleTemplate = [
@@ -248,6 +249,14 @@ function Guide() {
         supported ALL sheet supplies its own RAWLOGS and dated schedules. Save
         it in Excel first to update formula results.
       </p>
+      <h3>Use a client’s workbook for output</h3>
+      <p>
+        Choose the biometric file first. Under Attendance files, select the
+        existing Excel register for the same client and dates. Its ALL sheet
+        must contain dated employee blocks with resolved IDs. Save and
+        recalculate it in Excel first. Confirm unpaid minutes under Time rules.
+        A separate schedule file takes priority.
+      </p>
       <h3>3. Check shifts and cutoff</h3>
       <p>
         Use the schedule template for rotating shifts, or enter weekly shifts
@@ -271,6 +280,8 @@ function Guide() {
 function App() {
   const [logs, setLogs] = useState(null),
     [shifts, setShifts] = useState(null),
+    [template, setTemplate] = useState(null),
+    [useRoster, setRoster] = useState(true),
     [run, setRun] = useState(null),
     [dialog, open] = useState(""),
     [busy, lock] = useState(false),
@@ -284,8 +295,8 @@ function App() {
     formState: { errors, isDirty },
   } = useForm({ defaultValues: defaults, resolver: zodResolver(schema) });
   const cutoff = watch("cutoff");
-  const active = !!(logs || shifts || run || isDirty);
-  function start(values, input = logs) {
+  const active = !!(logs || shifts || template || run || isDirty);
+  function start(values, input = logs, assigned = shifts) {
     if (!input) {
       fail("Choose a biometric file to start.");
       return;
@@ -301,7 +312,12 @@ function App() {
     };
     try {
       const data = input.sheet ? readRegister(input.sheet, config) : null;
-      setRun({ config, data });
+      const schedules =
+        assigned?.schedules ||
+        (template && useRoster
+          ? templateSchedules(template, values.unpaid)
+          : undefined);
+      setRun({ config: { ...config, template }, data, schedules });
       fail("");
       note("");
       window.scrollTo(0, 0);
@@ -324,15 +340,31 @@ function App() {
         setShifts({ name: file.name, schedules: readSchedules(sheets) });
       } else {
         const sheet = registerSheet(sheets);
-        if (sheet && shifts)
+        if (sheet && (shifts || template))
           throw Error(
-            "This register already has schedules. Remove the separate schedule file first.",
+            "This register already has schedules. Remove the schedule and output files first.",
           );
         setLogs({ name: file.name, sheets, sheet });
       }
     } catch (err) {
       if (schedule) setShifts(null);
       else setLogs(null);
+      fail(err.message);
+    } finally {
+      lock(false);
+    }
+  }
+  async function selectTemplate(e) {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    lock(true);
+    fail("");
+    note("");
+    try {
+      setTemplate(await loadTemplate(file));
+      setRoster(true);
+    } catch (err) {
       fail(err.message);
     } finally {
       lock(false);
@@ -346,11 +378,13 @@ function App() {
     setLogs(input);
     setShifts(workbook ? null : example.shifts);
     reset(v);
-    start(v, input);
+    start(v, input, workbook ? null : example.shifts);
   }
   function clear() {
     setLogs(null);
     setShifts(null);
+    setTemplate(null);
+    setRoster(true);
     setRun(null);
     open("");
     reset(defaults);
@@ -486,6 +520,64 @@ function App() {
                       }}
                     />
                   )}
+                  {!logs?.sheet && (
+                    <div className="output-template">
+                      {template ? (
+                        <>
+                          <div className="line">
+                            <b>
+                              <FileSpreadsheet /> {template.file.name}
+                            </b>
+                            <button
+                              type="button"
+                              className="plain"
+                              disabled={busy}
+                              aria-label="Remove output workbook"
+                              onClick={() => {
+                                setTemplate(null);
+                                fail("");
+                              }}
+                            >
+                              <X />
+                            </button>
+                          </div>
+                          <em>
+                            {template.ids} IDs · {template.from} – {template.to}
+                          </em>
+                          {!shifts && (
+                            <label className="source-check">
+                              <input
+                                type="checkbox"
+                                checked={useRoster}
+                                onChange={(e) => setRoster(e.target.checked)}
+                              />
+                              Use the workbook’s shifts and the break in Time
+                              rules
+                            </label>
+                          )}
+                          {shifts && (
+                            <em>
+                              The schedule file overrides workbook shifts.
+                            </em>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <label className="template-picker">
+                            <input
+                              aria-label="Output workbook"
+                              type="file"
+                              accept=".xlsx"
+                              disabled={busy}
+                              onChange={selectTemplate}
+                            />
+                            <FileSpreadsheet /> Use existing workbook for output
+                          </label>
+                          <em>Optional · Excel register with an ALL sheet</em>
+                        </>
+                      )}
+                    </div>
+                  )}
                   {busy && <p role="status">Reading file on this device…</p>}
                   {error && <p role="alert">{error}</p>}
                 </div>
@@ -591,7 +683,7 @@ function App() {
                   <LockKeyhole />
                   Files stay on this device
                 </span>
-                {!logs && !shifts ? (
+                {!logs && !shifts && !template ? (
                   <Menu.Root>
                     <Menu.Trigger
                       type="button"
@@ -641,7 +733,7 @@ function App() {
               <FlatReview
                 sheets={logs.sheets}
                 config={run.config}
-                schedules={shifts?.schedules}
+                schedules={run.schedules}
                 onExport={onExport}
               />
             )}

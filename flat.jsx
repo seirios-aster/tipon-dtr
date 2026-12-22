@@ -8,6 +8,7 @@ import { parseScans } from "./imports.mjs";
 import { stats, localDay, weekday } from "./hours.mjs";
 import { periodFor, cutoffOptions } from "./cutoff.mjs";
 import "./flat.css";
+import { fillTemplate, matchRows } from "./template.mjs";
 import { scheduleProfiles } from "./schedule.mjs";
 
 const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -372,6 +373,31 @@ function Results({ calculated, config, onExport, edit, sheet, supplied }) {
     if (!next.delete(key)) next.add(key);
     allow(next);
   }
+  const template = config.template;
+  let issue = "";
+  if (template)
+    try {
+      matchRows(template, rows);
+    } catch (err) {
+      issue = err.message;
+    }
+  async function downloadTemplate() {
+    lock(true);
+    fail("");
+    try {
+      const blob = await fillTemplate(template, rows);
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "DTR-" + config.code + "-" + from + "-" + to + ".xlsx";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+      onExport();
+    } catch (e) {
+      fail(e.message);
+    } finally {
+      lock(false);
+    }
+  }
   async function download() {
     lock(true);
     fail("");
@@ -556,9 +582,42 @@ function Results({ calculated, config, onExport, edit, sheet, supplied }) {
         Export includes all IDs in the cutoff. Editing columns, shifts or the
         worksheet clears OT selections.
       </p>
+      {template && (
+        <div className="template-summary">
+          <h3>
+            <FileCheck2 /> Existing workbook · {template.file.name}
+          </h3>
+          {issue ? (
+            <p role="alert">{issue}</p>
+          ) : (
+            <>
+              <p>
+                Write {rows.length} shifts to ALL by employee ID and date. K
+                will contain regular hours after breaks and L will contain
+                approved OT. The other {template.slots.size - rows.length}{" "}
+                attendance rows will have blank punches, hours and day counts,
+                including dates outside this cutoff.
+              </p>
+              <p>
+                All employee details, remarks, rates and allowance data remain
+                in the copy. Verify them separately before sharing or using it
+                for payroll.
+              </p>
+              <button
+                className="primary"
+                disabled={!rows.length || busy}
+                onClick={downloadTemplate}
+              >
+                <Download />
+                Export completed workbook
+              </button>
+            </>
+          )}
+        </div>
+      )}
       {error && <p role="alert">{error}</p>}
       <button
-        className="primary"
+        className={template ? "" : "primary"}
         disabled={!rows.length || busy}
         onClick={download}
       >

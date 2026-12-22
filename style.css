@@ -801,3 +801,53 @@ tr:hover {
     flex-wrap: wrap;
   }
 }
+.output-template,
+.template-summary {
+  margin: 16px 0 0;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.template-picker,
+.source-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+  cursor: pointer;
+  color: var(--blue);
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+.template-picker input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  min-height: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.template-picker:focus-within {
+  outline: 2px solid var(--blue);
+}
+.source-check {
+  margin: 10px 0;
+  flex-wrap: nowrap;
+  font-size: 13px;
+}
+.output-template .line b {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.template-summary {
+  padding: 18px;
+  background: #f3f8ff;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  border: 1px solid #cedff5;
+}
+.template-summary h3 {
+  margin-top: 0;
+}

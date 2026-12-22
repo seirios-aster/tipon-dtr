@@ -553,3 +553,47 @@ test("A completely mismatched shift is held instead of turning the whole night i
     468,
   );
 });
+
+import { sampleSheets } from "./sample.mjs";
+import { indexTemplate, matchRows, templateSchedules } from "./template.mjs";
+
+test("Register output uses IDs and dates, with overnight exits on the next scan date", () => {
+  const template = indexTemplate(sampleSheets()[0]);
+  assert.equal(template.ids, 3);
+  const shifts = templateSchedules(template, 60);
+  const code = "DEMO-03",
+    date = "2026-10-07";
+  assert.deepEqual(shifts.byId.get(code).get(date), {
+    start: 1320,
+    end: 1800,
+    unpaid: 60,
+  });
+  const row = {
+    code,
+    date,
+    record: { scans: [{ at: stamp(date, 1320) }, { at: stamp(date, 1810) }] },
+  };
+  const { scans, matched } = matchRows(template, [row]);
+  const [line] = matched.keys();
+  assert.deepEqual(scans.get(line), ["22:00:00"]);
+  assert.deepEqual(scans.get(line + 1), ["06:10:00"]);
+  assert.throws(
+    () => matchRows(template, [{ ...row, code: "OTHER" }]),
+    /No template row/,
+  );
+  assert.throws(
+    () => matchRows(template, [{ ...row, date: "2025-01-02" }]),
+    /No template row/,
+  );
+  assert.throws(
+    () => matchRows(template, [{ ...row, mismatch: true }]),
+    /Check the shift/,
+  );
+  assert.throws(() => matchRows(template, [row, row]), /Duplicate/);
+});
+
+test("Template import rejects a changed column layout", () => {
+  const [sheet] = sampleSheets();
+  sheet.rows[6][11] = "Other";
+  assert.throws(() => indexTemplate(sheet), /Unexpected ALL layout/);
+});

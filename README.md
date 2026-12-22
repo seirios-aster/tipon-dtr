@@ -56,3 +56,11 @@ This register's OT comparison uses completed increments after shift end. Workboo
 ## Privacy and limits
 
 There is no login, application backend, database or browser storage of records. Input files are read in memory and stay on the device. Use a trusted copy and keep all downloads private. This is a time review tool. Wages, daily rates, allowances, premiums and formal approval history are outside its scope. Confirm the client's rules and actual scanner format before payroll use.
+
+### Fill an existing Excel register from device logs
+
+Load the raw CSV or XLSX first. Choose **Use existing workbook for output** and supply a trusted, recalculated XLSX with the same employee IDs and dates as the scans. The supported ALL format has one block per employee, the ID five rows above the TIME IN header, dated rows in B, scans in G and shift times in I/J. Other client formats remain unverified.
+
+By default, the processor uses shifts from ALL with the unpaid break set in **Time rules**. An explicit RD means a rest day. Supply a separate schedule file to override the workbook, or turn off workbook shifts to assign shifts manually. Check ID and date matches, then approve any OT and choose **Export completed workbook**.
+
+The download is a new copy. On ALL, D/E are the actual punches, G contains scans by calendar day, I/J reflect assigned shifts, K contains net regular hours, L contains approved OT hours, V is the exit date, and W counts a matched day. The original K/L/V calculations are replaced with reviewed values. Unmatched attendance rows across the register are cleared, including dates outside the selected cutoff. Existing employee information, remarks, rates, allowance figures, other worksheets and underlying Excel data remain in this file. It is confidential and is not an anonymized report. Check those fields separately and open in Excel to recalculate dependent formulas.
