@@ -15,7 +15,7 @@ export function newDates(range) {
   );
 }
 
-function shiftFields(row) {
+export function shiftFields(row) {
   return {
     date: row.date,
     start: row.scheduled ? clock(row.a) : "",
@@ -109,6 +109,20 @@ export function saveEmployee(master, client, original, person) {
       throw Error("Check both shift times for " + day.date + ".");
     sheets.Schedules.push(scheduleRow(id, day));
   }
+  return readMaster(
+    Object.entries(sheets).map(([name, rows]) => ({ name, rows })),
+    client,
+  );
+}
+
+// Save one calendar cell without rebuilding an employee or submitting any rates.
+export function editShift(master, client, id, date, values) {
+  const sheets = masterSheets(master, client);
+  const index = sheets.Schedules.findIndex(
+    (r, i) => i > 0 && r[0] === id && r[1] === date,
+  );
+  if (index < 0) throw Error("This work date is no longer available.");
+  sheets.Schedules[index] = scheduleRow(id, { ...values, date });
   return readMaster(
     Object.entries(sheets).map(([name, rows]) => ({ name, rows })),
     client,

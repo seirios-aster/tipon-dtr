@@ -167,16 +167,18 @@ function Templates({ workspace, busy, lock }) {
       )}
       {workspace.isAdmin && (
         <form
-          className="mt-4 flex flex-wrap items-end gap-3"
+          className="shift-form"
           onSubmit={handleSubmit((v) => persist(editing, v))}
           noValidate
         >
+          <h3>{editing ? "Edit shift" : "New shift"}</h3>
           <label className="min-w-0 flex-auto">
             Shift name
             <input
               placeholder="e.g. Day shift"
               maxLength={60}
               disabled={busy}
+              aria-invalid={!!errors.name}
               {...register("name")}
             />
           </label>
@@ -187,26 +189,28 @@ function Templates({ workspace, busy, lock }) {
               maxLength={15}
               placeholder="From receiving system"
               disabled={busy}
+              aria-invalid={!!errors.schedule_id}
               {...register("schedule_id")}
             />
           </label>
           <label className="flex-auto">
             Shift start
-            <input type="time" disabled={busy} {...register("starts")} />
+            <input
+              type="time"
+              disabled={busy}
+              aria-invalid={!!errors.starts}
+              {...register("starts")}
+            />
           </label>
           <label className="flex-auto">
             Shift end
-            <input type="time" disabled={busy} {...register("ends")} />
+            <input
+              type="time"
+              disabled={busy}
+              aria-invalid={!!errors.ends}
+              {...register("ends")}
+            />
           </label>
-          <button className="primary" disabled={busy}>
-            <Plus />
-            {editing ? "Update shift" : "Add shift"}
-          </button>
-          {editing && (
-            <button type="button" disabled={busy} onClick={() => start(null)}>
-              Cancel
-            </button>
-          )}
           {watch("ends") && watch("ends") < watch("starts") && (
             <span className="w-full text-sm">Ends the following day.</span>
           )}
@@ -215,6 +219,18 @@ function Templates({ workspace, busy, lock }) {
               {Object.values(errors)[0].message}
             </small>
           )}
+          <div className="dialog-actions">
+            {" "}
+            <button className="primary" disabled={busy}>
+              {!editing && <Plus />}
+              {editing ? "Update shift" : "Add shift"}
+            </button>
+            {editing && (
+              <button type="button" disabled={busy} onClick={() => start(null)}>
+                Cancel
+              </button>
+            )}
+          </div>
         </form>
       )}
       {error && <p role="alert">{error}</p>}

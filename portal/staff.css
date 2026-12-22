@@ -253,3 +253,44 @@
 .staff-delete-dialog button.primary:hover {
   background: #8e1622;
 }
+
+.staff-panel .staff-password {
+  margin-top: 7px;
+}
+.staff-panel .staff-password button {
+  top: 2px;
+  bottom: 2px;
+}
+.staff-panel form > button.primary {
+  margin-top: 4px;
+}
+.staff-panel .staff-feedback {
+  padding-block: 4px;
+  min-height: 26px;
+}
+.staff-panel .staff-tip {
+  line-height: 1.55;
+  margin-bottom: 0;
+}
+.staff-add {
+  gap: var(--field-gap);
+  padding-top: 20px;
+  margin-top: 20px;
+}
+.staff-add small[role="alert"] {
+  flex-basis: 100%;
+  margin-top: -8px;
+}
+.staff-person {
+  padding-top: 20px;
+  margin-top: 20px;
+}
+@media (max-width: 600px) {
+  .staff-add button,
+  .staff-add label {
+    flex-basis: 100%;
+  }
+  .staff-panel form {
+    padding: 24px 20px;
+  }
+}

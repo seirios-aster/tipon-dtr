@@ -266,6 +266,7 @@ function AddRecord({ kind, add, busy }) {
         <input
           autoComplete="off"
           type={people ? "email" : "text"}
+          aria-invalid={!!errors.value}
           {...register("value")}
         />
       </label>

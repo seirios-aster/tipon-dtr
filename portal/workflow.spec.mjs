@@ -242,6 +242,14 @@ test("Delegate correction rights, review a proposal and download both upload fil
     ).toBeTruthy();
     await page.setViewportSize({ width: 1280, height: 800 });
     await btn("Back to cutoffs").click();
+    await db.query(
+      "select tipon_write_roster((select id from tipon_clients limit 1),$1)",
+      [
+        JSON.stringify({
+          employees: [[null, ["002", "River Sample", "", "9876"]]],
+        }),
+      ],
+    );
     await btn("New cutoff").click();
     await field("Biometric file").setInputFiles({
       name: "shift.DAT",
@@ -258,7 +266,30 @@ test("Delegate correction rights, review a proposal and download both upload fil
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBeTruthy();
-    await btn("Apply all suggestions").click();
+    const picker = page.getByRole("button", { name: /^Employee ·/ });
+    await picker.click();
+    const find = page.getByRole("combobox", { name: "Find employee" });
+    await find.fill("absent");
+    await expect(page.getByText("No matching employees.")).toBeVisible();
+    await find.fill("9876");
+    await expect(
+      page.getByRole("option", { name: /River Sample/ }),
+    ).toBeVisible();
+    await find.fill("002");
+    await find.press("Enter");
+    await expect(picker).toContainText("River Sample");
+    await picker.click();
+    await find.fill("alex");
+    await page.getByRole("option", { name: /Alex Sample/ }).click();
+    await field("Workdays").selectOption("Punch issues");
+    await expect(
+      page.locator('select[aria-label^="Shift code for"]'),
+    ).toHaveCount(1);
+    await expect(btn("Apply all suggestions")).toHaveCount(0);
+    await field("Workdays").selectOption("Suggested shifts");
+    await btn("Apply visible suggestions").click();
+    await expect(btn("Show all days")).toBeVisible();
+    await btn("Show all days").click();
     await expect(btn("Apply all suggestions")).toHaveCount(0);
     await btn("Process DTR").click();
     await expect(

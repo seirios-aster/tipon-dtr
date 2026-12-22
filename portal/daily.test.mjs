@@ -167,3 +167,44 @@ test("Adjacent IN conflicting with an earlier OT window needs its own code, incl
     await assert.rejects(uploadBook(rows, "TIMEKEEPING"));
   }
 });
+
+test("Calendar edits update only one shift, preserving employee records, rates and dates", () => {
+  const base = {
+    ...roster,
+    rates: [["001", "700", ""]],
+    shifts: [
+      ["001", date, "08:00", "17:00", "Desk", "", day.id],
+      ["001", next, "22:00", "06:00", "", "", night.id],
+    ],
+  };
+  const edits = [
+    {
+      id: "001",
+      date,
+      fields: { start: "", end: "", department: "Team", remark: "RD" },
+    },
+  ];
+  const { changes, next: updated } = shiftChanges(base, edits);
+  assert.deepEqual(changes.shifts, [
+    [base.shifts[0], ["001", date, "", "", "Team", "RD"]],
+  ]);
+  assert.equal(changes.employees, undefined);
+  assert.equal(changes.rates, undefined);
+  assert.equal(updated.employees, base.employees);
+  assert.equal(updated.rates, base.rates);
+  assert.deepEqual(updated.shifts[1], base.shifts[1]);
+  const named = shiftChanges(updated, [{ ...edits[0], shift: night }]);
+  assert.deepEqual(named.changes.shifts[0][1], [
+    "001",
+    date,
+    "22:00",
+    "06:00",
+    "Team",
+    "RD",
+    night.id,
+  ]);
+  assert.equal(named.changes.template, night);
+  const fields = { start: night.starts, end: night.ends, detach: true };
+  const custom = shiftChanges(named.next, [{ id: "001", date, fields }]);
+  assert.equal(custom.changes.shifts[0][1].length, 6);
+});

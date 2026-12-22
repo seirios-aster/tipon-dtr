@@ -187,7 +187,7 @@ export function MasterReview({
               toward hours.
             </p>
           )}
-          <div className="flex gap-4 flex-wrap items-end">
+          <div className="review-filters">
             <label>
               Find employee
               <input

@@ -965,7 +965,7 @@ function App({ workspace }) {
     window.scrollTo(0, 0);
   }
   const datCodes = logs?.originalDirections && (
-    <label className="mt-3 block">
+    <label className="dat-direction">
       DAT direction · column 4
       <select
         disabled={busy}

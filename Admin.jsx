@@ -42,7 +42,6 @@ function EmployeeEditor({
   range,
   save,
   close,
-  focusDate,
 }) {
   const [error, fail] = useState("");
   const single = !master && !range?.from;
@@ -51,10 +50,7 @@ function EmployeeEditor({
     employeeFields(master, id, single ? { from: today, to: today } : range),
   );
   const pageSize = 15;
-  const index = initial.schedule.findIndex((row) => row.date === focusDate);
-  const [start, setStart] = useState(
-    () => Math.floor(Math.max(0, index) / pageSize) * pageSize,
-  );
+  const [start, setStart] = useState(0);
   const {
     register,
     handleSubmit,
@@ -127,14 +123,6 @@ function EmployeeEditor({
         <Dialog.Overlay className="shade" />
         <Dialog.Content
           className="modal employee-editor"
-          onOpenAutoFocus={(e) => {
-            if (index >= 0) {
-              e.preventDefault();
-              e.currentTarget
-                .querySelector('[name="schedule.' + index + '.start"]')
-                ?.focus();
-            }
-          }}
           onInteractOutside={(e) => e.preventDefault()}
         >
           <div className="line">
@@ -277,11 +265,7 @@ function EmployeeEditor({
                     Cancel
                   </button>
                   <button className="primary">
-                    {pending
-                      ? "Saving…"
-                      : focusDate
-                        ? "Save schedule"
-                        : "Save employee"}
+                    {pending ? "Saving…" : "Save employee"}
                   </button>
                 </div>
               </div>

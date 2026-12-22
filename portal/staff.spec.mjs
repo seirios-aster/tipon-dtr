@@ -197,13 +197,39 @@ for (const admin of [true, false]) {
         page.getByRole("cell", { name: "000201", exact: true }),
       ).toBeVisible();
       await goto("Schedules");
+      await expect(button("Edit employee 007")).toHaveCount(0);
+      await expect(button("Add employee")).toHaveCount(0);
+      await expect(
+        page
+          .getByRole("region", { name: "Shift calendar" })
+          .getByRole("button", { name: /Alex/ }),
+      ).toHaveCount(0);
       await button("Edit schedule 007 2025-02-03").click();
+      const assignment = page.getByRole("dialog", { name: "Shift assignment" });
+      await expect(assignment).toContainText("Alex");
+      await expect(assignment).toContainText("2025-02-03");
+      await expect(
+        assignment.getByLabel(
+          /Member Name|Member ID|Biometric No|Daily rate|Position/,
+        ),
+      ).toHaveCount(0);
+      await field("Rest day (RD)").check();
+      await expect(field("Remark")).toHaveValue("RD");
+      await field("Rest day (RD)").uncheck();
       await field("Department").fill("Assembly");
       await button("Save schedule").click();
       await expect(page.getByText("Schedule saved.")).toBeVisible();
-      expect(writes[1].employees).toEqual([]);
-      expect(writes[1].rates).toEqual([]);
+      expect(writes[1].employees).toBeUndefined();
+      expect(writes[1].rates).toBeUndefined();
       expect(writes[1].shifts).toHaveLength(1);
+      expect(writes[1].shifts[0][1]).toEqual([
+        "007",
+        "2025-02-03",
+        "08:00",
+        "17:00",
+        "Assembly",
+        "",
+      ]);
       await goto("Settings");
       await field("Grace (min)").fill("3");
       await expect.poll(() => timeRules?.grace).toBe(3);
@@ -432,6 +458,32 @@ for (const admin of [true, false]) {
       await button("Apply shifts").click();
       await expect(page.getByText("3 shifts saved.")).toBeVisible();
       expect(roster.shifts.length).toBe(4);
+      await button("Edit schedule 007 2025-02-04").click();
+      await expect(field("Shift")).toHaveValue("shift");
+      await expect(field("Start")).toHaveAttribute("readonly", "");
+      expect(
+        await assignment.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBeTruthy();
+      await field("Shift").selectOption("custom");
+      await field("End").fill("08:00");
+      await button("Save schedule").click();
+      await expect(assignment.getByRole("alert")).toContainText("different");
+      await field("End").fill("06:00");
+      await expect(
+        assignment.getByText("Ends the following day."),
+      ).toBeVisible();
+      await button("Save schedule").click();
+      await expect(assignment).toHaveCount(0);
+      await expect(button("Edit schedule 007 2025-02-04")).toBeFocused();
+      expect(writes.at(-1).shifts[0][1]).toEqual([
+        "007",
+        "2025-02-04",
+        "08:00",
+        "06:00",
+        "",
+        "",
+      ]);
+      expect(writes.at(-1).employees).toBeUndefined();
       expect(saved.attendance.schedules.length).toBe(1);
       await back.click();
       await expect(button("New cutoff")).toBeVisible();

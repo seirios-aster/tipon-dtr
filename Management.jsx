@@ -1,3 +1,5 @@
+import { ShiftAssignment } from "./ShiftAssignment.jsx";
+import { shiftChanges } from "./portal/daily.mjs";
 import { saveError } from "./portal/saveError.mjs";
 import { useConfirmation } from "./Confirmation.jsx";
 import React, { useRef, useState } from "react";
@@ -37,7 +39,7 @@ import {
 } from "lucide-react";
 import { EmployeeEditor } from "./Admin.jsx";
 import { MasterReview } from "./MasterReview.jsx";
-import { newDates, masterSheets } from "./admin.mjs";
+import { newDates, masterSheets, editShift } from "./admin.mjs";
 import { saveBook } from "./excel.mjs";
 import { validDailyRate } from "./pay.mjs";
 import { needsAttention } from "./master.mjs";
@@ -141,6 +143,7 @@ function Roster({ master, calendar, edit, locked, canPay, staff }) {
   const [query, search] = useState(""),
     [filter, choose] = useState("all"),
     [offset, move] = useState(0);
+  const Person = calendar ? "div" : "button";
   const days = master.days.slice(offset, offset + 7);
   const byId = new Map([...master.people].map(([id]) => [id, new Map()]));
   for (const row of master.entries) byId.get(row.id).set(row.date, row);
@@ -177,7 +180,9 @@ function Roster({ master, calendar, edit, locked, canPay, staff }) {
           onChange={(e) => choose(e.target.value)}
         >
           <option value="all">All employees</option>
-          {canPay && <option value="rate">Check daily rate</option>}
+          {canPay && !calendar && (
+            <option value="rate">Check daily rate</option>
+          )}
           <option value="empty">No shifts assigned</option>
         </select>
         {calendar ? (
@@ -232,17 +237,18 @@ function Roster({ master, calendar, edit, locked, canPay, staff }) {
                     "Scheduled days",
                     ...(canPay ? ["Daily rate", "Rate status"] : []),
                   ].map((h) => <th key={h}>{h}</th>)}
-              <th>Actions</th>
+              {!calendar && <th>Actions</th>}
             </tr>
           </thead>
           <tbody>
             {employees.map(({ id, p, count, shifts }) => (
               <tr key={id}>
                 <td>
-                  <button
-                    className="plain mg-person"
-                    disabled={locked}
-                    onClick={() => edit(id)}
+                  <Person
+                    className="plain mg-person items-center"
+                    {...(calendar
+                      ? {}
+                      : { disabled: locked, onClick: () => edit(id) })}
                   >
                     <span aria-hidden="true">
                       {p.name
@@ -262,7 +268,7 @@ function Roster({ master, calendar, edit, locked, canPay, staff }) {
                         <em>Member ID {p.memberId}</em>
                       )}
                     </span>
-                  </button>
+                  </Person>
                 </td>
                 {calendar ? (
                   days.map((d) => {
@@ -273,7 +279,7 @@ function Roster({ master, calendar, edit, locked, canPay, staff }) {
                           className={r.scheduled ? "mg-shift" : "plain"}
                           aria-label={"Edit schedule " + id + " " + d}
                           disabled={locked}
-                          onClick={() => edit(id, d)}
+                          onClick={(e) => edit(id, d, e.currentTarget)}
                         >
                           {r.scheduled ? r.schedule : r.remark || "Assign"}
                         </button>
@@ -313,17 +319,19 @@ function Roster({ master, calendar, edit, locked, canPay, staff }) {
                     )}
                   </>
                 )}
-                <td>
-                  <button
-                    className="plain link"
-                    aria-label={"Edit employee " + id}
-                    disabled={locked}
-                    onClick={() => edit(id)}
-                  >
-                    <Pencil />
-                    Edit
-                  </button>
-                </td>
+                {!calendar && (
+                  <td>
+                    <button
+                      className="plain link"
+                      aria-label={"Edit employee " + id}
+                      disabled={locked}
+                      onClick={() => edit(id)}
+                    >
+                      <Pencil />
+                      Edit
+                    </button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -602,7 +610,7 @@ export function Management(props) {
     try {
       write(true);
       await workspace.updateRoster(updated, id);
-      notify(editing.date ? "Schedule saved." : "Employee saved.");
+      notify("Employee saved.");
     } catch (e) {
       throw Error(saveError(e));
     } finally {
@@ -645,9 +653,9 @@ export function Management(props) {
       lock(false);
     }
   }
-  const startEdit = (id, date) => {
+  const startEdit = (id, date, trigger) => {
     notify("");
-    edit({ id, date });
+    edit({ id, date, trigger });
   };
   const link = (label, target, primary = true) => (
     <button
@@ -919,7 +927,7 @@ export function Management(props) {
                     }}
                   />
                 )}
-                {(!workspace || !calendar) && add}
+                {!calendar && add}
               </div>
             )}
           </div>
@@ -1058,7 +1066,7 @@ export function Management(props) {
                             : link("Process DTR", "DTR processing")}
                         </div>
                       </>
-                    ) : workspace ? (
+                    ) : workspace || calendar ? (
                       props.rosterProblem ? (
                         <div className="card">{periodBox}</div>
                       ) : calendar ? (
@@ -1399,18 +1407,44 @@ export function Management(props) {
           )}
         </main>
       </div>
-      {editing && (
-        <EmployeeEditor
-          staff={!!workspace}
-          canPay={canPay}
-          id={editing.id}
-          focusDate={editing.date}
-          client={client}
-          range={range}
-          master={master}
-          save={persistEmployee}
+      {editing?.date ? (
+        <ShiftAssignment
+          trigger={editing.trigger}
+          row={master.entries.find(
+            (r) => r.id === editing.id && r.date === editing.date,
+          )}
+          roster={workspace?.roster}
           close={() => edit(null)}
+          save={async (fields, shift) => {
+            const { id, date } = editing;
+            if (!workspace)
+              return saveMaster(editShift(master, client, id, date, fields));
+            try {
+              write(true);
+              await workspace.assign(
+                shiftChanges(workspace.roster, [{ id, date, shift, fields }]),
+              );
+              notify("Schedule saved.");
+            } catch (e) {
+              throw Error(saveError(e));
+            } finally {
+              write(false);
+            }
+          }}
         />
+      ) : (
+        editing && (
+          <EmployeeEditor
+            staff={!!workspace}
+            canPay={canPay}
+            id={editing.id}
+            client={client}
+            range={range}
+            master={master}
+            save={persistEmployee}
+            close={() => edit(null)}
+          />
+        )
       )}
     </div>
   );

@@ -157,7 +157,7 @@ function CorrectionForm({ row, data, onApply, close, disabled, permissions }) {
         )}
       </div>
       <form
-        className="mt-4 grid gap-4"
+        className="mt-5 grid gap-5"
         onSubmit={handleSubmit(submit)}
         noValidate
       >
@@ -181,7 +181,10 @@ function CorrectionForm({ row, data, onApply, close, disabled, permissions }) {
             ].map(
               ([recorded, key, label]) =>
                 recorded == null && (
-                  <div key={key} className="grid grid-cols-2 gap-2">
+                  <div
+                    key={key}
+                    className="correction-times grid grid-cols-2 gap-4"
+                  >
                     <label>
                       {label} date
                       <select {...register(key + "Day")}>
@@ -231,6 +234,7 @@ function CorrectionForm({ row, data, onApply, close, disabled, permissions }) {
             rows={2}
             required
             maxLength={500}
+            aria-invalid={!!errors.reason}
             placeholder="How did you verify this change?"
             {...register("reason")}
           />

@@ -10,19 +10,28 @@ const start = (date, time) => stamp(date, mins(time)) / 60000;
 export function shiftChanges(roster, edits) {
   const byDay = new Map(roster.shifts.map((r) => [key(r[0], r[1]), r]));
   const ids = new Set();
-  const shifts = edits.map(({ id, date, shift }) => {
+  const shifts = edits.map(({ id, date, shift, fields }) => {
     ids.add(id);
     const k = key(id, date),
       old = byDay.get(k);
     const row = [
       id,
       date,
-      shift?.starts || "",
-      shift?.ends || "",
-      old?.[4] || "",
-      old?.[5] || "",
+      shift?.starts ?? fields?.start ?? "",
+      shift?.ends ?? fields?.end ?? "",
+      fields?.department ?? old?.[4] ?? "",
+      fields?.remark ?? old?.[5] ?? "",
       ...(shift ? [shift.id] : []),
     ];
+    if (
+      fields &&
+      !fields.detach &&
+      !shift &&
+      old?.[6] &&
+      row[2] === old[2] &&
+      row[3] === old[3]
+    )
+      row.push(old[6]);
     byDay.set(k, row);
     return [old ?? null, row];
   });

@@ -83,11 +83,14 @@ export function Permissions({ assignment, client, busy, save }) {
                 );
             })}
           >
-            <fieldset disabled={disabled} className="divide-y divide-slate-200">
+            <fieldset
+              disabled={disabled}
+              className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-slate-50"
+            >
               {permissions.map(([key, title, hint]) => (
                 <label
                   key={key}
-                  className="flex! cursor-pointer items-start gap-3! py-3"
+                  className="flex! cursor-pointer items-start gap-3! p-4"
                 >
                   <input
                     type="checkbox"
