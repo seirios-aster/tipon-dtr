@@ -64,3 +64,9 @@ Load the raw CSV or XLSX first. Choose **Use existing workbook for output** and 
 By default, the processor uses shifts from ALL with the unpaid break set in **Time rules**. An explicit RD means a rest day. Supply a separate schedule file to override the workbook, or turn off workbook shifts to assign shifts manually. Check ID and date matches, then approve any OT and choose **Export completed workbook**.
 
 The download is a new copy. On ALL, D/E are the actual punches, G contains scans by calendar day, I/J reflect assigned shifts, K contains net regular hours, L contains approved OT hours, V is the exit date, and W counts a matched day. The original K/L/V calculations are replaced with reviewed values. Unmatched attendance rows across the register are cleared, including dates outside the selected cutoff. Existing employee information, remarks, rates, allowance figures, other worksheets and underlying Excel data remain in this file. It is confidential and is not an anonymized report. Check those fields separately and open in Excel to recalculate dependent formulas.
+
+### Replay a RAWLOGS extract
+
+Load the completed register as the biometric file and choose **Download all raw scans** in the review. This private CSV contains Employee ID, Timestamp and ALL row. It includes repeats and neighboring dates needed for overnight matching. No IN or OUT labels are invented.
+
+To test the extract, load that CSV first and choose the original comparison workbook. Select the entire file and continue to review. The CSV replaces every scan in memory. The original workbook supplies the roster, schedules, and comparison values. All rows are checked against the original ID, date and worksheet position. Held shifts are excluded from paired totals. The review export covers the selected period, while the raw download always includes the full source. Keep both files private.

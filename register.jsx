@@ -1,4 +1,5 @@
 import "./register.css";
+import { rawCSV } from "./rawlogs.mjs";
 import React, { useState } from "react";
 import { useForm } from "react-hook-form";
 import {
@@ -456,11 +457,34 @@ export function RegisterReview({ data, clientConfig: config, onExport }) {
         Private workbook review
       </h2>
       <p>
-        RAWLOGS (G) and the dated schedule (I–J) drive the calculation. Recorded
-        times and totals are used for comparison only.
+        {data.fromCSV
+          ? "The imported CSV replaces all original scans in G for this comparison."
+          : "RAWLOGS (G) supplies the scans."}{" "}
+        Shifts come from columns I and J. Recorded times and totals are used for
+        comparison only.
       </p>
       <div className="reg-client">
         <b>{name}</b> <span>{data.ids} employee IDs</span>
+        {!data.fromCSV && (
+          <button
+            onClick={() => {
+              try {
+                const a = document.createElement("a");
+                a.download = "RAWLOGS-" + config.code + ".csv";
+                a.href = URL.createObjectURL(
+                  new Blob([rawCSV(data)], { type: "text/csv;charset=utf-8" }),
+                );
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+              } catch (e) {
+                fail(e.message);
+              }
+            }}
+          >
+            <Download />
+            Download all raw scans
+          </button>
+        )}
       </div>
       <p>
         {["Weekly", "Biweekly"].includes(period)

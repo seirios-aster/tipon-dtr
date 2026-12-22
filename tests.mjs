@@ -597,3 +597,26 @@ test("Template import rejects a changed column layout", () => {
   sheet.rows[6][11] = "Other";
   assert.throws(() => indexTemplate(sheet), /Unexpected ALL layout/);
 });
+
+import { rawCSV, replayScans, isRawExtract } from "./rawlogs.mjs";
+test("CSV round trip keeps all original timestamps and never fills deleted punches from the reference", async () => {
+  const [sheet] = sampleSheets();
+  const template = indexTemplate(sheet);
+  const full = readRegister(sheet);
+  const csv = rawCSV(full);
+  const sheets = await readBook({ name: "test.csv", text: () => csv });
+  assert.ok(isRawExtract(sheets));
+  const rows = sheets[0].rows;
+  const replay = replayScans(rows, template, {});
+  assert.deepEqual(replay.evidence, full.evidence);
+  assert.deepEqual(replay.entries, full.entries);
+  const reduced = replayScans(rows.slice(0, -1), template, {});
+  assert.equal(reduced.evidence.length, full.evidence.length - 1);
+  assert.notDeepEqual(reduced.entries, full.entries);
+  assert.throws(
+    () =>
+      replayScans([rows[0], ["UNKNOWN", ...rows[1].slice(1)]], template, {}),
+    /does not match/,
+  );
+  assert.deepEqual(readRegister(sheet).entries, full.entries);
+});

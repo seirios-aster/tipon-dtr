@@ -30,6 +30,7 @@ import { cutoffOptions } from "./cutoff.mjs";
 import { FlatReview } from "./flat.jsx";
 import { RegisterReview } from "./register.jsx";
 import { loadTemplate, templateSchedules } from "./template.mjs";
+import { isRawExtract, replayScans } from "./rawlogs.mjs";
 import { sampleSheets } from "./sample.mjs";
 
 const scheduleTemplate = [
@@ -311,12 +312,17 @@ function App() {
       anchor: validCycle(values.cutoff) ? values.anchor : "",
     };
     try {
-      const data = input.sheet ? readRegister(input.sheet, config) : null;
-      const schedules =
-        assigned?.schedules ||
-        (template && useRoster
-          ? templateSchedules(template, values.unpaid)
-          : undefined);
+      const data = input.raw
+        ? replayScans(input.sheets[0].rows, template, config)
+        : input.sheet
+          ? readRegister(input.sheet, config)
+          : null;
+      const schedules = data
+        ? undefined
+        : assigned?.schedules ||
+          (template && useRoster
+            ? templateSchedules(template, values.unpaid)
+            : undefined);
       setRun({ config: { ...config, template }, data, schedules });
       fail("");
       note("");
@@ -344,7 +350,12 @@ function App() {
           throw Error(
             "This register already has schedules. Remove the schedule and output files first.",
           );
-        setLogs({ name: file.name, sheets, sheet });
+        const raw = isRawExtract(sheets);
+        if (raw && shifts)
+          throw Error(
+            "Remove the separate schedule file first. RAWLOGS comparison uses schedules from ALL.",
+          );
+        setLogs({ name: file.name, sheets, sheet, raw });
       }
     } catch (err) {
       if (schedule) setShifts(null);
@@ -503,7 +514,13 @@ function App() {
                       fail("");
                     }}
                   />
-                  {logs?.sheet ? (
+                  {logs?.raw ? (
+                    <p className="included">
+                      {logs.sheets[0].rows.length - 1} scans · Use the original
+                      ALL workbook to compare against its shifts and recorded
+                      hours.
+                    </p>
+                  ) : logs?.sheet ? (
                     <p className="included">
                       <Check />
                       Using dated schedules and raw scans from ALL.
@@ -544,7 +561,7 @@ function App() {
                           <em>
                             {template.ids} IDs · {template.from} – {template.to}
                           </em>
-                          {!shifts && (
+                          {!shifts && !logs?.raw && (
                             <label className="source-check">
                               <input
                                 type="checkbox"
@@ -565,15 +582,24 @@ function App() {
                         <>
                           <label className="template-picker">
                             <input
-                              aria-label="Output workbook"
+                              aria-label={
+                                logs?.raw
+                                  ? "Comparison workbook"
+                                  : "Output workbook"
+                              }
                               type="file"
                               accept=".xlsx"
                               disabled={busy}
                               onChange={selectTemplate}
                             />
-                            <FileSpreadsheet /> Use existing workbook for output
+                            <FileSpreadsheet />{" "}
+                            {logs?.raw
+                              ? "Choose comparison workbook"
+                              : "Use existing workbook for output"}
                           </label>
-                          <em>Optional · Excel register with an ALL sheet</em>
+                          {!logs?.raw && (
+                            <em>Optional · Excel register with an ALL sheet</em>
+                          )}
                         </>
                       )}
                     </div>

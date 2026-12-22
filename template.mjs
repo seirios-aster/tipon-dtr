@@ -71,7 +71,7 @@ export function indexTemplate(sheet) {
         context.set(key(first.id, date.toISOString().slice(0, 10)), i);
     }
   }
-  return { slots, context, blocks, ids, from: days[0], to: days.at(-1) };
+  return { sheet, slots, context, blocks, ids, from: days[0], to: days.at(-1) };
 }
 export async function loadTemplate(file) {
   requireMatch(/\.xlsx$/i.test(file.name), "Select an .xlsx workbook.");
