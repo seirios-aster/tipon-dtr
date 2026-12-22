@@ -210,3 +210,36 @@
 .otp-hint {
   overflow-wrap: anywhere;
 }
+
+.staff-delete {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin-top: 22px;
+}
+.staff-delete p {
+  margin: 0 auto 0 0;
+  font-size: 13px;
+}
+.staff-delete button.plain {
+  color: #ad2333;
+  font-size: 13px;
+}
+.staff-delete button.plain:disabled {
+  color: #546780;
+  opacity: 1;
+}
+.staff-delete-dialog {
+  overflow-wrap: anywhere;
+}
+.staff-delete-dialog button.primary {
+  background: #b42334;
+  border-color: #b42334;
+}
+.staff-delete-dialog button.primary:hover {
+  background: #8e1622;
+}

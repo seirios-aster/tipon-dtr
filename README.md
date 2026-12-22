@@ -18,6 +18,8 @@ The root and [existing staff link](https://seirios-aster.github.io/tipon-dtr/sta
 4. Admins can edit rates, review OT and enable estimates. Save before exporting to retain decisions and the selected pay rules. A saved approval or rejection locks that cutoff for timekeepers. Returning to inputs resets decisions. Conflicting saves are rejected. Download your edits and compare with the latest revision before reapplying them.
 5. **Activity** shows the latest 50 change events. Database history contains private snapshots of edited records, including pay. Agree on a retention policy and backup/recovery process with Tipon before loading real payroll records. An export is a local estimate. Validate client rules and device formats before relying on it. Reloading or 30 minutes of inactivity ends the in-memory session and loses unsaved work.
 
+To delete an unused client, open **Cutoffs**, select the client and choose **Delete client**. Confirm the name in the dialog. Only admins can delete clients. Unassign any timekeepers under **Access** first. A saved cutoff prevents deletion. Deletions appear in **Activity**.
+
 ### Staff deployment and verification
 
 Use Node 24, npm and Python 3. Run `npm ci`, `npm test`, `npm run pages` and `npm run test:browser`. Install Chromium with `npx playwright install chromium` or set `CHROMIUM_PATH` to its location. The role tests run PostgreSQL locally with simulated Auth identities, and the browser tests use simulated API responses. Use `npm run dev:staff` to run the staff app against the configured project. Keep production data out of tests.

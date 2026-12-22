@@ -33,6 +33,7 @@ test("PostgreSQL enforces staff, assignment, compensation, approval and revision
     "insert into tipon_staff(email,is_admin) values ('admin@example.test',true); set role anon",
   );
   await assert.rejects(sql("select * from tipon_clients"), /permission denied/);
+  await assert.rejects(sql("delete from tipon_clients"), /permission denied/);
   await login(1);
   await sql(
     "insert into tipon_clients(name) values ('Second'); insert into tipon_staff(email) values ('staff@example.test')",
@@ -45,6 +46,9 @@ test("PostgreSQL enforces staff, assignment, compensation, approval and revision
     sql("insert into tipon_staff(email) values('pending@example.test')"),
     /Verified/,
   );
+  const remove = (client) =>
+    rows(`delete from tipon_clients where id='${client.id}' returning id`);
+  await assert.rejects(remove(a), /tipon_assignments/);
   await login(4);
   assert.equal((await rows("select * from tipon_clients")).length, 0);
   await login(3);
@@ -55,6 +59,8 @@ test("PostgreSQL enforces staff, assignment, compensation, approval and revision
   );
   await login(2);
   assert.deepEqual(await rows("select id from tipon_clients"), [a]);
+  assert.deepEqual(await remove(a), []);
+  assert.deepEqual(await remove(b), []);
   await assert.rejects(
     sql("update tipon_staff set is_admin=true"),
     /permission denied/,
@@ -137,6 +143,15 @@ test("PostgreSQL enforces staff, assignment, compensation, approval and revision
   await sql("reset role; update tipon_staff set expires_at=null");
   await login(1);
   await sql("delete from tipon_staff where email='staff@example.test'");
+  await assert.rejects(remove(a), /tipon_cutoffs/);
+  assert.deepEqual(await remove(b), [b]);
+  assert.deepEqual(await rows("select id from tipon_clients"), [a]);
+  assert.deepEqual(
+    await rows(
+      "select previous->>'id' as id, actor from tipon_history where resource='tipon_clients' and action='DELETE'",
+    ),
+    [{ id: b.id, actor: id(1) }],
+  );
   await login(2);
   assert.equal((await rows("select * from tipon_cutoffs")).length, 0);
 });

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { z } from "zod";
+import * as Dialog from "@radix-ui/react-dialog";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -12,6 +13,7 @@ import {
   LockKeyhole,
   Plus,
   UserRoundCog,
+  Trash2,
   Eye,
   EyeOff,
 } from "lucide-react";
@@ -246,10 +248,59 @@ function AddRecord({ kind, add, busy }) {
   );
 }
 
+function DeleteClient({ client, assigned, hasCutoffs, busy, remove }) {
+  const blocked = hasCutoffs
+    ? "Clients with saved cutoffs cannot be deleted."
+    : assigned
+      ? "Unassign this client’s timekeepers under Access before deleting it."
+      : "";
+  return (
+    <div className="staff-delete">
+      {blocked && <p id="client-delete-reason">{blocked}</p>}
+      <Dialog.Root>
+        <Dialog.Trigger asChild>
+          <button
+            className="plain"
+            disabled={busy || !!blocked}
+            aria-describedby={blocked ? "client-delete-reason" : undefined}
+          >
+            <Trash2 aria-hidden="true" /> Delete client
+          </button>
+        </Dialog.Trigger>
+        <Dialog.Portal>
+          <Dialog.Overlay className="shade" />
+          <Dialog.Content className="modal staff-delete-dialog">
+            <Dialog.Title>Delete {client.name}?</Dialog.Title>
+            <Dialog.Description>
+              This permanently removes the client from the directory. The
+              activity log keeps a record of the deletion.
+            </Dialog.Description>
+            <div className="dialog-actions">
+              <Dialog.Close asChild>
+                <button>Cancel</button>
+              </Dialog.Close>
+              <Dialog.Close asChild>
+                <button
+                  className="primary"
+                  disabled={busy || !!blocked}
+                  onClick={remove}
+                >
+                  Delete client
+                </button>
+              </Dialog.Close>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </div>
+  );
+}
+
 function Directory({ account, perform, busy, open, logout, error }) {
   const { user, role, clients, periods, staff, assignments, changes } = account;
   const [tab, select] = useState("Cutoffs"),
     [selected, pick] = useState("");
+  const [removed, setRemoved] = useState("");
   const client = clients.find((c) => c.id === selected) || clients[0];
   const records = periods.filter((p) => p.client_id === client?.id);
   const tabs = [
@@ -261,10 +312,26 @@ function Directory({ account, perform, busy, open, logout, error }) {
         ]
       : []),
   ];
-  const update = (request) =>
-    perform(async () => {
+  const update = (request) => {
+    setRemoved("");
+    return perform(async () => {
       await checked(request);
     });
+  };
+  async function removeClient() {
+    const ok = await update(
+      db
+        .from("tipon_clients")
+        .delete()
+        .eq("id", client.id)
+        .select("id")
+        .single(),
+    );
+    if (ok) {
+      setRemoved(client.name);
+      pick("");
+    }
+  }
   return (
     <div className="staff-home">
       <header>
@@ -303,6 +370,7 @@ function Directory({ account, perform, busy, open, logout, error }) {
         </nav>
         {error && <p role="alert">{error}</p>}
         {busy && <p role="status">Updating workspace…</p>}
+        {removed && !error && !busy && <p role="status">Deleted {removed}.</p>}
         {tab === "Activity" ? (
           <section className="card">
             <h2>Latest 50 changes</h2>
@@ -382,7 +450,11 @@ function Directory({ account, perform, busy, open, logout, error }) {
             </section>
             <section className="card">
               {!client ? (
-                <p>Ask your administrator for a client assignment.</p>
+                <p>
+                  {role.is_admin
+                    ? "No clients yet. Add a client to start a cutoff."
+                    : "Ask your administrator for a client assignment."}
+                </p>
               ) : tab === "Cutoffs" ? (
                 <>
                   <div className="line">
@@ -419,6 +491,18 @@ function Directory({ account, perform, busy, open, logout, error }) {
                       <ArrowRight />
                     </button>
                   ))}
+                  {role.is_admin && (
+                    <DeleteClient
+                      key={client.id}
+                      client={client}
+                      hasCutoffs={records.length > 0}
+                      assigned={assignments.some(
+                        (a) => a.client_id === client.id,
+                      )}
+                      busy={busy}
+                      remove={removeClient}
+                    />
+                  )}
                 </>
               ) : (
                 <>
@@ -560,11 +644,15 @@ export function Staff({ App }) {
       return true;
     } catch (e) {
       fail(
-        e.code === "PT422"
-          ? "Create and verify this account in Supabase Auth before assigning access."
-          : e.code === "23505"
-            ? "This entry already exists."
-            : "Could not update the workspace. Check access and connection, then refresh.",
+        e.code === "23503"
+          ? "A linked record changed. Refresh the page and check saved cutoffs and assignments."
+          : e.code === "PGRST116"
+            ? "The record is no longer available. Refresh the page to see the latest changes."
+            : e.code === "PT422"
+              ? "Create and verify this account in Supabase Auth before assigning access."
+              : e.code === "23505"
+                ? "This entry already exists."
+                : "Could not update the workspace. Check access and connection, then refresh.",
       );
       return false;
     } finally {
