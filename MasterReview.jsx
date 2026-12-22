@@ -19,6 +19,10 @@ export function MasterReview({
   decisions,
   decide,
   onBusy,
+  saving = false,
+  canPay = true,
+  initialRules,
+  payRef,
 }) {
   const overtime = section === "Overtime",
     reports = section === "Reports";
@@ -35,9 +39,11 @@ export function MasterReview({
       rows.some(needsReview) ? "Exceptions and OT" : "All dates",
     ),
     [page, move] = useState(0),
-    [busy, lock] = useState(false),
+    [exporting, lock] = useState(false),
     [error, fail] = useState("");
-  const estimate = usePayEstimate(data, approved);
+  const busy = saving || exporting;
+  const estimate = usePayEstimate(data, approved, initialRules);
+  React.useImperativeHandle(payRef, () => estimate);
   useEffect(() => {
     move(0);
     search("");
@@ -133,8 +139,10 @@ export function MasterReview({
             <p>
               {rows.filter((r) => r.rawOT > 0 && !choices.has(r.line)).length}{" "}
               pending · {approved.size} approved ·{" "}
-              {choices.size - approved.size} rejected. Select a decision again
-              to undo it.
+              {choices.size - approved.size} rejected.{" "}
+              {canPay
+                ? "Select a decision again to undo it."
+                : "Only an admin can decide overtime."}
             </p>
           )}
           <div className="flex gap-4 flex-wrap items-end">
@@ -232,7 +240,15 @@ export function MasterReview({
                     <td>{duration(r.rawRegular)}</td>
                     <td>{duration(r.rawOT)}</td>
                     <td>
-                      {r.rawOT > 0 && section ? (
+                      {r.rawOT > 0 && !canPay ? (
+                        approved.has(r.line) ? (
+                          "Approved"
+                        ) : choices.has(r.line) ? (
+                          "Rejected"
+                        ) : (
+                          "Pending admin review"
+                        )
+                      ) : r.rawOT > 0 && section ? (
                         <div className="mg-decisions">
                           {[true, false].map((yes) => (
                             <button
@@ -309,11 +325,14 @@ export function MasterReview({
           {reports && (
             <p>
               Export attendance for the entire cutoff. Held shifts have no
-              payable time. Turn on the estimate below to include rates and
-              gross pay.
+              payable time.{" "}
+              {canPay &&
+                "Turn on the estimate below to include rates and gross pay."}
             </p>
           )}
-          <PayEstimate state={estimate} busy={busy} duration={duration} />
+          {canPay && (
+            <PayEstimate state={estimate} busy={busy} duration={duration} />
+          )}
           <p>
             The Excel review includes every employee in the cutoff, daily
             records and scan evidence. Summary times are shown in hours and

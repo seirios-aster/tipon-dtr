@@ -214,6 +214,7 @@ export function processMaster(logs, master, config, sourceLines, directions) {
     from,
     to,
     people,
+    punches: evidence.map((s) => [s.section, s.date + " " + s.clock, s.line, s.direction ?? null]),
     imported: evidence.length,
     employees: people.size,
     days: days.filter((d) => d >= from && d <= to).length,

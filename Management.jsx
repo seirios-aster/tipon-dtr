@@ -23,6 +23,7 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  Save,
   Search,
   Settings2,
   Upload,
@@ -131,7 +132,7 @@ function Clients({ client, clients, switchClient, locked, period }) {
   );
 }
 
-function Roster({ master, calendar, edit, locked }) {
+function Roster({ master, calendar, edit, locked, canPay }) {
   const [query, search] = useState(""),
     [filter, choose] = useState("all"),
     [offset, move] = useState(0);
@@ -170,7 +171,7 @@ function Roster({ master, calendar, edit, locked }) {
           onChange={(e) => choose(e.target.value)}
         >
           <option value="all">All employees</option>
-          <option value="rate">Check daily rate</option>
+          {canPay && <option value="rate">Check daily rate</option>}
           <option value="empty">No shifts assigned</option>
         </select>
         {calendar ? (
@@ -222,8 +223,7 @@ function Roster({ master, calendar, edit, locked }) {
                 : [
                     "Position",
                     "Scheduled days",
-                    "Daily rate",
-                    "Rate status",
+                    ...(canPay ? ["Daily rate", "Rate status"] : []),
                   ].map((h) => <th key={h}>{h}</th>)}
               <th>Actions</th>
             </tr>
@@ -274,21 +274,29 @@ function Roster({ master, calendar, edit, locked }) {
                     <td>
                       {count} / {master.days.length}
                     </td>
-                    <td>
-                      {validDailyRate(p.rate)
-                        ? Number(p.rate).toLocaleString("en-PH", {
-                            style: "currency",
-                            currency: "PHP",
-                          })
-                        : "—"}
-                    </td>
-                    <td>
-                      <span
-                        className={"mg-tag " + (issue(p) ? "attention" : "")}
-                      >
-                        {issue(p) ? p.check || "Check rate" : "Rate entered"}
-                      </span>
-                    </td>
+                    {canPay && (
+                      <>
+                        <td>
+                          {validDailyRate(p.rate)
+                            ? Number(p.rate).toLocaleString("en-PH", {
+                                style: "currency",
+                                currency: "PHP",
+                              })
+                            : "—"}
+                        </td>
+                        <td>
+                          <span
+                            className={
+                              "mg-tag " + (issue(p) ? "attention" : "")
+                            }
+                          >
+                            {issue(p)
+                              ? p.check || "Check rate"
+                              : "Rate entered"}
+                          </span>
+                        </td>
+                      </>
+                    )}
                   </>
                 )}
                 <td>
@@ -334,6 +342,8 @@ function Empty({ icon: Icon, title, children, action }) {
 
 export function Management(props) {
   const {
+    workspace,
+    settings,
     logo,
     client,
     clients,
@@ -362,11 +372,18 @@ export function Management(props) {
     templates,
     dismissError,
   } = props;
-  const [page, change] = useState("Employees"),
+  const canPay = !workspace || workspace.isAdmin;
+  const links = workspace ? nav.filter(([name]) => name !== "Clients") : nav;
+  const payRef = useRef(null);
+  const [page, change] = useState(
+      workspace?.saved?.run ? "DTR processing" : "Employees",
+    ),
     [editing, edit] = useState(null),
     [message, notify] = useState(""),
     [downloadError, fail] = useState("");
-  const [decisions, decide] = useState(new Map());
+  const [decisions, decide] = useState(
+    () => workspace?.saved?.decisions || new Map(),
+  );
   const input = useRef();
   const master = shifts?.master;
   const data = run?.result;
@@ -391,6 +408,7 @@ export function Management(props) {
     window.scrollTo(0, 0);
   }
   function restart() {
+    if (busy || workspace?.locked) return;
     if (
       data &&
       !window.confirm(
@@ -400,6 +418,42 @@ export function Management(props) {
       return;
     decide(new Map());
     resetReview();
+  }
+  async function saveCutoff() {
+    if (!workspace || busy || !master) return;
+    notify("");
+    fail("");
+    if (logs && !data)
+      return fail(
+        "Process the selected punches or remove the file before saving.",
+      );
+    if (data && payRef.current?.enabled && !payRef.current?.pay)
+      return fail("Check the pay settings in Reports before saving.");
+    const outside =
+      range?.from &&
+      (master.days[0] < range.from || master.days.at(-1) > range.to);
+    if (
+      (outside || data?.imported > data?.scans.length) &&
+      !window.confirm(
+        "Save all master dates and processed punches, including those outside the report cutoff? Use a smaller import to exclude additional dates.",
+      )
+    )
+      return;
+    lock(true);
+    try {
+      await workspace.save({
+        master,
+        settings: settings(),
+        result: data,
+        decisions,
+        payRules: data ? payRef.current?.pay?.rules : null,
+      });
+      notify("Cutoff saved. Later edits need another save.");
+    } catch (e) {
+      fail(e.message);
+    } finally {
+      lock(false);
+    }
   }
   async function download() {
     lock(true);
@@ -452,7 +506,9 @@ export function Management(props) {
       Download master
     </button>
   );
-  const clientPicker = (
+  const clientPicker = workspace ? (
+    <strong className="truncate max-w-40">{client}</strong>
+  ) : (
     <select
       aria-label="Client"
       disabled={records || busy}
@@ -488,10 +544,10 @@ export function Management(props) {
       <aside className="mg-side">
         <div className="mg-brand">
           <img alt="Tipon" src={logo} />
-          <span>Admin</span>
+          <span>{workspace && !canPay ? "Timekeeper" : "Admin"}</span>
         </div>
         <nav aria-label="Management">
-          {nav.map((item, i) => (
+          {links.map((item, i) => (
             <React.Fragment key={item[0]}>
               {sections[i] && <div className="mg-section">{sections[i]}</div>}
               <button
@@ -505,8 +561,13 @@ export function Management(props) {
           ))}
         </nav>
         <div className="mg-side-foot">
-          <LockKeyhole /> <strong>Session only</strong>
-          <em>Download your changes before closing this tab.</em>
+          <LockKeyhole />{" "}
+          <strong>{workspace ? "Staff access" : "Session only"}</strong>
+          <em>
+            {workspace
+              ? "Save your cutoff before leaving."
+              : "Download your changes before closing this tab."}
+          </em>
         </div>
       </aside>
       <div className="min-w-0">
@@ -520,7 +581,7 @@ export function Management(props) {
             </Menu.Trigger>
             <Menu.Portal>
               <Menu.Content className="menu" align="start" sideOffset={6}>
-                {nav.map((item) => (
+                {links.map((item) => (
                   <Menu.Item
                     disabled={busy}
                     key={item[0]}
@@ -529,9 +590,12 @@ export function Management(props) {
                     {navEntry(item)}
                   </Menu.Item>
                 ))}
-                <Menu.Item disabled={busy || !!run} onSelect={goBack}>
+                <Menu.Item
+                  disabled={busy || (!workspace && !!run)}
+                  onSelect={workspace ? workspace.close : goBack}
+                >
                   <ArrowLeft />
-                  Quick import
+                  {workspace ? "Cutoffs" : "Quick import"}
                 </Menu.Item>
               </Menu.Content>
             </Menu.Portal>
@@ -543,26 +607,45 @@ export function Management(props) {
           <div className="mg-tools">
             <button
               className="plain mg-desktop"
-              disabled={busy || !!run}
-              onClick={goBack}
+              disabled={busy || (!workspace && !!run)}
+              onClick={workspace ? workspace.close : goBack}
             >
               <ArrowLeft />
-              Quick import
+              {workspace ? "Cutoffs" : "Quick import"}
             </button>
             <button className="plain" aria-label="File guide" onClick={help}>
               <CircleHelp />
             </button>
-            <button aria-label="Clear session" disabled={busy} onClick={clear}>
-              <RotateCcw />
-              <span>Clear session</span>
-            </button>
+            {workspace ? (
+              <button
+                aria-label="Save cutoff"
+                className="primary"
+                disabled={
+                  busy || !master || !!run?.deviceMaster || workspace.locked
+                }
+                onClick={saveCutoff}
+              >
+                <Save />
+                <span>Save cutoff</span>
+              </button>
+            ) : (
+              <button
+                aria-label="Clear session"
+                disabled={busy}
+                onClick={clear}
+              >
+                <RotateCcw />
+                <span>Clear session</span>
+              </button>
+            )}
           </div>
         </div>
         <main className="mg-main">
           <div className="mg-heading">
             <div>
               <div className="mg-kicker">
-                {client} <span>/</span> Administration
+                {client} <span>/</span>{" "}
+                {workspace && !canPay ? "Timekeeping" : "Administration"}
               </div>
               <h1>
                 {page}
@@ -594,7 +677,20 @@ export function Management(props) {
             </Empty>
           ) : (
             <>
-              {readonly && (
+              {workspace && master && !workspace.locked && (
+                <p>
+                  Saving stores the entire employee master
+                  {canPay ? ", including rates," : ""} and all processed punches
+                  for {client}. Cutoff dates only filter the report.
+                </p>
+              )}
+              {workspace?.locked && (
+                <p role="status">
+                  An admin has reviewed this cutoff. Only admins can make
+                  further changes.
+                </p>
+              )}
+              {readonly && !workspace?.locked && (
                 <div className="mg-banner">
                   <span>
                     Inputs are locked during review. Return to inputs to make
@@ -636,13 +732,16 @@ export function Management(props) {
                         master={master}
                         calendar={calendar}
                         edit={startEdit}
+                        canPay={canPay}
                         locked={busy || !!run}
                       />
                       <div className="line mt-5">
                         <em>
-                          {shifts.changed
-                            ? "Unsaved changes in this tab. Download the master to keep them."
-                            : "This directory includes every date in the master."}
+                          {workspace
+                            ? "Save cutoff to keep employee and schedule changes."
+                            : shifts.changed
+                              ? "Unsaved changes in this tab. Download the master to keep them."
+                              : "This directory includes every date in the master."}
                         </em>
                         {link("Process DTR", "DTR processing")}
                       </div>
@@ -659,9 +758,9 @@ export function Management(props) {
                             : "Start with one employee"}
                         </h2>
                         <p>
-                          Add your own biometric ID, daily rate and shift to try
-                          a single workday. Or import an Excel master with your
-                          whole team.
+                          {workspace
+                            ? "Enter an employee’s biometric ID and scheduled shift, or import the team’s Excel master."
+                            : "Add your own biometric ID, daily rate and shift to try a single workday. Or import an Excel master with your whole team."}
                         </p>
                       </div>
                       <div className="manage-pair">
@@ -761,9 +860,9 @@ export function Management(props) {
                 <div className="card">
                   <h2>Attendance rules</h2>
                   <p>
-                    These settings apply to {client} for this session. Configure
-                    gross pay and unpaid breaks in Reports after processing
-                    punches.
+                    These settings apply to {client} for this cutoff.{" "}
+                    {canPay &&
+                      "Configure gross pay and unpaid breaks in Reports after processing punches."}
                   </p>
                   <fieldset className="mg-range" disabled={busy || !!run}>
                     {rules}
@@ -784,7 +883,11 @@ export function Management(props) {
                   </Empty>
                 ) : mapper ? (
                   <>
-                    <button className="plain link mb-3" onClick={restart}>
+                    <button
+                      className="plain link mb-3"
+                      disabled={busy}
+                      onClick={restart}
+                    >
                       <ArrowLeft />
                       Return to inputs
                     </button>
@@ -836,7 +939,7 @@ export function Management(props) {
                   <div className="line mb-4">
                     <button
                       className="plain link"
-                      disabled={busy}
+                      disabled={busy || workspace?.locked}
                       onClick={restart}
                     >
                       <ArrowLeft />
@@ -846,6 +949,14 @@ export function Management(props) {
                       link("View reports", "Reports", false)}
                   </div>
                   <MasterReview
+                    canPay={canPay}
+                    saving={busy}
+                    payRef={payRef}
+                    initialRules={
+                      data === workspace?.saved?.run?.result
+                        ? workspace.saved.payRules
+                        : undefined
+                    }
                     data={data}
                     config={run.config}
                     onExport={onExport}
@@ -858,7 +969,9 @@ export function Management(props) {
               )}
               <div className="mg-note">
                 <LockKeyhole />
-                Session only · Download changes before closing this tab.
+                {workspace
+                  ? "Staff access · Save cutoff before leaving. Excel downloads stay on this device."
+                  : "Session only · Download changes before closing this tab."}
               </div>
             </>
           )}
@@ -866,6 +979,7 @@ export function Management(props) {
       </div>
       {editing && (
         <EmployeeEditor
+          canPay={canPay}
           id={editing.id}
           focusDate={editing.date}
           client={client}

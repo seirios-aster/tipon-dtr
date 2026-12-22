@@ -1,0 +1,613 @@
+import React, { useState, useEffect } from "react";
+import { z } from "zod";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import {
+  ArrowRight,
+  Building2,
+  Check,
+  ClipboardList,
+  History,
+  LogOut,
+  LockKeyhole,
+  Plus,
+  UserRoundCog,
+  Eye,
+  EyeOff,
+} from "lucide-react";
+import { db } from "./connection.mjs";
+import { archive, restore } from "./archive.mjs";
+import "./staff.css";
+
+const logo = import.meta.env.BASE_URL + "logo.webp";
+const credentials = z.object({
+  email: z.string().trim().email("Enter your work email.").toLowerCase(),
+  password: z.string().min(1, "Enter your password."),
+});
+const when = new Intl.DateTimeFormat("en-PH", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "Asia/Manila",
+});
+
+function Login({ notice, onLogin }) {
+  const [show, reveal] = useState(false),
+    [error, fail] = useState("");
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm({ resolver: zodResolver(credentials) });
+  async function submit(values) {
+    fail("");
+    try {
+      const { data, error } = await db.auth.signInWithPassword(values);
+      if (error || !data.user) throw Error();
+      await onLogin(data.user);
+    } catch {
+      fail(
+        "Sign-in failed. Check your credentials and connection, or ask your Tipon admin for access.",
+      );
+    }
+  }
+  return (
+    <main className="staff-entry">
+      <div className="staff-panel">
+        <div className="staff-illustration">
+          <div className="mg-kicker">Tipon · Timekeeping</div>
+          <h1>Daily time records</h1>
+          <p>
+            Manage schedules, review biometric punches and prepare each client’s
+            cutoff.
+          </p>
+        </div>
+        <form onSubmit={handleSubmit(submit)} noValidate>
+          <img alt="Tipon" src={logo} />
+          <h2>Staff sign in</h2>
+          <p>Use your assigned Tipon account.</p>
+          <label>
+            Work email
+            <input
+              type="email"
+              autoComplete="username"
+              {...register("email")}
+            />
+          </label>
+          {errors.email && <small role="alert">{errors.email.message}</small>}
+          <label htmlFor="staff-password">Password</label>
+          <span className="staff-password">
+            <input
+              id="staff-password"
+              type={show ? "text" : "password"}
+              autoComplete="current-password"
+              {...register("password")}
+            />
+            <button
+              type="button"
+              className="plain"
+              aria-label={show ? "Hide password" : "Show password"}
+              onClick={() => reveal(!show)}
+            >
+              {show ? <EyeOff /> : <Eye />}
+            </button>
+          </span>
+          {errors.password && (
+            <small role="alert">{errors.password.message}</small>
+          )}
+          {(error || notice) && <p role="alert">{error || notice}</p>}
+          <button className="primary w-full mt-6" disabled={isSubmitting}>
+            {isSubmitting ? "Signing in…" : "Sign in"}
+            <ArrowRight />
+          </button>
+          <p className="staff-tip">
+            <LockKeyhole />
+            Staff only · Sessions end after 30 minutes of inactivity.
+          </p>
+        </form>
+      </div>
+    </main>
+  );
+}
+
+async function checked(request) {
+  const { data, error } = await request;
+  if (error) throw error;
+  return data;
+}
+async function allRows(query) {
+  const rows = [];
+  for (;;) {
+    const page = await checked(query().range(rows.length, rows.length + 499));
+    rows.push(...page);
+    if (page.length < 500) return rows;
+  }
+}
+async function directory(user) {
+  const role = await checked(
+    db
+      .from("tipon_staff")
+      .select("email,is_admin")
+      .eq("user_id", user.id)
+      .maybeSingle(),
+  );
+  if (!role) return null;
+  const [clients, periods, staff, assignments, changes] = await Promise.all([
+    allRows(() => db.from("tipon_clients").select("id,name").order("name")),
+    allRows(() =>
+      db
+        .from("tipon_cutoffs")
+        .select("id,client_id,starts,ends,revision,updated_at")
+        .order("starts", { ascending: false })
+        .order("id"),
+    ),
+    role.is_admin
+      ? allRows(() =>
+          db.from("tipon_staff").select("email,is_admin").order("email"),
+        )
+      : [],
+    role.is_admin
+      ? allRows(() =>
+          db
+            .from("tipon_assignments")
+            .select("email,client_id")
+            .order("client_id")
+            .order("email"),
+        )
+      : [],
+    role.is_admin
+      ? checked(
+          db
+            .from("tipon_history")
+            .select("id,happened_at,actor,action,resource")
+            .order("id", { ascending: false })
+            .limit(50),
+        )
+      : [],
+  ]);
+  return { user, role, clients, periods, staff, assignments, changes };
+}
+
+function AddRecord({ kind, add, busy }) {
+  const people = kind === "Timekeeper email";
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm({
+    resolver: zodResolver(
+      z.object({
+        value: people
+          ? credentials.shape.email
+          : z
+              .string()
+              .trim()
+              .min(1, "Enter a name.")
+              .max(60)
+              .transform((s) => s.replace(/\s+/g, " ")),
+      }),
+    ),
+  });
+  return (
+    <form
+      className="staff-add"
+      noValidate
+      onSubmit={handleSubmit(async ({ value }) => {
+        if (await add(value)) reset();
+      })}
+    >
+      <label>
+        {kind}
+        <input
+          autoComplete="off"
+          type={people ? "email" : "text"}
+          {...register("value")}
+        />
+      </label>
+      <button disabled={busy}>
+        <Plus />
+        {people ? "Add timekeeper" : "Add client"}
+      </button>
+      {errors.value && <small role="alert">{errors.value.message}</small>}
+    </form>
+  );
+}
+
+function Directory({ account, perform, busy, open, logout, error }) {
+  const { user, role, clients, periods, staff, assignments, changes } = account;
+  const [tab, select] = useState("Cutoffs"),
+    [selected, pick] = useState("");
+  const client = clients.find((c) => c.id === selected) || clients[0];
+  const records = periods.filter((p) => p.client_id === client?.id);
+  const tabs = [
+    ["Cutoffs", ClipboardList],
+    ...(role.is_admin
+      ? [
+          ["Access", UserRoundCog],
+          ["Activity", History],
+        ]
+      : []),
+  ];
+  const update = (request) =>
+    perform(async () => {
+      await checked(request);
+    });
+  return (
+    <div className="staff-home">
+      <header>
+        <div className="wrap bar">
+          <img src={logo} alt="Tipon" />
+          <span className="mg-tag">
+            {role.is_admin ? "Administrator" : "Timekeeper"}
+          </span>
+          <button className="ml-auto" onClick={() => logout()} disabled={busy}>
+            <LogOut />
+            Sign out
+          </button>
+        </div>
+      </header>
+      <main className="wrap">
+        <div className="mg-welcome">
+          <div className="mg-kicker">Staff workspace</div>
+          <h1>Client timekeeping</h1>
+          <p>
+            {role.is_admin
+              ? "Manage access and review attendance for each cutoff."
+              : "Prepare employee schedules and biometric records for your assigned clients."}
+          </p>
+        </div>
+        <nav aria-label="Staff tools">
+          {tabs.map(([name, Icon]) => (
+            <button
+              key={name}
+              aria-pressed={tab === name}
+              onClick={() => select(name)}
+            >
+              <Icon />
+              {name}
+            </button>
+          ))}
+        </nav>
+        {error && <p role="alert">{error}</p>}
+        {busy && <p role="status">Updating workspace…</p>}
+        {tab === "Activity" ? (
+          <section className="card">
+            <h2>Latest 50 changes</h2>
+            <p>Philippine time · Admin access only</p>
+            <div className="scroll" tabIndex={0}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Action</th>
+                    <th>Record</th>
+                    <th>Account ID</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {changes.map((c) => (
+                    <tr key={c.id}>
+                      <td>{when.format(new Date(c.happened_at))}</td>
+                      <td>{c.action}</td>
+                      <td>{c.resource.replace("tipon_", "")}</td>
+                      <td>
+                        {c.actor === user.id
+                          ? "You"
+                          : c.actor || "Database setup"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        ) : (
+          <div className="staff-grid">
+            <section className="card">
+              <h2>
+                <Building2 /> Clients
+              </h2>
+              <p>
+                {role.is_admin
+                  ? "Choose a client to manage."
+                  : "Only assigned clients are shown."}
+              </p>
+              {clients.map((c) => (
+                <button
+                  key={c.id}
+                  className="staff-client"
+                  disabled={busy}
+                  aria-pressed={client === c}
+                  onClick={() => pick(c.id)}
+                >
+                  {c.name}
+                  {client === c && <Check />}
+                </button>
+              ))}
+              {role.is_admin && (
+                <AddRecord
+                  kind="Client name"
+                  busy={busy}
+                  add={async (name) => {
+                    let added;
+                    const ok = await update(
+                      db
+                        .from("tipon_clients")
+                        .insert({ name })
+                        .select("id")
+                        .single()
+                        .then((res) => {
+                          added = res.data;
+                          return res;
+                        }),
+                    );
+                    if (ok) pick(added.id);
+                    return ok;
+                  }}
+                />
+              )}
+            </section>
+            <section className="card">
+              {!client ? (
+                <p>Ask your administrator for a client assignment.</p>
+              ) : tab === "Cutoffs" ? (
+                <>
+                  <div className="line">
+                    <h2>{client.name}</h2>
+                    <button
+                      disabled={busy}
+                      className="primary"
+                      onClick={() => open(client)}
+                    >
+                      <Plus />
+                      New cutoff
+                    </button>
+                  </div>
+                  {!records.length && (
+                    <p>
+                      No saved cutoffs. Start with an employee and a shift, or
+                      import an Excel master.
+                    </p>
+                  )}
+                  {records.map((p) => (
+                    <button
+                      className="staff-period"
+                      disabled={busy}
+                      key={p.id}
+                      onClick={() => open(client, p)}
+                    >
+                      <span>
+                        {p.starts} – {p.ends}
+                        <em>
+                          Revision {p.revision} ·{" "}
+                          {when.format(new Date(p.updated_at))}
+                        </em>
+                      </span>
+                      <ArrowRight />
+                    </button>
+                  ))}
+                </>
+              ) : (
+                <>
+                  <h2>Access to {client.name}</h2>
+                  <p>
+                    Admins have access to all clients. Assigned timekeepers can
+                    prepare attendance. Only admins can view pay or decide
+                    overtime.
+                  </p>
+                  {staff
+                    .filter((r) => !r.is_admin)
+                    .map(({ email }) => {
+                      const assigned = assignments.some(
+                        (a) => a.email === email && a.client_id === client.id,
+                      );
+                      const table = db.from("tipon_assignments");
+                      const pair = { email, client_id: client.id };
+                      return (
+                        <div className="staff-person" key={email}>
+                          <span>{email}</span>
+                          <button
+                            disabled={busy}
+                            aria-label={
+                              (assigned ? "Unassign " : "Assign ") + email
+                            }
+                            aria-pressed={assigned}
+                            onClick={() =>
+                              update(
+                                assigned
+                                  ? table.delete().match(pair)
+                                  : table.insert(pair),
+                              )
+                            }
+                          >
+                            {assigned ? "Unassign" : "Assign"}
+                          </button>
+                          <button
+                            disabled={busy}
+                            aria-label={"Remove staff " + email}
+                            onClick={() => {
+                              if (
+                                confirm(
+                                  "Remove this timekeeper from all clients?",
+                                )
+                              )
+                                update(
+                                  db
+                                    .from("tipon_staff")
+                                    .delete()
+                                    .eq("email", email),
+                                );
+                            }}
+                          >
+                            Remove staff
+                          </button>
+                        </div>
+                      );
+                    })}
+                  <AddRecord
+                    kind="Timekeeper email"
+                    busy={busy}
+                    add={(email) =>
+                      update(db.from("tipon_staff").insert({ email }))
+                    }
+                  />
+                  <p>
+                    Use the verified email of an existing Supabase Auth account.
+                    Adding a timekeeper grants no clients until you assign one.
+                    No invitation is sent.
+                  </p>
+                </>
+              )}
+            </section>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
+
+export function Staff({ App }) {
+  const [account, setAccount] = useState(null),
+    [work, setWork] = useState(null),
+    [busy, lock] = useState(false),
+    [error, fail] = useState("");
+  async function logout(reason = "") {
+    setAccount(null);
+    setWork(null);
+    fail(reason);
+    await db.auth.signOut({ scope: "local" }).catch(() => {});
+    window.location.reload();
+  }
+  useEffect(() => {
+    if (!account) return;
+    let timer, deadline;
+    const expire = () => logout("Session ended.");
+    const reset = () => {
+      clearTimeout(timer);
+      deadline = Date.now() + 1800000;
+      timer = setTimeout(expire, 1800000);
+    };
+    const check = () => {
+      if (Date.now() >= deadline) expire();
+    };
+    const events = ["pointerdown", "keydown", "wheel"];
+    const activity = () => (Date.now() >= deadline ? expire() : reset());
+    reset();
+    events.forEach((name) => window.addEventListener(name, activity));
+    document.addEventListener("visibilitychange", check);
+    const { data } = db.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") {
+        setAccount(null);
+        setWork(null);
+      }
+    });
+    return () => {
+      clearTimeout(timer);
+      events.forEach((name) => window.removeEventListener(name, activity));
+      document.removeEventListener("visibilitychange", check);
+      data.subscription.unsubscribe();
+    };
+  }, [account]);
+  async function login(user) {
+    const next = await directory(user);
+    if (!next) {
+      await db.auth.signOut({ scope: "local" });
+      fail("This account doesn’t have Tipon staff access.");
+      return;
+    }
+    fail("");
+    setAccount(next);
+  }
+  async function perform(task) {
+    lock(true);
+    fail("");
+    try {
+      await task();
+      await login(account.user);
+      return true;
+    } catch (e) {
+      fail(
+        e.code === "PT422"
+          ? "Create and verify this account in Supabase Auth before assigning access."
+          : e.code === "23505"
+            ? "This entry already exists."
+            : "Could not update the workspace. Check access and connection, then refresh.",
+      );
+      return false;
+    } finally {
+      lock(false);
+    }
+  }
+  async function open(client, period) {
+    lock(true);
+    fail("");
+    try {
+      let saved;
+      if (period) {
+        const record = await checked(
+          db
+            .from("tipon_cutoffs")
+            .select("*,tipon_pay(details)")
+            .eq("id", period.id)
+            .eq("client_id", client.id)
+            .single(),
+        );
+        saved = restore(client, record, record.tipon_pay?.details);
+        period = record;
+      }
+      setWork({ client, period, saved });
+    } catch {
+      fail(
+        "Cannot open this cutoff. Check access or contact your admin to review the saved data.",
+      );
+    } finally {
+      lock(false);
+    }
+  }
+  if (!account) return <Login notice={error} onLogin={login} />;
+  if (work) {
+    const isAdmin = account.role.is_admin;
+    const workspace = {
+      ...work,
+      isAdmin,
+      locked: !isAdmin && !!work.saved?.decisions.size,
+      exported: () => {},
+      close: async () => {
+        if (
+          !confirm(
+            "Return to cutoffs? Changes since the last save will be discarded.",
+          )
+        )
+          return;
+        setWork(null);
+        await perform(async () => {});
+      },
+      save: async (values) => {
+        const payload = archive({ ...work, ...values, isAdmin });
+        const { data: id, error } = await db.rpc("tipon_save", payload);
+        if (error)
+          throw Error(
+            error.code === "23505"
+              ? "These dates already exist. Open the saved cutoff."
+              : error.code === "PT409"
+                ? "The cutoff changed or access was removed. Download your work and reopen the latest revision."
+                : "Save failed. Check your access and connection before retrying.",
+          );
+        setWork(
+          (current) =>
+            current && {
+              ...current,
+              period: {
+                id,
+                revision: payload.p_revision + 1,
+                starts: payload.p_start,
+                ends: payload.p_end,
+              },
+            },
+        );
+      },
+    };
+    return <App workspace={workspace} />;
+  }
+  return <Directory {...{ account, perform, busy, open, logout, error }} />;
+}

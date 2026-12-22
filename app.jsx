@@ -1,3 +1,4 @@
+import "./portal/validation.mjs";
 import { Management } from "./Management.jsx";
 import React, { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -492,15 +493,18 @@ function Templates({ client }) {
     </>
   );
 }
-function App() {
-  const [admin, setAdmin] = useState(() => window.location.hash === "#admin"),
+function App({ workspace }) {
+  const saved = workspace?.saved;
+  const [admin, setAdmin] = useState(
+      () => !!workspace || window.location.hash === "#admin",
+    ),
     [clients, setClients] = useState(baseClients);
   const preferences = useRef(new Map());
-  const [logs, setLogs] = useState(null),
-    [shifts, setShifts] = useState(null),
+  const [logs, setLogs] = useState(saved?.logs ?? null),
+    [shifts, setShifts] = useState(saved?.shifts ?? null),
     [template, setTemplate] = useState(null),
     [useRoster, setRoster] = useState(true),
-    [run, setRun] = useState(null),
+    [run, setRun] = useState(saved?.run ?? null),
     [dialog, open] = useState(""),
     [busy, lock] = useState(false),
     [error, fail] = useState(""),
@@ -514,9 +518,16 @@ function App() {
     reset,
     formState: { isDirty },
   } = useForm({
-    defaultValues: admin
-      ? { ...defaults, name: baseClients[0], cutoff: "Full file" }
-      : defaults,
+    defaultValues: workspace
+      ? {
+          ...defaults,
+          cutoff: "Full file",
+          name: workspace.client.name,
+          ...saved?.config,
+        }
+      : admin
+        ? { ...defaults, name: baseClients[0], cutoff: "Full file" }
+        : defaults,
     resolver: zodResolver(schema),
   });
   const [client, cutoff, anchor, through] = watch([
@@ -526,7 +537,9 @@ function App() {
     "through",
   ]);
   const range = importRange({ cutoff, anchor, through });
-  const ready = clients.includes(client) && !!range;
+  const ready =
+    (workspace ? workspace.client.name === client : clients.includes(client)) &&
+    !!range;
   const needsDate = !!cutoff && cutoff !== "Full file";
   const active = !!(
     logs ||
@@ -622,7 +635,12 @@ function App() {
           assigned.master,
           config,
           input.sourceLines,
+          input.directions,
         );
+        if (input.deviceSheet) {
+          result.deviceSheet = input.deviceSheet;
+          result.labeled = !!input.directions?.some(Boolean);
+        }
         setRun({ config, result });
         fail("");
         note("");
@@ -666,7 +684,16 @@ function App() {
             throw Error(
               "Use the employee master with device punches. Remove the register or comparison files first.",
             );
-          setShifts({ name: file.name, master: readMaster(sheets, client) });
+          const master = readMaster(sheets, client);
+          if (
+            workspace &&
+            !workspace.isAdmin &&
+            [...master.people.values()].some((p) => p.rate !== "" || p.check)
+          )
+            throw Error(
+              "Use a master without pay rates or rate notes for timekeeping.",
+            );
+          setShifts({ name: file.name, master });
         } else {
           if (admin || needsMaster)
             throw Error(
@@ -913,6 +940,8 @@ function App() {
     <>
       {admin ? (
         <Management
+          workspace={workspace}
+          settings={getValues}
           logo={import.meta.env.BASE_URL + "logo.webp"}
           client={client}
           clients={clients}
@@ -930,7 +959,7 @@ function App() {
           clear={() => open("clear")}
           help={() => open("help")}
           resetReview={back}
-          onExport={onExport}
+          onExport={workspace ? workspace.exported : onExport}
           upload={load}
           saveMaster={saveMaster}
           range={range}
@@ -1363,7 +1392,18 @@ function App() {
       )}
       {dialog === "help" ? (
         <Popup title="File guide" close={() => open("")}>
-          <Guide />
+          {workspace ? (
+            <p>
+              Import an employee master or add employees here. Match the
+              employee IDs to the Excel or CSV punch file. Process punches
+              before saving. Save cutoff stores employee records, shifts and
+              processed punches in Tipon’s staff database. Only admins can save
+              rates or decide overtime. Use Cutoffs to return to the client
+              list.
+            </p>
+          ) : (
+            <Guide />
+          )}
         </Popup>
       ) : (
         dialog && (
@@ -1415,7 +1455,14 @@ function App() {
   );
 }
 const root = createRoot(document.getElementById("root"));
-root.render(<App />);
+if (import.meta.env.MODE === "staff") {
+  import("./portal/Staff.jsx")
+    .then(({ Staff }) => root.render(<Staff App={App} />))
+    .catch(() => {
+      document.getElementById("root").textContent =
+        "Staff app unavailable. Refresh and try again.";
+    });
+} else root.render(<App />);
 window.addEventListener("pageshow", (e) => {
   if (e.persisted) location.reload();
 });

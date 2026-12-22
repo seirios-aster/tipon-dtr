@@ -1,6 +1,28 @@
 # Tipon DTR
 
-A static, browser-based attendance processor for one client and cutoff at a time. Import biometric timestamps, check work against individual shifts, review overtime and download an Excel report. All times use Philippine time (UTC+8).
+The [demo](https://seirios-aster.github.io/tipon-dtr/) is a static, browser-based attendance processor for one client and cutoff at a time. Import biometric timestamps, check work against individual shifts, review overtime and download an Excel report. All times use Philippine time (UTC+8).
+
+## Staff portal
+
+[Staff sign-in](https://seirios-aster.github.io/tipon-dtr/staff/) is a separate build. Only this build connects to the Tipon Supabase project. The demo and offline copy stay in memory. All instructions below the staff section refer to the demo.
+
+1. An operator provisions a verified account in **Supabase → Authentication → Users**. Verify the staff member’s identity first. Never commit addresses, passwords or service keys. For the first admin only, the database owner runs the following once with the verified email in the SQL editor of the dedicated Tipon project.
+
+   ```sql
+   insert into public.tipon_staff(email,is_admin)
+   values (lower('replace-with-verified-work-email'),true);
+   ```
+
+2. Sign in. In **Access**, add a verified timekeeper and assign individual clients. Unassigning removes database access for that client. **Remove staff** revokes all staff grants. Also revoke Auth sessions and disable the account when offboarding. Records already downloaded or open on another device cannot be recalled.
+3. Choose a client and **New cutoff**. Choose work dates and add people and shifts, or import the master. Timekeepers must use a master without rates or rate notes. Import the punches and review the pairs. **Save cutoff** writes employees, shifts, settings and normalized punches to PostgreSQL. The entire master and all processed punches are saved, including dates outside the report cutoff. Import only the data you intend to share. Other workbook fields stay local. Save again after edits. Reopen from **Cutoffs**. New periods use their own master and dates. Export a master if you want to reuse it.
+4. Admins can edit rates, review OT and enable estimates. Save before exporting to retain decisions and the selected pay rules. A saved approval or rejection locks that cutoff for timekeepers. Returning to inputs resets decisions. Conflicting saves are rejected. Download your edits and compare with the latest revision before reapplying them.
+5. **Activity** shows the latest 50 change events. Database history contains private snapshots of edited records, including pay. Agree on a retention policy and backup/recovery process with Tipon before loading real payroll records. An export is a local estimate. Validate client rules and device formats before relying on it. Reloading or 30 minutes of inactivity ends the in-memory session and loses unsaved work.
+
+### Staff deployment and verification
+
+Use Node 24, npm and Python 3. Run `npm ci`, `npm test`, `npm run build:staff` and `npm run test:browser`. Install Chromium with `npx playwright install chromium` or set `CHROMIUM_PATH` to its location. The role tests run PostgreSQL locally with simulated Auth identities, and the browser tests use simulated API responses. Use `npm run dev:staff` to run the staff app against the configured project. Keep production data out of tests.
+
+The SQL migrations live in `supabase/migrations`. Apply them once in order for a new dedicated project, and update both the public connection in `portal/connection.mjs` and the staff CSP in `vite.config.mjs` when changing projects. Restrict public signups in the Supabase Auth dashboard and configure the staff site URL and approved email flows before onboarding. The staff app has no self-registration or password reset screen. Use the Auth dashboard for account administration. Publish the generated `staff/` alongside the demo. Never copy staff assets into the offline build.
 
 ## Run locally
 

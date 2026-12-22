@@ -1,6 +1,7 @@
 # Tipon DTR design and development
 
-- Keep the site static. Process one client's files in memory, provide an explicit way to clear the session, and keep attendance and client information out of browser storage, URLs, network requests and logs. Never commit actual employee data, credentials, generated reports or local databases.
+- Keep the root demo and offline copy in memory. Process one client's files at a time, provide an explicit way to clear the session, and keep attendance and client information out of browser storage, URLs, network requests and logs.
+- Build the separate staff portal with `npm run build:staff` into `staff/`. Only that build can connect to the designated Tipon Supabase project. Use a publishable key, verified staff accounts and database-enforced client access. Keep pay data and overtime decisions under admin control. Test both roles, isolation, revocation, save conflicts and cutoff round trips. Keep original files, browser sessions and unsaved edits local. Never commit actual employee data, passwords, privileged keys, generated reports or local databases.
 - Lead with biometric file processing, schedule validation and OT review. Keep completed workbook comparison optional. Do not add employee punch controls.
 - Use the Tipon wordmark, illustrated Manila skyline and jeepney, deep blue and warm gold accents. Preserve a focused import flow and legible data tables. Avoid generic dashboard templates and decorative metrics.
 - Use Tailwind CSS with the Vite plugin for styling, including the offline build. Use modern, maintained libraries for forms, icons and interactive components. Use React Hook Form with Zod for validation, Lucide React for icons and Radix UI for accessible dialogs and menus.

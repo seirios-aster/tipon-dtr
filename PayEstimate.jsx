@@ -9,9 +9,11 @@ const currency = new Intl.NumberFormat("en-PH", {
 });
 const money = (amount) => (amount == null ? "—" : currency.format(amount));
 
-export function usePayEstimate(data, approved) {
-  const [enabled, setEnabled] = useState(false);
-  const { register, watch } = useForm({ defaultValues: exampleRules });
+export function usePayEstimate(data, approved, initialRules) {
+  const [enabled, setEnabled] = useState(!!initialRules);
+  const { register, watch } = useForm({
+    defaultValues: initialRules || exampleRules,
+  });
   const schema = useMemo(() => paySchema(data.rows), [data.rows]);
   const values = watch();
   const parsed = enabled && schema.safeParse(values);

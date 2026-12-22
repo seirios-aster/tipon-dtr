@@ -13,3 +13,7 @@ dist/
 *.log
 !public/Tipon-template.xlsx
 !site/Tipon-template.xlsx
+!staff/Tipon-template.xlsx
+test-results/
+playwright-report/
+supabase/.temp/

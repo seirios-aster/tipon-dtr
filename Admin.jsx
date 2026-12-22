@@ -31,7 +31,16 @@ const profile = z.object({
   ),
 });
 
-function EmployeeEditor({ master, client, id, range, save, close, focusDate }) {
+function EmployeeEditor({
+  canPay = true,
+  master,
+  client,
+  id,
+  range,
+  save,
+  close,
+  focusDate,
+}) {
   const [error, fail] = useState("");
   const single = !master && !range?.from;
   const today = localDay(Date.now());
@@ -122,22 +131,29 @@ function EmployeeEditor({ master, client, id, range, save, close, focusDate }) {
                 Position
                 <input {...register("position")} />
               </label>
-              <label>
-                Daily rate (PHP)
-                <input inputMode="decimal" {...register("rate")} />
-                {dailyRate && !validDailyRate(dailyRate) && !errors.rate && (
-                  <small role="status">
-                    Estimates need a positive rate with up to two decimals.
-                  </small>
-                )}
-                {errors.rate && (
-                  <small role="alert">{errors.rate.message}</small>
-                )}
-              </label>
-              <label>
-                Rate check
-                <input placeholder="Optional note" {...register("check")} />
-              </label>
+              {canPay && (
+                <>
+                  <label>
+                    Daily rate (PHP)
+                    <input inputMode="decimal" {...register("rate")} />
+                    {dailyRate &&
+                      !validDailyRate(dailyRate) &&
+                      !errors.rate && (
+                        <small role="status">
+                          Estimates need a positive rate with up to two
+                          decimals.
+                        </small>
+                      )}
+                    {errors.rate && (
+                      <small role="alert">{errors.rate.message}</small>
+                    )}
+                  </label>
+                  <label>
+                    Rate check
+                    <input placeholder="Optional note" {...register("check")} />
+                  </label>
+                </>
+              )}
             </div>
             <h3>
               <CalendarDays /> Daily schedule
