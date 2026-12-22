@@ -94,6 +94,14 @@ export function rosterEdit(roster, master, admin, employee, importing = false) {
       const k = key(row, kind),
         previous = rows.get(k);
       if (
+        importing &&
+        kind === "employees" &&
+        !master.days.length &&
+        previous &&
+        !row[2]
+      )
+        row[2] = previous[2];
+      if (
         !previous &&
         kind === "shifts" &&
         row.slice(2).every((x) => !x) &&

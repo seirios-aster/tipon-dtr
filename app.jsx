@@ -769,43 +769,7 @@ function App({ workspace }) {
               "Use the employee master with device punches. Remove the register or comparison files first.",
             );
           const master = readMaster(sheets, client);
-          if (
-            workspace &&
-            !workspace.isAdmin &&
-            [...master.people.values()].some((p) => p.rate !== "" || p.check)
-          )
-            throw Error(
-              "Use a master without pay rates or rate notes for timekeeping.",
-            );
-          if (workspace) {
-            const apply = async () => {
-              lock(true);
-              try {
-                await workspace.updateRoster(master, null, true);
-                if (!workspace.period) {
-                  setValue("cutoff", "Custom");
-                  setValue("anchor", master.days[0]);
-                  setValue("through", master.days.at(-1));
-                }
-                note("Employee master imported. Changes saved.");
-              } catch (e) {
-                fail(saveError(e));
-              } finally {
-                lock(false);
-              }
-            };
-            if (workspace.roster.employees.length)
-              ask({
-                title: "Merge employee records?",
-                description:
-                  "This will update matching IDs and dated shifts for " +
-                  client +
-                  ". Other employees and dates stay unchanged. Empty rate fields keep existing rates.",
-                action: "Import and update",
-                onConfirm: apply,
-              });
-            else await apply();
-          } else setShifts({ name: file.name, master });
+          setShifts({ name: file.name, master });
         } else {
           if (admin || needsMaster)
             throw Error(
@@ -816,9 +780,41 @@ function App({ workspace }) {
         if (!breakMinutes.safeParse(getValues("unpaid")).success)
           setValue("unpaid", defaults.unpaid);
       } else {
-        if (isMaster(sheets) && !registerSheet(sheets))
+        if (
+          workspace &&
+          sheets.length === 1 &&
+          sheets[0].name.trim().toLowerCase() === "employees"
+        ) {
+          const headers = (sheets[0].rows[0] || []).map((h) =>
+            String(h).trim().toLowerCase(),
+          );
+          if (
+            headers.includes("employee id") &&
+            headers.includes("name") &&
+            headers.every((h) =>
+              [
+                "employee id",
+                "name",
+                "position",
+                "daily rate (php)",
+                "rate check",
+                "client",
+              ].includes(h),
+            )
+          )
+            throw Error(
+              "Choose the biometric logs here. Employee lists belong under Employees.",
+            );
+        }
+        if (
+          isMaster(sheets) &&
+          !registerSheet(sheets) &&
+          (!workspace || sheets.length === 2)
+        )
           throw Error(
-            "Upload the employee master below. This box is for biometric logs.",
+            workspace
+              ? "Choose the biometric logs here. Employee lists belong under Employees."
+              : "Upload the employee master below. This box is for biometric logs.",
           );
         const report = readBiometricReport(sheets) ?? standardLog(sheets);
         const clockLog = report?.scans;
@@ -828,6 +824,10 @@ function App({ workspace }) {
         if ((clockLog || unlabeled) && (template || (shifts && !shifts.master)))
           throw Error(
             "Remove the output template or schedule-only file. These scans require an employee master.",
+          );
+        if (workspace && (sheet || raw))
+          throw Error(
+            "Choose the device export with employee IDs and punch times.",
           );
         if (sheet && (shifts || template))
           throw Error(
@@ -1523,11 +1523,11 @@ function App({ workspace }) {
         <Popup title="File guide" close={() => open("")}>
           {workspace ? (
             <p>
-              Import an employee master or add employees here. Match the
-              employee IDs to the Excel or CSV punch file. Process punches to
-              save the normalized scans. Employee and shift changes save
-              directly to the client directory. Only admins can save rates or
-              decide overtime. Use Cutoffs to return to the client list.
+              Add employees individually or use Import employees in Employees.
+              Assign their shifts in Schedules. For each cutoff, upload just the
+              biometric logs in DTR processing. Use Excel or CSV with matching
+              employee IDs and punch times. Only admins can save rates or decide
+              overtime.
             </p>
           ) : (
             <Guide />

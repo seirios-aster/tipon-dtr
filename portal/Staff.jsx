@@ -21,6 +21,7 @@ import {
 import { LoginFeedback } from "./LoginFeedback.jsx";
 import { db, deadline, extendSession, clearSession } from "./connection.mjs";
 import { EmailCode } from "./EmailCode.jsx";
+import { EmployeeImport } from "./EmployeeImport.jsx";
 import { AssignShift, Templates } from "./ShiftTemplates.jsx";
 import { rosterEdit } from "./roster.mjs";
 import { archive, restore } from "./archive.mjs";
@@ -329,7 +330,14 @@ function Directory({
   pick,
 }) {
   const { user, role, clients, periods, staff, assignments, changes } = account;
-  const [tab, select] = useState("Cutoffs");
+  const [tab, select] = useState(() =>
+    role.is_admin && ["Activity", "Access"].includes(history.state?.tab)
+      ? history.state.tab
+      : "Cutoffs",
+  );
+  useEffect(() => {
+    history.replaceState({ tab, client: selected }, "");
+  }, [tab, selected]);
   const [ask, confirmation] = useConfirmation();
   const [removed, setRemoved] = useState("");
   const client = clients.find((c) => c.id === selected) || clients[0];
@@ -509,8 +517,8 @@ function Directory({
                   </button>
                   {!records.length && (
                     <p>
-                      No saved cutoffs. Start with an employee and a shift, or
-                      import an Excel master.
+                      Set up your team and shifts once. For each cutoff, upload
+                      the biometric logs.
                     </p>
                   )}
                   {records.map((p) => (
@@ -627,24 +635,36 @@ function Directory({
 
 export function Staff({ App }) {
   const [checking, checkSession] = useState(true);
+  const [retry, setRetry] = useState(false);
   useEffect(() => {
+    if (!checking) return;
     async function resume() {
       try {
         const {
           data: { session },
         } = await db.auth.getSession();
         if (session && Date.now() < deadline()) {
-          await login(session.user);
-        }
+          const next = await login(session.user);
+          const route = history.state;
+          const client = next?.clients.find((c) => c.id === route?.client);
+          if (client) {
+            pick(client.id);
+            const period = next.periods.find(
+              (p) => p.id === route.period && p.client_id === client.id,
+            );
+            if (route.page && (!route.period || period))
+              await open(client, period, false, route.page);
+          }
+        } else clearSession();
       } catch {
-        clearSession();
-        fail("Sign in again to verify your staff access.");
+        // A transient directory failure should not discard a valid session.
+        setRetry(true);
       } finally {
         checkSession(false);
       }
     }
     resume();
-  }, []);
+  }, [checking]);
   const [account, setAccount] = useState(null),
     [work, setWork] = useState(null),
     [selected, pick] = useState(""),
@@ -696,13 +716,20 @@ export function Staff({ App }) {
   async function login(user) {
     const next = await directory(user);
     if (!next) {
-      await db.auth.signOut({ scope: "local" });
+      try {
+        await db.auth.signOut({ scope: "local" });
+      } finally {
+        clearSession();
+        setAccount(null);
+        setWork(null);
+      }
       fail("This account doesn’t have Tipon staff access.");
       return;
     }
     fail("");
     if (!deadline()) extendSession();
     setAccount(next);
+    return next;
   }
   async function perform(task) {
     lock(true);
@@ -728,7 +755,7 @@ export function Staff({ App }) {
       lock(false);
     }
   }
-  async function open(client, period, processing = false) {
+  async function open(client, period, processing = false, page = null) {
     lock(true);
     fail("");
     try {
@@ -757,6 +784,7 @@ export function Staff({ App }) {
         saved,
         roster,
         processing,
+        page,
         ruleVersion: rules ? [rules.grace, rules.ot_step] : null,
         defaults: rules ? { grace: rules.grace, otStep: rules.ot_step } : {},
       });
@@ -773,6 +801,28 @@ export function Staff({ App }) {
     return (
       <main className="staff-entry" role="status">
         Checking staff access…
+      </main>
+    );
+  if (retry)
+    return (
+      <main className="staff-entry">
+        <section className="card">
+          <p role="alert">
+            Couldn’t verify staff access. Check your connection and retry.
+          </p>
+          <div className="flex gap-2">
+            <button
+              className="primary"
+              onClick={() => {
+                setRetry(false);
+                checkSession(true);
+              }}
+            >
+              Retry
+            </button>
+            <button onClick={() => logout()}>Sign out</button>
+          </div>
+        </section>
       </main>
     );
   if (!account)
@@ -794,6 +844,7 @@ export function Staff({ App }) {
         await perform(async () => {});
       },
       AssignShift,
+      EmployeeImport,
       Templates,
       template: async (old, values) => {
         const table = db.from("tipon_shift_templates");

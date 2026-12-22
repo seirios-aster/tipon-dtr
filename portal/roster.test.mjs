@@ -174,3 +174,25 @@ test("A large assignment displays a smaller calendar without losing work dates",
   assert.equal(plan.changes.shifts.length, 31);
   assert.equal(plan.next.shifts.at(-1)[1], "2025-03-31");
 });
+
+import { readEmployeeList } from "../master.mjs";
+test("Employee lists need only ID and name and preserve existing shifts, position and rates", () => {
+  const list = (...rows) =>
+    readEmployeeList([{ name: "Employees", rows }], "Example");
+  const headers = ["Employee ID", "Name"];
+  const saved = { ...roster, employees: [["007", "Alex", "Operator"]] };
+  const batch = list(headers, ["007", "Alex"], ["008", "Morgan"]);
+  const { changes, next } = rosterEdit(saved, batch, true, null, true);
+  assert.deepEqual(changes.employees, [[null, ["008", "Morgan", ""]]]);
+  assert.deepEqual(next.rates, saved.rates);
+  assert.deepEqual(next.shifts, saved.shifts);
+  assert.throws(() => list(headers), /at least one/);
+  assert.throws(
+    () => list(headers, ["007", "Alex"], ["007", "Morgan"]),
+    /duplicate/,
+  );
+  assert.throws(
+    () => list([...headers, "Client"], ["007", "Alex", "Other"]),
+    /Client does not match/,
+  );
+});

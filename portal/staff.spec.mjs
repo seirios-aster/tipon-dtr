@@ -126,31 +126,28 @@ for (const admin of [true, false]) {
       await button("Employees & schedules").click();
       await expect(button("Save cutoff")).toHaveCount(0);
       await expect(button("Finalize cutoff")).toHaveCount(0);
-      const card = page
-        .locator(".card")
-        .filter({ hasText: "Import from Excel" });
+      await button("Import employees").click();
+      const card = page.getByRole("dialog", { name: "Import employees" });
       const [chooser] = await Promise.all([
         page.waitForEvent("filechooser"),
-        card.getByRole("button", { name: "Upload workbook" }).click(),
+        card.getByRole("button", { name: "Choose Excel file" }).click(),
       ]);
       expect(await chooser.element().getAttribute("accept")).toBe(".xlsx");
       await chooser.setFiles([]);
       const [download] = await Promise.all([
         page.waitForEvent("download"),
-        card.getByRole("button", { name: "Download blank template" }).click(),
+        card.getByRole("button", { name: "Download template" }).click(),
       ]);
       const book = new ExcelJS.Workbook();
       await book.xlsx.readFile(await download.path());
-      expect(book.worksheets.map((s) => s.name)).toEqual([
-        "Employees",
-        "Schedules",
-      ]);
-      expect(book.worksheets[0].columnCount).toBe(admin ? 6 : 4);
+      expect(book.worksheets.map((s) => s.name)).toEqual(["Employees"]);
+      expect(book.worksheets[0].columnCount).toBe(admin ? 4 : 3);
       for (const sheet of book.worksheets) {
         expect(sheet.rowCount).toBe(1);
         expect(sheet.getColumn(1).numFmt).toBe("@");
       }
       expect(writes).toHaveLength(0);
+      await button("Close").click();
       await button("Add employee").click();
       await field("Employee ID").fill("007");
       await field("Name").fill("Alex");
@@ -171,7 +168,6 @@ for (const admin of [true, false]) {
       expect(saved).toBeUndefined();
       expect(writes[0].rates.length).toBe(admin ? 1 : 0);
       await page.reload();
-      await button("Employees & schedules").click();
       await expect(button("Edit employee 007")).toBeVisible();
       await goto("Schedules");
       await button("Edit schedule 007 2025-02-03").click();
@@ -188,13 +184,28 @@ for (const admin of [true, false]) {
       await button("New cutoff").click();
       await goto("DTR processing");
       await expect(field("Grace (min)")).toHaveValue("3");
-      await field("Biometric file").setInputFiles({
-        name: "test.csv",
-        mimeType: "text/csv",
-        buffer: Buffer.from(
-          "Employee ID,Timestamp\n007,2025-02-03 08:00:00\n007,2025-02-03 17:45:00",
-        ),
-      });
+      const scans = new ExcelJS.Workbook();
+      scans.addWorksheet("Employees").addRows([
+        ["Employee ID", "Timestamp"],
+        ["007", "2025-02-03 08:00:00"],
+        ["007", "2025-02-03 17:45:00"],
+      ]);
+      await field("Biometric file").setInputFiles(
+        admin
+          ? {
+              name: "device.xlsx",
+              mimeType:
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              buffer: await scans.xlsx.writeBuffer(),
+            }
+          : {
+              name: "test.csv",
+              mimeType: "text/csv",
+              buffer: Buffer.from(
+                "Employee ID,Timestamp\n007,2025-02-03 08:00:00\n007,2025-02-03 17:45:00",
+              ),
+            },
+      );
       await button("Continue to review").click();
       const approval = button("Approve OT for 007 on 2025-02-03");
       if (admin) await approval.click();
@@ -220,7 +231,10 @@ for (const admin of [true, false]) {
         await expect.poll(() => saved.pay.rules.multiplier).toBe(1.4);
       }
       await page.reload();
-      await page.getByText(/Revision /).click();
+      await expect(
+        page.getByRole("heading", { name: "Reports", exact: true }).first(),
+      ).toBeVisible();
+      await goto("DTR processing");
       if (admin) await expect(approval).toHaveAttribute("aria-pressed", "true");
       else await expect(approval).toHaveCount(0);
       await goto("Reports");
@@ -250,8 +264,20 @@ for (const admin of [true, false]) {
         await page.evaluate(() => JSON.stringify(sessionStorage)),
       ).not.toMatch(/Alex|Assembly|2025-02-03|fictional-test/);
       await page.setViewportSize({ width: 1280, height: 800 });
-      roster.employees.push(["008", "Morgan", ""]);
       await button("Employees & schedules").click();
+      await button("Import employees").click();
+      book.worksheets[0].addRow(["008", "Morgan"]);
+      await field("Employee list file").setInputFiles({
+        name: "employees.xlsx",
+        mimeType:
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        buffer: await book.xlsx.writeBuffer(),
+      });
+      await expect(page.getByText("1 new · 0 matching IDs")).toBeVisible();
+      expect(roster.employees.length).toBe(1);
+      await button("Save employees").click();
+      await expect(button("Edit employee 008")).toBeVisible();
+      expect(writes.at(-1).shifts).toEqual([]);
       await goto("Settings");
       if (admin) {
         await field("Shift name").fill("Early");
@@ -259,6 +285,9 @@ for (const admin of [true, false]) {
         await expect(page.getByText("Shift template saved.")).toBeVisible();
       } else await expect(button("Add template")).toHaveCount(0);
       await goto("Schedules");
+      await page.reload();
+      await expect(button("Assign shift")).toBeVisible();
+      await expect(button("Import employees")).toHaveCount(0);
       await page.setViewportSize({ width: 360, height: 780 });
       await button("Assign shift").click();
       await field("End date").fill("2025-02-04");

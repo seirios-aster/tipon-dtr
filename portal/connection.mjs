@@ -4,6 +4,7 @@ const authKey = "tipon.staff.session";
 const deadlineKey = "tipon.staff.until";
 export const deadline = () => Number(sessionStorage.getItem(deadlineKey)) || 0;
 export function clearSession() {
+  history.replaceState(null, "");
   sessionStorage.removeItem(authKey);
   sessionStorage.removeItem(deadlineKey);
 }

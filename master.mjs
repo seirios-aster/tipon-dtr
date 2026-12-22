@@ -46,38 +46,59 @@ function minutes(v) {
   return h * 60 + m;
 }
 
+function readPeople(employees, client, list = false) {
+  const people = new Map();
+  readTable(
+    employees,
+    ["employee id", "name", ...(list ? [] : ["client"])],
+    (get) => {
+      const id = text(get("employee id")),
+        name = text(get("name"));
+      if (!id || !name || people.has(id))
+        throw Error("Missing name or missing or duplicate employee ID.");
+      if (
+        (!list || text(get("client"))) &&
+        text(get("client")).toLowerCase() !== client.toLowerCase()
+      )
+        throw Error("Client does not match the selected client.");
+      // Invalid rates must not block attendance or turn dates into peso amounts.
+      const rawRate = get("daily rate (php)");
+      const rate =
+        typeof rawRate === "number"
+          ? rawRate
+          : rawRate instanceof Date && Number.isFinite(rawRate.getTime())
+            ? rawRate.toISOString().slice(0, 10)
+            : text(rawRate);
+      const invalidRate = rate !== "" && !validDailyRate(rate);
+      people.set(id, {
+        name,
+        position: text(get("position")),
+        rate,
+        check: text(get("rate check")) || (invalidRate ? "Verify rate" : ""),
+      });
+    },
+  );
+  if (!people.size)
+    throw Error("Add at least one employee to the Employees sheet.");
+  return people;
+}
+
+export function readEmployeeList(sheets, client) {
+  const employees = tab(sheets, "employees");
+  if (!employees || sheets.length !== 1)
+    throw Error("Choose the .xlsx employee list with one Employees sheet.");
+  return { people: readPeople(employees, client, true), days: [], entries: [] };
+}
+
 export function readMaster(sheets, client) {
-  const people = new Map(),
-    entries = [],
+  const entries = [],
     dates = new Set(),
     seen = new Set();
   const employees = tab(sheets, "employees"),
     schedules = tab(sheets, "schedules");
   if (!employees || !schedules)
     throw Error("The employee master needs Employees and Schedules sheets.");
-  readTable(employees, ["employee id", "name", "client"], (get) => {
-    const id = text(get("employee id")),
-      name = text(get("name"));
-    if (!id || !name || people.has(id))
-      throw Error("Missing name or missing or duplicate employee ID.");
-    if (text(get("client")).toLowerCase() !== client.toLowerCase())
-      throw Error("Client does not match the selected client.");
-    // Invalid rates must not block attendance or turn dates into peso amounts.
-    const rawRate = get("daily rate (php)");
-    const rate =
-      typeof rawRate === "number"
-        ? rawRate
-        : rawRate instanceof Date && Number.isFinite(rawRate.getTime())
-          ? rawRate.toISOString().slice(0, 10)
-          : text(rawRate);
-    const invalidRate = rate !== "" && !validDailyRate(rate);
-    people.set(id, {
-      name,
-      position: text(get("position")),
-      rate,
-      check: text(get("rate check")) || (invalidRate ? "Verify rate" : ""),
-    });
-  });
+  const people = readPeople(employees, client);
   readTable(
     schedules,
     ["employee id", "date", "shift start", "shift end"],
@@ -214,7 +235,12 @@ export function processMaster(logs, master, config, sourceLines, directions) {
     from,
     to,
     people,
-    punches: evidence.map((s) => [s.section, s.date + " " + s.clock, s.line, s.direction ?? null]),
+    punches: evidence.map((s) => [
+      s.section,
+      s.date + " " + s.clock,
+      s.line,
+      s.direction ?? null,
+    ]),
     imported: evidence.length,
     employees: people.size,
     days: days.filter((d) => d >= from && d <= to).length,

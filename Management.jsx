@@ -387,9 +387,11 @@ export function Management(props) {
   const links = workspace ? nav.filter(([name]) => name !== "Clients") : nav;
 
   const [page, change] = useState(
-      workspace?.saved?.run || (workspace?.processing && shifts?.master)
-        ? "DTR processing"
-        : "Employees",
+      links.some(([name]) => name === workspace?.page)
+        ? workspace.page
+        : workspace?.saved?.run || workspace?.processing
+          ? "DTR processing"
+          : "Employees",
     ),
     [editing, edit] = useState(null),
     [message, notify] = useState(""),
@@ -397,6 +399,15 @@ export function Management(props) {
   const [decisions, decide] = useState(
     () => workspace?.saved?.decisions || new Map(),
   );
+  // Keep only navigation handles on this history entry. Recheck staff access
+  // and retrieve the actual records from the server on every refresh.
+  React.useEffect(() => {
+    if (workspace)
+      history.replaceState(
+        { client: workspace.client.id, period: workspace.period?.id, page },
+        "",
+      );
+  }, [workspace?.client.id, workspace?.period?.id, page]);
   const input = useRef();
   const master = shifts?.master;
   const data = run?.result;
@@ -596,6 +607,7 @@ export function Management(props) {
   };
   const link = (label, target, primary = true) => (
     <button
+      type="button"
       className={primary ? "primary" : "quiet"}
       disabled={busy}
       onClick={() => go(target)}
@@ -627,7 +639,7 @@ export function Management(props) {
   const saveButton = (
     <button disabled={busy} onClick={download}>
       <Download />
-      Download master
+      {workspace ? "Export records" : "Download master"}
     </button>
   );
   const clientPicker = workspace ? (
@@ -809,13 +821,31 @@ export function Management(props) {
                   <span className="mg-pill">{count}</span>
                 )}
               </h1>
-              {dates && <em>Master dates · {dates}</em>}
+              {dates && (!workspace || calendar || data) && (
+                <em>
+                  {workspace ? "Work dates" : "Master dates"} · {dates}
+                </em>
+              )}
             </div>
             {directory && !blocked && (
               <div className="mg-actions">
-                {master && saveButton}
-                {master && workspace && !run && importButton}
-                {add}
+                {master && (!workspace || !calendar) && saveButton}
+                {workspace && !calendar && !run && !workspace.period && (
+                  <workspace.EmployeeImport
+                    {...{ workspace, busy, lock }}
+                    done={(days) => {
+                      dismissError();
+                      if (days.length)
+                        props.showDates({ from: days[0], to: days.at(-1) });
+                      notify(
+                        days.length
+                          ? "Employees and shifts saved."
+                          : "Employees saved. Assign shifts in Schedules.",
+                      );
+                    }}
+                  />
+                )}
+                {(!workspace || !calendar) && add}
               </div>
             )}
           </div>
@@ -834,21 +864,10 @@ export function Management(props) {
             </Empty>
           ) : (
             <>
-              {workspace &&
-                directory &&
-                master &&
-                !run &&
-                !workspace.period && (
-                  <div className="mb-4 rounded-xl bg-white p-4">
-                    {periodBox}
-                  </div>
-                )}
-              {workspace && !data && (
-                <p>
-                  Employees and shifts save to {client}. Processing saves the
-                  normalized scans and a copy of the schedules for this report.
-                </p>
+              {workspace && calendar && master && !run && !workspace.period && (
+                <div className="mb-4 rounded-xl bg-white p-4">{periodBox}</div>
               )}
+
               {workspace && data && (
                 <p>
                   This report uses the schedules and rates at processing time.
@@ -910,7 +929,7 @@ export function Management(props) {
               )}
               {directory && (
                 <>
-                  {(!master || (workspace && !run)) && (
+                  {!workspace && !master && (
                     <input
                       hidden
                       ref={input}
@@ -942,9 +961,34 @@ export function Management(props) {
                               ? "Unsaved changes in this tab. Download the master to keep them."
                               : "This directory includes every date in the master."}
                         </em>
-                        {link("Process DTR", "DTR processing")}
+                        {workspace && !run && !calendar
+                          ? link("Manage schedules", "Schedules")
+                          : link("Process DTR", "DTR processing")}
                       </div>
                     </>
+                  ) : workspace ? (
+                    props.rosterProblem ? (
+                      <div className="card">{periodBox}</div>
+                    ) : calendar ? (
+                      <Empty
+                        title="Add your team first"
+                        icon={Users}
+                        action={link("Go to employees", "Employees")}
+                      >
+                        Once you have employees, you can assign shifts across
+                        multiple dates.
+                      </Empty>
+                    ) : (
+                      <div className="mg-welcome">
+                        <div className="mg-kicker">Employee directory</div>
+                        <h2>Set up your team</h2>
+                        <p>
+                          Add one employee or import a list from Excel. Use the
+                          IDs from the biometric device, then assign shifts in
+                          Schedules.
+                        </p>
+                      </div>
+                    )
                   ) : (
                     <>
                       <div className="mg-welcome">
@@ -957,9 +1001,9 @@ export function Management(props) {
                             : "Start with one employee"}
                         </h2>
                         <p>
-                          {workspace
-                            ? "Enter an employee’s biometric ID and scheduled shift, or import the team’s Excel master."
-                            : "Add your own biometric ID, daily rate and shift to try a single workday. Or import an Excel master with your whole team."}
+                          Add your own biometric ID, daily rate and shift to try
+                          a single workday. Or import an Excel master with your
+                          whole team.
                         </p>
                       </div>
                       <div className="manage-pair">
@@ -991,8 +1035,8 @@ export function Management(props) {
                             biometric logs.
                           </p>
                           <p>
-                            In Schedules, add one row per employee for each date.
-                            Leave shift times blank for days off.
+                            In Schedules, add one row per employee for each
+                            date. Leave shift times blank for days off.
                           </p>
                           <div className="flex flex-wrap gap-2">
                             {importButton}
@@ -1151,12 +1195,17 @@ export function Management(props) {
                           : "Import the device export with matching employee IDs."}{" "}
                         Include next-day exits for overnight shifts.
                       </p>
-                      {fileInput}
+                      {workspace && !scheduled ? (
+                        <div>{link("Assign schedules", "Schedules")}</div>
+                      ) : (
+                        fileInput
+                      )}
                       <button
                         className="primary next"
                         disabled={
                           busy ||
                           !logs ||
+                          (workspace && !scheduled) ||
                           !range ||
                           !!saving ||
                           !!issueText ||
