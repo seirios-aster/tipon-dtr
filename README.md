@@ -31,6 +31,14 @@ Use **Admin** to open a Froneri employee master or start a new one. Select the c
 4. Check the worksheet, header row, columns and date order. Preview the shifts and verify each person's hours. Approve OT individually. An ID search only filters the display.
 5. Export the selected cutoff to Excel. Verify the download before choosing **Clear session**. Reloading or closing the page also discards the working data. Downloaded files stay on your device.
 
+## Direct biometric exports
+
+Try **Froneri → Entire file → Try sample data → Device punches and pay**. The example has a day shift, an overnight shift, a missing punch and 30 minutes of potential overtime. Match the columns, review the exception and approve OT if appropriate. Enable **Include gross pay estimate** to add pay and the daily breakdown of unpaid breaks, regular minutes after breaks and total minutes including approved OT. A held shift has blank paid-time fields.
+
+For a device export, supply the Excel employee master through Admin or Import files and a CSV or XLSX with one row per punch. Load either first. Select **Match device columns**. Pick the worksheet and first data row, confirm the employee ID and timestamp columns, and choose a separate date column if necessary. Choose month-first or day-first explicitly for regional date strings. Use Philippine local time. The two-column template with ISO or Excel timestamps goes straight to review.
+
+If the scanner has direction codes, select the direction column and enter the device’s actual IN and OUT values. Unknown codes stop the import. Conflicts with the matched shift boundary are held for review. For unlabeled punches, select **Infer from schedule**. Unrecognized IDs need a matching master entry. Tipon preserves scan times to the second and uses whole minutes to match the shift. Check the file against the original export and confirm the matching windows and pay rules before relying on it for payroll.
+
 ## Froneri two-file workflow
 
 Choose the client and cutoff, then supply these files in either order. Download matching fictional examples under **Templates**.

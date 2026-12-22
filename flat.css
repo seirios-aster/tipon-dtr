@@ -137,3 +137,14 @@
 .flat-review form h3 {
   margin-top: 16px;
 }
+.flat-review .device-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(205px, 100%), 1fr));
+  align-items: start;
+  gap: 16px;
+  margin-block: 16px;
+}
+.device-fields :is(input, select) {
+  width: 100%;
+  min-width: 0;
+}

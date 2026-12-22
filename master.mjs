@@ -1,4 +1,4 @@
-import { paySheet, payNotes, validDailyRate } from "./pay.mjs";
+import { paySheet, payNotes, validDailyRate, paidMinutes } from "./pay.mjs";
 import { clock, day } from "./excel.mjs";
 import { matchScans } from "./comparison.mjs";
 import { stamp } from "./hours.mjs";
@@ -136,7 +136,7 @@ export function readMaster(sheets, client) {
   return { people, days, entries };
 }
 
-export function processMaster(logs, master, config, sourceLines) {
+export function processMaster(logs, master, config, sourceLines, directions) {
   const { days, people } = master;
   const from = config.range.from || days[0],
     to = config.range.to || days.at(-1);
@@ -146,6 +146,8 @@ export function processMaster(logs, master, config, sourceLines) {
     throw Error(
       "No employee dates in this cutoff. Check the cutoff or master file.",
     );
+  if (logs.length > 10001)
+    throw Error("Split this export into batches of up to 10,000 scans.");
   const evidence = [];
   logs.forEach((row, i) => {
     if (!i) return;
@@ -172,10 +174,34 @@ export function processMaster(logs, master, config, sourceLines) {
           line +
           " falls outside the master period and its adjacent dates.",
       );
-    evidence.push({ section: id, date, clock: clock(value), line });
+    evidence.push({
+      section: id,
+      date,
+      clock: clock(value),
+      line,
+      direction: directions?.[i],
+    });
   });
   if (!evidence.length) throw Error("No biometric scans found.");
   matchScans(entries, evidence, config.otStep);
+  // Keep out-of-window punches visible without treating them as payable.
+  const byDate = new Map(rows.map((r) => [r.id + "@" + r.date, r]));
+  for (const scan of evidence) {
+    if (scan.target || scan.related?.length) continue;
+    const r = byDate.get(scan.section + "@" + scan.date);
+    if (!r?.scheduled) continue;
+    const trace =
+      "Row " +
+      scan.line +
+      " " +
+      scan.clock +
+      (scan.direction ? " " + scan.direction.toUpperCase() : "") +
+      " (unassigned)";
+    r.scans = [r.scans, trace].filter(Boolean).join(" / ");
+    if (!r.note.includes("Unassigned scan"))
+      r.note = [r.note, "Unassigned scan"].filter(Boolean).join(" · ");
+    scan.related = [r.line];
+  }
   const included = new Set(rows.map((r) => r.line));
   const scans = evidence.filter(
     (s) =>
@@ -214,6 +240,13 @@ export function masterReport(data, config, approved, pay) {
       "Potential OT min",
       "Approved OT min",
       "Scan references",
+      ...(pay
+        ? [
+            "Unpaid break min",
+            "Regular min after breaks",
+            "Total min incl. approved OT",
+          ]
+        : []),
     ],
   ];
   const targets = new Map();
@@ -245,6 +278,7 @@ export function masterReport(data, config, approved, pay) {
       r.rawOT,
       ot,
       r.scans,
+      ...(pay ? paidMinutes(r, pay.rules, ot) : []),
     ]);
   }
   return {
@@ -271,6 +305,7 @@ export function masterReport(data, config, approved, pay) {
         "Source row",
         "Candidate edge",
         "Work date",
+        ...(data.labeled ? ["Device direction"] : []),
       ],
       ...data.scans.map((v) => [
         v.section,
@@ -282,11 +317,23 @@ export function masterReport(data, config, approved, pay) {
           .map((line) => targets.get(line))
           .filter(Boolean)
           .join(", "),
+        ...(data.labeled ? [v.direction.toUpperCase()] : []),
       ]),
     ],
     Rules: [
       ["Field", "Value"],
       ["Client", config.name],
+      ...(data.deviceSheet
+        ? [
+            ["Scan worksheet", data.deviceSheet],
+            [
+              "Punch matching",
+              data.labeled
+                ? "Device directions checked against schedules. Conflicts held."
+                : "Directions inferred from scheduled shifts.",
+            ],
+          ]
+        : []),
       ["From", data.from],
       ["Through", data.to],
       ["Grace minutes", config.grace],

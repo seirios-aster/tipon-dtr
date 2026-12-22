@@ -33,8 +33,10 @@ import { FlatReview } from "./flat.jsx";
 import { RegisterReview } from "./register.jsx";
 import { loadTemplate, templateSchedules } from "./template.mjs";
 import { isRawExtract, replayScans, readBiometricReport } from "./rawlogs.mjs";
+import { DeviceImport } from "./DeviceImport.jsx";
+import { looksUnlabeled, standardLog } from "./device.mjs";
 import { MasterReview } from "./MasterReview.jsx";
-import { isMaster, isClockLog, readMaster, processMaster } from "./master.mjs";
+import { isMaster, readMaster, processMaster } from "./master.mjs";
 import { sampleSheets } from "./sample.mjs";
 
 const scheduleTemplate = [
@@ -83,6 +85,44 @@ const example = {
       },
     ]),
   },
+};
+const deviceExample = {
+  logs: {
+    name: "Sample device.csv",
+    sheets: [
+      {
+        name: "Scans",
+        rows: [
+          ["Terminal", "Badge No", "Scan date", "Scan time"],
+          ["Gate A", "001", "2025-02-03", "07:54:32"],
+          ["Gate A", "001", "2025-02-03", "17:45:07"],
+          ["Gate B", "002", "2025-02-03", "21:58:10"],
+          ["Gate B", "002", "2025-02-04", "06:02:11"],
+          ["Gate A", "001", "2025-02-04", "08:02:49"],
+        ],
+      },
+    ],
+  },
+  master: [
+    {
+      name: "Employees",
+      rows: [
+        ["Employee ID", "Name", "Client", "Daily rate (PHP)"],
+        ["001", "Sample A", "Froneri", 700],
+        ["002", "Sample B", "Froneri", 800],
+      ],
+    },
+    {
+      name: "Schedules",
+      rows: [
+        ["Employee ID", "Date", "Shift start", "Shift end"],
+        ["001", "2025-02-03", "08:00", "17:00"],
+        ["001", "2025-02-04", "08:00", "17:00"],
+        ["002", "2025-02-03", "22:00", "06:00"],
+        ["002", "2025-02-04", "", ""],
+      ],
+    },
+  ],
 };
 const clients = ["Froneri"];
 const breakMinutes = z.number().int().min(0).max(180);
@@ -171,7 +211,7 @@ function FileInput({
                 : item.clockLog
                   ? item.clockLog.length -
                     1 +
-                    (item.sourceLines
+                    (item.fromReport
                       ? " scans · RAWLOGS from column G"
                       : " scans · Employee ID and timestamp")
                   : isSchedule
@@ -277,6 +317,13 @@ function Guide() {
         overnight shifts.
       </p>
       <h3>2. Match the file format</h3>
+      <p>
+        <b>Direct device import</b> uses one row per scan and the employee
+        master from Admin. Match the ID and timestamp or separate date and time
+        fields. Set the device’s IN and OUT codes if present. Choose Entire file
+        and try the device sample to test an overnight shift and a missing
+        punch.
+      </p>
       <p>
         <b>Froneri two-file import</b> accepts two columns (Employee ID and
         Timestamp) or a standalone A–G report with dated RAWLOGS in column G.
@@ -476,6 +523,8 @@ function App() {
   const ready = clients.includes(client) && !!range;
   const needsDate = !!cutoff && cutoff !== "Full file";
   const active = !!(logs || shifts || template || run || isDirty);
+  const needsMaster = !!(logs?.clockLog || logs?.unlabeled);
+  const mapDevice = !!(shifts?.master && logs && !logs.clockLog);
   function navigate(toAdmin) {
     setAdmin(toAdmin);
     fail("");
@@ -527,6 +576,15 @@ function App() {
       range: importRange(values),
     };
     try {
+      if (input.unlabeled && !assigned?.master)
+        throw Error("Add the employee master to pair device punches.");
+      if (assigned?.master && !input.clockLog) {
+        setRun({ config, deviceMaster: assigned.master });
+        fail("");
+        note("");
+        window.scrollTo(0, 0);
+        return;
+      }
       if (input.clockLog) {
         if (!assigned?.master) throw Error("Add the employee master workbook.");
         const result = processMaster(
@@ -574,13 +632,13 @@ function App() {
       const sheets = await readBook(file);
       if (schedule) {
         if (isMaster(sheets)) {
-          if (template || (logs && !logs.clockLog))
+          if (template || logs?.sheet || logs?.raw)
             throw Error(
-              "Use the employee master with two-column scans or a standalone Froneri A–G report. Remove any output template.",
+              "Use the employee master with device punches. Remove the register or comparison files first.",
             );
           setShifts({ name: file.name, master: readMaster(sheets, client) });
         } else {
-          if (admin || logs?.clockLog)
+          if (admin || needsMaster)
             throw Error(
               "These scans require a master with Employees and Schedules sheets.",
             );
@@ -593,23 +651,19 @@ function App() {
           throw Error(
             "Upload the employee master below. This box is for biometric logs.",
           );
-        const report = readBiometricReport(sheets);
-        const clockLog =
-          report?.scans || (isClockLog(sheets) ? sheets[0].rows : null);
-        if (clockLog && (template || (shifts && !shifts.master)))
+        const report = readBiometricReport(sheets) ?? standardLog(sheets);
+        const clockLog = report?.scans;
+        const sheet = clockLog ? null : registerSheet(sheets);
+        const raw = isRawExtract(sheets);
+        const unlabeled = !clockLog && !sheet && !raw && looksUnlabeled(sheets);
+        if ((clockLog || unlabeled) && (template || (shifts && !shifts.master)))
           throw Error(
             "Remove the output template or schedule-only file. These scans require an employee master.",
           );
-        if (!clockLog && shifts?.master)
-          throw Error(
-            "The master needs Employee ID and Timestamp columns or a standalone Froneri A–G report.",
-          );
-        const sheet = clockLog ? null : registerSheet(sheets);
         if (sheet && (shifts || template))
           throw Error(
             "This register already has schedules. Remove the schedule and output files first.",
           );
-        const raw = isRawExtract(sheets);
         if (raw && shifts)
           throw Error(
             "Remove the separate schedule file first. RAWLOGS comparison uses schedules from ALL.",
@@ -621,6 +675,8 @@ function App() {
           raw,
           clockLog,
           sourceLines: report?.lines,
+          fromReport: !!report && !report.standard,
+          unlabeled,
         });
       }
     } catch (err) {
@@ -919,7 +975,7 @@ function App() {
                               {...register("grace", { valueAsNumber: true })}
                             />
                           </label>
-                          {!shifts && !logs?.clockLog && (
+                          {!shifts && !needsMaster && (
                             <label>
                               Break (min)
                               <input
@@ -935,7 +991,7 @@ function App() {
                         <em>
                           Grace affects late flags only. OT rounds down to
                           complete increments.{" "}
-                          {shifts?.master || logs?.clockLog
+                          {shifts?.master || needsMaster
                             ? "Review hours before break deductions."
                             : shifts
                               ? "Breaks follow your schedule file."
@@ -958,7 +1014,7 @@ function App() {
                       error={error}
                       upload={(files) => load(files, true)}
                       blocked={
-                        !!(shifts || template || (logs && !logs.clockLog))
+                        !!(shifts || template || logs?.sheet || logs?.raw)
                       }
                     />
                   ) : (
@@ -976,6 +1032,18 @@ function App() {
                           fail("");
                         }}
                       />
+                      {logs &&
+                        !logs.raw &&
+                        !logs.sheet &&
+                        !logs.clockLog &&
+                        !template &&
+                        !shifts?.schedules && (
+                          <p className="included">
+                            {mapDevice
+                              ? "Match the device columns next. One row per punch."
+                              : "For direct device punches, add your employee master below to match scans to shifts."}
+                          </p>
+                        )}
                       {logs?.raw ? (
                         <p className="included">
                           {logs.sheets[0].rows.length - 1} scans · Use the
@@ -990,7 +1058,7 @@ function App() {
                       ) : (
                         <FileInput
                           isSchedule
-                          needsMaster={logs?.clockLog}
+                          needsMaster={needsMaster}
                           item={shifts}
                           busy={busy}
                           locked={!ready}
@@ -998,7 +1066,7 @@ function App() {
                           remove={removeShifts}
                         />
                       )}
-                      {!logs?.sheet && !logs?.clockLog && !shifts?.master && (
+                      {!logs?.sheet && !needsMaster && !shifts?.master && (
                         <div className="output-template">
                           {template ? (
                             <>
@@ -1079,12 +1147,15 @@ function App() {
                         disabled={
                           !ready ||
                           !logs ||
-                          (logs.clockLog && !shifts?.master) ||
+                          (needsMaster && !shifts?.master) ||
                           (logs.raw && !template) ||
                           busy
                         }
                       >
-                        Continue to review <ArrowRight />
+                        {mapDevice
+                          ? "Match device columns"
+                          : "Continue to review"}{" "}
+                        <ArrowRight />
                       </button>
                     </div>
                   )}
@@ -1113,6 +1184,29 @@ function App() {
                           sideOffset={6}
                           align="end"
                         >
+                          <Menu.Item
+                            onSelect={() =>
+                              handleSubmit((v) => {
+                                const input = {
+                                  ...deviceExample.logs,
+                                  sample: true,
+                                };
+                                setLogs(input);
+                                start(
+                                  { ...v, name: v.name + " (sample)" },
+                                  input,
+                                  {
+                                    master: readMaster(
+                                      deviceExample.master,
+                                      v.name,
+                                    ),
+                                  },
+                                );
+                              }, invalidSettings)()
+                            }
+                          >
+                            Device punches and pay · Feb 3–4, 2025
+                          </Menu.Item>
                           <Menu.Item
                             onSelect={() =>
                               handleSubmit(
@@ -1165,7 +1259,17 @@ function App() {
                 {logs.name}
               </span>
             </div>
-            {run.result ? (
+            {run.deviceMaster ? (
+              <DeviceImport
+                sheets={logs.sheets}
+                master={run.deviceMaster}
+                config={run.config}
+                onReady={(result) => {
+                  setRun({ config: run.config, result });
+                  window.scrollTo(0, 0);
+                }}
+              />
+            ) : run.result ? (
               <MasterReview
                 data={run.result}
                 config={run.config}

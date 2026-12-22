@@ -139,7 +139,14 @@ export function matchScans(entries, evidence, otStep = 30, compare = false) {
           }
       r.scans = traces
         .flatMap((x) =>
-          x.refs.map((v) => (compare ? "G" : "Row ") + v.line + " " + v.clock),
+          x.refs.map(
+            (v) =>
+              (compare ? "G" : "Row ") +
+              v.line +
+              " " +
+              v.clock +
+              (v.direction ? " " + v.direction.toUpperCase() : ""),
+          ),
         )
         .join(" / ");
       if (s.in.length === 1) r.rawIn = at(s.in[0].t - d);
@@ -155,6 +162,12 @@ export function matchScans(entries, evidence, otStep = 30, compare = false) {
         )
       )
         r.hold = "Invalid scan";
+      else if (
+        assigned.some((scan) =>
+          scan.refs.some((ref) => ref.direction && ref.direction !== ref.role),
+        )
+      )
+        r.hold = "Direction conflict";
       else if (s.in.length > 1 || s.out.length > 1)
         r.hold = "Multiple candidates";
       else if (x == null || y == null)

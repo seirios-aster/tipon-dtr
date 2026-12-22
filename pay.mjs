@@ -68,6 +68,16 @@ export function validDailyRate(rate) {
   );
 }
 
+export function paidMinutes(r, rules, approvedOT) {
+  if (!r.paired) return [null, null, null];
+  const deduction = breakOverlap(
+    r,
+    r.span <= 480 ? rules.shortBreak : rules.longBreak,
+  );
+  const regular = r.rawRegular - deduction;
+  return [deduction, regular, regular + approvedOT];
+}
+
 export function estimatePay(data, approved, rules) {
   const totals = new Map();
   const partial =
@@ -89,12 +99,13 @@ export function estimatePay(data, approved, rules) {
     if (!r.hold && r.note) item.warning = true;
     if (!r.paired) continue;
     item.paired++;
-    const deduction = breakOverlap(
+    const [deduction, regular] = paidMinutes(
       r,
-      r.span <= 480 ? rules.shortBreak : rules.longBreak,
+      rules,
+      approved.has(r.line) ? r.rawOT : 0,
     );
     item.breaks += deduction;
-    item.regular += r.rawRegular - deduction;
+    item.regular += regular;
     if (approved.has(r.line)) item.ot += r.rawOT;
   }
   return [...totals.values()].map((item) => {

@@ -1186,3 +1186,174 @@ test("Repeated headers preserve blank CSV rows for block ID offsets and scan ref
   assert.equal(scans[1][0], "001");
   assert.deepEqual(lines, [null, 7, 7]);
 });
+
+import {
+  deviceDefaults,
+  deviceRows,
+  readDevice,
+  looksUnlabeled,
+  standardLog,
+} from "./device.mjs";
+
+test("Device CSV infers overnight pairs from split columns, retains blank row offsets and pays only approved OT", async () => {
+  const [sheet] = await readBook({
+    name: "scanner.csv",
+    text: async () =>
+      [
+        "Terminal,Badge No,Scan date,Scan time",
+        "Gate A,001,2025-02-03,21:59:27",
+        "",
+        "Gate A,001,2025-02-04,06:51:16",
+      ].join("\n"),
+  });
+  assert.equal(looksUnlabeled([sheet]), true);
+  const map = deviceDefaults(deviceRows(sheet));
+  assert.equal(map.first, 2);
+  const master = readMaster(masterFixture(), "Froneri");
+  master.people.get("001").rate = 700;
+  const data = readDevice(sheet, map, master, setup);
+  assert.deepEqual(
+    data.scans.map((s) => [s.line, s.clock]),
+    [
+      [2, "21:59:27"],
+      [4, "06:51:16"],
+    ],
+  );
+  assert.equal(data.rows[0].rawRegular, 480);
+  assert.equal(data.rows[0].rawOT, 30);
+  const approved = new Set([data.rows[0].line]);
+  const pay = {
+    rules: exampleRules,
+    items: estimatePay(data, approved, exampleRules),
+  };
+  assert.equal(estimatePay(data, new Set(), exampleRules)[0].gross, 700);
+  assert.equal(pay.items[0].gross, 754.69);
+  const report = masterReport(data, setup, approved, pay);
+  assert.deepEqual(report["Daily records"][1].slice(-3), [0, 480, 510]);
+  assert.deepEqual(report["Daily records"][2].slice(-3), [null, null, null]);
+  assert.equal(report["Scan evidence"][2][3], 4);
+});
+
+test("Device codes require explicit mapping and direction conflicts cannot be approved", () => {
+  const sheet = {
+    name: "Reader",
+    rows: [
+      ["User ID", "Date Time", "State"],
+      ["001", "2025-02-03 21:59", 0],
+      ["001", "2025-02-04 06:51", 1],
+    ],
+  };
+  assert.equal(looksUnlabeled([sheet]), false);
+  const map = deviceDefaults(sheet.rows);
+  const run = (fields) =>
+    readDevice(
+      sheet,
+      { ...map, ...fields },
+      readMaster(masterFixture(), "Froneri"),
+      setup,
+    );
+  assert.throws(() => run({}), /Scan row 2.*direction/);
+  assert.throws(() => run({ inCode: "0", outCode: "0" }), /distinct/);
+  assert.throws(() => run({ event: "1" }), /different column/);
+  const reversed = run({ inCode: "1", outCode: "0" });
+  assert.equal(reversed.rows[0].hold, "Direction conflict");
+  assert.equal(reversed.rows[0].rawRegular, null);
+  assert.equal(
+    masterReport(reversed, setup, new Set([reversed.rows[0].line]))
+      .Summary[1][7],
+    0,
+  );
+  const data = run({ inCode: "0", outCode: "1" });
+  assert.equal(data.rows[0].rawOT, 30);
+  assert.equal(
+    masterReport(data, setup, new Set())["Scan evidence"][2][6],
+    "OUT",
+  );
+});
+
+test("Device mapper supports alternate headers, regional and native dates, rejects bad input", () => {
+  const sheet = {
+    name: "Logs",
+    rows: [
+      ["Report"],
+      ["Ac No", "Punch time"],
+      ["001", "03/02/2025 9:59 PM"],
+      ["001", "04/02/2025 6:51 AM"],
+    ],
+  };
+  const map = deviceDefaults(sheet.rows);
+  assert.equal(map.first, 3);
+  const run = (fields) =>
+    readDevice(
+      sheet,
+      { ...map, ...fields },
+      readMaster(masterFixture(), "Froneri"),
+      setup,
+    );
+  assert.throws(() => run({}), /text date order/);
+  assert.equal(run({ order: "DMY" }).rows[0].rawOT, 30);
+  sheet.rows[2][1] = "2025-02-03 07:00:00Z";
+  assert.throws(() => run({}), /Scan row 3/);
+  sheet.rows[2][1] = new Date("2025-02-03T21:59:07Z");
+  sheet.rows[3][1] = new Date("2025-02-04T06:51:00Z");
+  assert.equal(run({}).scans[0].clock, "21:59:07");
+  sheet.rows[2][0] = "1";
+  assert.throws(() => run({}), /Unknown employee ID on scan row 3/);
+});
+
+test("Quick import keeps CSV source positions and routes regional dates to the mapper", async () => {
+  const sheets = await readBook({
+    name: "logs.csv",
+    text: async () =>
+      "Employee ID,Timestamp\n\n001,2025-02-03 21:59\n001,2025-02-04 06:51",
+  });
+  const file = standardLog(sheets);
+  assert.deepEqual(file.lines, [1, 3, 4]);
+  assert.equal(file.scans.length, 3);
+  sheets[0].rows[1][1] = "02/03/2025 21:59";
+  assert.equal(standardLog(sheets), null);
+  assert.ok(looksUnlabeled(sheets));
+});
+
+test("Unfamiliar direction headers keep the labeled-file mapper available", () => {
+  for (const name of ["Movement", "Reader action"]) {
+    const sheets = [
+      {
+        rows: [
+          ["Employee ID", "Timestamp", name],
+          ["001", "2025-02-03 08:00", "IN"],
+          ["001", "2025-02-03 17:00", "OUT"],
+        ],
+      },
+    ];
+    assert.equal(looksUnlabeled(sheets), false);
+    const { rows } = sheets[0];
+    assert.match(
+      convert(rows, 1, { id: "0", timestamp: "1", event: "2" }, false, "MDY"),
+      /08:00:00,IN/,
+    );
+  }
+});
+
+test("Scans outside the shift windows remain visible and flag the estimate without adding time", () => {
+  const sheet = {
+    name: "Reader",
+    rows: [
+      ["ID", "Timestamp", "Event"],
+      ["002", "2025-02-03 05:59", "IN"],
+      ["002", "2025-02-03 08:00", "IN"],
+      ["002", "2025-02-03 17:00", "OUT"],
+    ],
+  };
+  const master = readMaster(masterFixture(), "Froneri");
+  master.people.get("002").rate = 700;
+  const data = readDevice(sheet, deviceDefaults(sheet.rows), master, setup);
+  const shift = data.rows[1];
+  assert.equal(shift.rawRegular, 540);
+  assert.equal(shift.rawOT, 0);
+  assert.match(shift.scans, /05:59:00 IN \(unassigned\)/);
+  assert.match(shift.note, /Unassigned scan/);
+  const [, item] = estimatePay(data, new Set(), exampleRules);
+  assert.match(item.status, /Check scans/);
+  assert.equal(item.gross, 700);
+});

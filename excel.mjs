@@ -149,13 +149,20 @@ export async function readBook(file) {
     throw Error("Select a workbook under 10 MB.");
   if (/\.csv$/i.test(file.name)) {
     const csv = await file.text();
-    let result = Papa.parse(csv, { skipEmptyLines: "greedy" });
+    let result = Papa.parse(csv);
+    // Blank rows can hide the delimiter in short scanner exports.
+    if (result.errors.some((e) => e.code === "UndetectableDelimiter")) {
+      const compact = Papa.parse(csv, { skipEmptyLines: "greedy" });
+      if (!compact.errors.length)
+        result = Papa.parse(csv, { delimiter: compact.meta.delimiter });
+    }
     // Froneri locates the block ID by row offset. Preserve blank spacer rows.
-    if (result.data.some(reportHeader))
-      result = Papa.parse(csv, { delimiter: result.meta.delimiter });
     if (result.errors.length)
       throw Error("Invalid CSV. Check delimiters and quotes.");
-    return [{ name: "CSV", rows: result.data }];
+    const rows = result.data.some(reportHeader)
+      ? result.data
+      : result.data.filter((row) => row.some((v) => v.trim()));
+    return [{ name: "CSV", rows, deviceRows: result.data }];
   }
   if (!/\.xlsx$/i.test(file.name))
     throw Error("Save the file as .xlsx or .csv first.");

@@ -45,7 +45,7 @@ function makeRoster(rows, header, map, daily, order, schedules) {
   return { employees, result, duplicates, supplied: !!schedules };
 }
 
-function FilePreview({ rows, header }) {
+export function FilePreview({ rows, header }) {
   const preview = filePreview(rows, header);
   if (!preview) return null;
   const { headings, records, truncated } = preview;
@@ -58,7 +58,12 @@ function FilePreview({ rows, header }) {
           First 3 rows{truncated && " · first 250 columns"}
         </span>
       </div>
-      <div className="overflow-x-auto">
+      <div
+        className="overflow-x-auto"
+        role="region"
+        aria-label="Source rows"
+        tabIndex={0}
+      >
         <table aria-label="File preview">
           <thead>
             <tr>
