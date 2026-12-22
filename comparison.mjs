@@ -3,8 +3,9 @@
 const dayBase = (date) => Date.parse(date + "T00:00Z") / 60000;
 const pad = (n) => String(n).padStart(2, "0");
 const fmt = (m) => pad(Math.floor(m / 60)) + ":" + pad(m % 60);
-const at = (m) =>
-  fmt(((m % 1440) + 1440) % 1440) + (m >= 1440 ? " +1" : m < 0 ? " -1" : "");
+export const at = (m) =>
+  fmt(((m % 1440) + 1440) % 1440) +
+  (m >= 1440 ? " +" + Math.floor(m / 1440) : m < 0 ? " -1" : "");
 export function scanTokens(v) {
   if (v == null || v === "") return [];
   if (v instanceof Date) return [v.toISOString().slice(11, 19)];
@@ -153,6 +154,8 @@ export function matchScans(entries, evidence, otStep = 30, compare = false) {
       if (s.out.length === 1) r.rawOut = at(s.out[0].t - d);
       const x = s.in[0]?.t,
         y = s.out[0]?.t;
+      r.recordedIn = s.in.length === 1 ? x - d : null;
+      r.recordedOut = s.out.length === 1 ? y - d : null;
       if (r.identityIssue) r.hold = r.identityIssue;
       else if (s.ties.length) r.hold = "Tied scan";
       else if (
@@ -184,15 +187,7 @@ export function matchScans(entries, evidence, otStep = 30, compare = false) {
         r.note = [r.hold, r.issue].filter(Boolean).join(" · ");
         continue;
       }
-      Object.assign(r, {
-        paired: true,
-        rawStart: x - d,
-        rawEnd: y - d,
-        rawRegular: Math.min(b, y) - Math.max(a, x),
-        rawLate: Math.max(0, x - a),
-        rawEarly: Math.max(0, b - y),
-        rawOT: Math.floor(Math.max(0, y - b) / otStep) * otStep,
-      });
+      Object.assign(r, pairedMinutes(r, x - d, y - d, otStep));
       // Only now compare independent results with the recorded fields.
       r.match = r.start === r.rawStart && r.end === r.rawEnd;
       r.note = [
@@ -208,4 +203,18 @@ export function matchScans(entries, evidence, otStep = 30, compare = false) {
     }
   }
   return evidence;
+}
+
+export function pairedMinutes(row, x, y, otStep) {
+  const a = row.a,
+    b = a + row.span;
+  return {
+    paired: true,
+    rawStart: x,
+    rawEnd: y,
+    rawRegular: Math.min(b, y) - Math.max(a, x),
+    rawLate: Math.max(0, x - a),
+    rawEarly: Math.max(0, b - y),
+    rawOT: Math.floor(Math.max(0, y - b) / otStep) * otStep,
+  };
 }

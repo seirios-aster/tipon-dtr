@@ -23,6 +23,7 @@ export function MasterReview({
   canPay = true,
   initialRules,
   onRules,
+  corrections,
 }) {
   const overtime = section === "Overtime",
     reports = section === "Reports";
@@ -67,18 +68,32 @@ export function MasterReview({
     "Scheduled shifts": (r) => r.scheduled,
     "Held shifts": (r) => r.hold,
     "Potential OT": (r) => r.rawOT,
+    ...(corrections
+      ? {
+          "Missing punches": (r) =>
+            ["Missing in", "Missing out", "No pair"].includes(r.hold),
+        }
+      : {}),
+    ...(rows.some((r) => r.correction)
+      ? { "Corrected shifts": (r) => r.correction }
+      : {}),
     "Scan warnings": (r) => !r.hold && r.note,
     "No schedule": (r) => !r.scheduled,
   };
   const term = query.trim().toLowerCase();
   const visible = rows.filter(
     (r) =>
-      (overtime ? r.rawOT > 0 : filters[view](r)) &&
+      (overtime ? r.rawOT > 0 : (filters[view] ?? needsReview)(r)) &&
       [r.id, r.name, data.people.get(r.id)?.memberId]
         .join(" ")
         .toLowerCase()
         .includes(term),
   );
+  useEffect(() => {
+    if (!filters[view]) filter("Exceptions and OT");
+    if (page && page * size >= visible.length)
+      move(Math.max(0, Math.ceil(visible.length / size) - 1));
+  }, [view, visible.length, page, section, data]);
   const scheduled = rows.filter((r) => r.scheduled).length;
   const partial = data.days !== (stamp(to) - stamp(from)) / 86400000 + 1;
   function toggle(line, yes = true) {
@@ -159,6 +174,12 @@ export function MasterReview({
                 : "Only an admin can decide overtime."}
             </p>
           )}
+          {data.outage && !overtime && (
+            <p>
+              Power outage · No device scans. Only verified corrections count
+              toward hours.
+            </p>
+          )}
           <div className="flex gap-4 flex-wrap items-end">
             <label>
               Find employee
@@ -189,6 +210,7 @@ export function MasterReview({
                 </select>
               </label>
             )}
+            {!overtime && corrections?.history}
           </div>
           <div
             className="scroll"
@@ -256,6 +278,14 @@ export function MasterReview({
                       }
                     >
                       {statusFor(r, config.grace)}
+                      {corrections && (
+                        <corrections.Action
+                          row={r}
+                          data={data}
+                          disabled={corrections.disabled}
+                          onApply={corrections.onApply}
+                        />
+                      )}
                     </td>
                     <td>{duration(r.rawRegular)}</td>
                     <td>{duration(r.rawOT)}</td>

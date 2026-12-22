@@ -419,7 +419,14 @@ export function Management(props) {
   }, [workspace?.client.id, workspace?.period?.id, page]);
   const input = useRef();
   const master = shifts?.master;
-  const data = run?.result;
+  const events = workspace?.period?.corrections;
+  const data = React.useMemo(
+    () =>
+      workspace
+        ? workspace.applyCorrections(run?.result, events, run?.config?.otStep)
+        : run?.result,
+    [run, events, workspace?.applyCorrections],
+  );
   const records = !!(logs || shifts || blocked);
   const ot = data?.rows.filter((r) => r.rawOT > 0) || [];
   const pending = ot.filter((r) => !decisions.has(r.line)).length;
@@ -454,7 +461,11 @@ export function Management(props) {
   const valid =
     (!timeChanged || (Number.isInteger(grace) && grace >= 0 && grace <= 60)) &&
     (!payChanged || pay !== undefined);
-  const pendingFile = logs && !data && logs !== workspace?.saved?.logs;
+  const processedFile = useRef(workspace?.saved?.logs);
+  React.useEffect(() => {
+    if (data) processedFile.current = logs;
+  }, [data, logs]);
+  const pendingFile = logs && !data && logs !== processedFile.current;
   const [writing, write] = useState(false);
   const pendingRules = unsaved && valid && !issueText;
   const [pendingOT, setOT] = useState(null);
@@ -548,6 +559,7 @@ export function Management(props) {
   function restart() {
     if (busy || workspace?.locked) return;
     function reset() {
+      notify("");
       decide(new Map());
       markPay("null");
       setPay("null");
@@ -1232,6 +1244,18 @@ export function Management(props) {
                           : "Continue to review"}
                         <ArrowRight />
                       </button>
+                      {props.outage && scheduled > 0 && (
+                        <button
+                          type="button"
+                          className="plain link mt-2"
+                          disabled={
+                            busy || !range || !!saving || !!issueText || !valid
+                          }
+                          onClick={props.outage}
+                        >
+                          Power outage without scans
+                        </button>
+                      )}
                     </div>
                   </form>
                 ))}
@@ -1254,7 +1278,7 @@ export function Management(props) {
                     saving={busy || !!pendingOT || !!issueText}
                     onRules={workspace && canPay ? setPay : undefined}
                     initialRules={
-                      data === workspace?.saved?.run?.result
+                      run.result === workspace?.saved?.run?.result
                         ? workspace.saved.payRules
                         : undefined
                     }
@@ -1264,6 +1288,40 @@ export function Management(props) {
                     section={page}
                     decisions={decisions}
                     decide={chooseOT}
+                    corrections={
+                      workspace?.isAdmin && page === "DTR processing"
+                        ? {
+                            Action: workspace.Correction,
+                            history: events?.length ? (
+                              <workspace.CorrectionHistory events={events} />
+                            ) : null,
+                            disabled: !!saving || !!issueText || !valid,
+                            onApply: async (row, change) => {
+                              lock(true);
+                              try {
+                                await workspace.correct(change);
+                                decide((previous) => {
+                                  const next = new Map(previous);
+                                  next.delete(row.line);
+                                  return next;
+                                });
+                                notify(
+                                  (change.kind === "Undo"
+                                    ? "Correction undone"
+                                    : "Correction applied") +
+                                    " for " +
+                                    row.name +
+                                    " · " +
+                                    row.date +
+                                    ".",
+                                );
+                              } finally {
+                                lock(false);
+                              }
+                            },
+                          }
+                        : null
+                    }
                     onBusy={lock}
                   />
                 </div>

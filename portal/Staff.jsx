@@ -22,6 +22,8 @@ import { LoginFeedback } from "./LoginFeedback.jsx";
 import { db, deadline, extendSession, clearSession } from "./connection.mjs";
 import { EmailCode } from "./EmailCode.jsx";
 import { EmployeeImport } from "./EmployeeImport.jsx";
+import { Correction, CorrectionHistory } from "./Corrections.jsx";
+import { applyCorrections } from "./corrections.mjs";
 import { AssignShift, Templates } from "./ShiftTemplates.jsx";
 import { rosterEdit } from "./roster.mjs";
 import { archive, restore } from "./archive.mjs";
@@ -556,8 +558,8 @@ function Directory({
                   <h2>Access to {client.name}</h2>
                   <p>
                     Admins have access to all clients. Assigned timekeepers can
-                    prepare attendance. Only admins can view pay or decide
-                    overtime.
+                    prepare attendance. Only admins can correct attendance, view
+                    pay or decide overtime.
                   </p>
                   {staff
                     .filter((r) => !r.is_admin)
@@ -843,6 +845,9 @@ export function Staff({ App }) {
         window.scrollTo(0, 0);
         await perform(async () => {});
       },
+      Correction,
+      CorrectionHistory,
+      applyCorrections,
       AssignShift,
       EmployeeImport,
       Templates,
@@ -932,8 +937,35 @@ export function Staff({ App }) {
               period: {
                 id,
                 revision: p_revision + 1,
+                corrections:
+                  w.period?.corrections?.map((event) => ({
+                    ...event,
+                    archived: true,
+                  })) || [],
                 starts: p_start,
                 ends: p_end,
+              },
+            },
+        );
+      },
+      correct: async (change) => {
+        const event = await checked(
+          db.rpc("tipon_correct", {
+            p_client: work.client.id,
+            p_id: work.period.id,
+            p_revision: work.period.revision,
+            p_change: change,
+          }),
+        );
+        setWork(
+          (w) =>
+            w && {
+              ...w,
+              period: {
+                ...w.period,
+                reviewed: true,
+                revision: event.revision,
+                corrections: [...(w.period.corrections || []), event],
               },
             },
         );

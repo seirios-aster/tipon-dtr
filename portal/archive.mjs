@@ -1,3 +1,4 @@
+import { applyCorrections } from "./corrections.mjs";
 import { z } from "zod";
 import { masterSheets } from "../admin.mjs";
 import { readMaster, processMaster } from "../master.mjs";
@@ -37,6 +38,7 @@ const snapshot = z.object({
     .max(10000),
   settings: settingsSchema,
   deviceSheet: text.optional(),
+  outage: z.literal(true).optional(),
 });
 const decisionSchema = z.array(
   z.tuple([text, text, z.boolean(), z.number().int().positive()]),
@@ -68,6 +70,7 @@ export function archive({ client, period, master, settings, result }) {
     schedules: Schedules.slice(1),
     punches: result?.punches || [],
     deviceSheet: result?.deviceSheet,
+    ...(result?.outage ? { outage: true } : {}),
     settings: rules.data,
   });
   return {
@@ -81,7 +84,7 @@ export function archive({ client, period, master, settings, result }) {
 }
 
 export function restore(client, period, details) {
-  const { employees, schedules, punches, settings, deviceSheet } =
+  const { employees, schedules, punches, settings, deviceSheet, outage } =
     snapshot.parse(period.attendance);
   const rates = new Map(
     (details?.rates || []).map(([id, name, rate, check]) => [
@@ -116,7 +119,7 @@ export function restore(client, period, details) {
   const shifts = { master, name: "Saved employee master" };
   const choices = decisionSchema.parse(period.decisions);
   const decisions = new Map();
-  if (!punches.length) {
+  if (!punches.length && !outage) {
     if (choices.length) throw Error("Missing punches");
     return { shifts, config, decisions };
   }
@@ -136,10 +139,12 @@ export function restore(client, period, details) {
     config,
     logs.sourceLines,
     logs.directions,
+    outage,
   );
   result.deviceSheet = deviceSheet;
   result.labeled = logs.directions.some(Boolean);
-  const dates = new Map(result.rows.map((r) => [r.id + "@" + r.date, r]));
+  const effective = applyCorrections(result, period.corrections, config.otStep);
+  const dates = new Map(effective.rows.map((r) => [r.id + "@" + r.date, r]));
   for (const [id, date, yes, minutes] of choices) {
     const row = dates.get(id + "@" + date);
     if (!row || row.rawOT !== minutes) throw Error("Inconsistent overtime");
@@ -148,7 +153,7 @@ export function restore(client, period, details) {
   return {
     shifts,
     config,
-    logs,
+    logs: outage ? undefined : logs,
     run: { config, result },
     decisions,
     payRules: details?.rules,

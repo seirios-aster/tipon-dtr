@@ -93,6 +93,20 @@ for (const admin of [true, false]) {
           };
           data = saved.id;
         }
+        if (path === "tipon_correct") {
+          const { p_change: c, p_revision } = request.postDataJSON();
+          expect(admin).toBe(true);
+          expect(p_revision).toBe(saved.revision);
+          data = {
+            ...c,
+            employee_id: c.employee,
+            work_date: c.date,
+            actor: user.email,
+            created_at: new Date().toISOString(),
+            revision: ++saved.revision,
+          };
+          (saved.corrections ??= []).push(data);
+        }
         if (path === "tipon_review") {
           const p = request.postDataJSON();
           if (refuseSave || p.p_revision !== saved.revision)
@@ -197,6 +211,50 @@ for (const admin of [true, false]) {
       await button("New cutoff").click();
       await goto("DTR processing");
       await expect(field("Grace (min)")).toHaveValue("3");
+      const outage = button("Power outage without scans");
+      if (admin) {
+        await outage.click();
+        await button("Start outage review").click();
+        await button("Correct attendance for 007 on 2025-02-03").click();
+        await page.setViewportSize({ width: 360, height: 780 });
+        await expect(
+          page.getByRole("combobox", { name: "Correction type" }),
+        ).toHaveValue("Power outage");
+        await field("Time in").fill("08:00");
+        await field("Time out").fill("17:00");
+        await button("Apply correction").click();
+        await expect(page.getByRole("alert")).toContainText("reason");
+        await field("Reason").fill("Checked the signed sheet");
+        await button("Apply correction").click();
+        await expect(
+          button("Undo correction for 007 on 2025-02-03"),
+        ).toBeVisible();
+        expect(saved.attendance.punches).toEqual([]);
+        await page.reload();
+        await button("Correction history").click();
+        await expect(page.getByText("Checked the signed sheet")).toBeVisible();
+        await button("Close").click();
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await button("Return to inputs").click();
+      } else {
+        await expect(outage).toHaveCount(0);
+        await field("Biometric file").setInputFiles({
+          name: "missing.csv",
+          mimeType: "text/csv",
+          buffer: Buffer.from("Employee ID,Timestamp\n007,2025-02-03 08:00:00"),
+        });
+        await button("Continue to review").click();
+        await expect(
+          page.getByText("Missing out", { exact: true }),
+        ).toBeVisible();
+        await expect(
+          button("Correct attendance for 007 on 2025-02-03"),
+        ).toHaveCount(0);
+        await button("Return to inputs").click();
+        await page.reload();
+        await button("Return to inputs").click();
+        await button("Remove biometric file").click();
+      }
       const scans = new ExcelJS.Workbook();
       scans.addWorksheet("Employees").addRows([
         ["Employee ID", "Timestamp"],
@@ -220,6 +278,7 @@ for (const admin of [true, false]) {
             },
       );
       await button("Continue to review").click();
+      await button("Replace and review").click();
       const approval = button("Approve OT for 007 on 2025-02-03");
       if (admin) await approval.click();
       else

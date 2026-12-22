@@ -657,7 +657,7 @@ function App({ workspace }) {
           : "Include scans outside this cutoff?",
         description:
           (replace
-            ? "This replaces the previous review, including OT decisions and pay options. Review overtime again after processing. "
+            ? "This archives any corrections and clears OT decisions and pay options. Verify missing punches and review overtime again after processing. "
             : "") +
           (outside
             ? "All normalized scans in this file will be stored, including those outside the report."
@@ -720,6 +720,7 @@ function App({ workspace }) {
           config,
           input.sourceLines,
           input.directions,
+          input.outage,
         );
         if (input.deviceSheet) {
           result.deviceSheet = input.deviceSheet;
@@ -1104,6 +1105,26 @@ function App({ workspace }) {
           period={periodControls}
           rules={timeControls}
           process={handleSubmit((v) => start(v), invalidSettings)}
+          outage={
+            workspace?.isAdmin && !workspace.period && !logs
+              ? handleSubmit(
+                  (v) =>
+                    ask({
+                      title: "Start without biometric scans?",
+                      description:
+                        "This saves the selected cutoff with every scheduled shift held. Enter verified times and a reason for each affected employee. Leave absences on hold.",
+                      action: "Start outage review",
+                      destructive: false,
+                      onConfirm: () =>
+                        start(v, {
+                          outage: true,
+                          clockLog: [["Employee ID", "Timestamp"]],
+                        }),
+                    }),
+                  invalidSettings,
+                )
+              : undefined
+          }
           fileInput={
             <FileInput
               item={logs}

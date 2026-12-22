@@ -203,7 +203,14 @@ export function readMaster(sheets, client) {
   return { people, days, entries };
 }
 
-export function processMaster(logs, master, config, sourceLines, directions) {
+export function processMaster(
+  logs,
+  master,
+  config,
+  sourceLines,
+  directions,
+  outage = false,
+) {
   const { days, people } = master;
   const from = config.range.from || days[0],
     to = config.range.to || days.at(-1);
@@ -249,7 +256,9 @@ export function processMaster(logs, master, config, sourceLines, directions) {
       direction: directions?.[i],
     });
   });
-  if (!evidence.length) throw Error("No biometric scans found.");
+  if (outage && (evidence.length || !rows.some((r) => r.scheduled)))
+    throw Error("Choose scheduled work dates without a file for an outage.");
+  if (!outage && !evidence.length) throw Error("No biometric scans found.");
   matchScans(entries, evidence, config.otStep);
   // Keep out-of-window punches visible without treating them as payable.
   const byDate = new Map(rows.map((r) => [r.id + "@" + r.date, r]));
@@ -277,10 +286,12 @@ export function processMaster(logs, master, config, sourceLines, directions) {
   );
   return {
     rows,
+    contextRows: entries.filter((r) => r.scheduled && !included.has(r.line)),
     scans,
     from,
     to,
     people,
+    ...(outage ? { outage: true } : {}),
     punches: evidence.map((s) => [
       s.section,
       s.date + " " + s.clock,
@@ -366,6 +377,7 @@ export function masterReport(data, config, approved, pay, decisions) {
       ...(pay ? paidMinutes(r, pay.rules, ot) : []),
     ]);
   }
+  const corrected = data.rows.filter((r) => r.correction);
   const sheets = {
     Summary: [
       [
@@ -382,6 +394,30 @@ export function masterReport(data, config, approved, pay, decisions) {
     ],
     ...(pay ? { "Gross estimate": paySheet(pay.items) } : {}),
     "Daily records": detail,
+    ...(corrected.length
+      ? {
+          Corrections: [
+            [
+              "Employee ID",
+              "Name",
+              "Work date",
+              "Recorded in",
+              "Recorded out",
+              "Corrected in",
+              "Corrected out",
+            ],
+            ...corrected.map((r) => [
+              r.id,
+              r.name,
+              r.date,
+              r.original.rawIn,
+              r.original.rawOut,
+              r.rawIn,
+              r.rawOut,
+            ]),
+          ],
+        }
+      : {}),
     "Scan evidence": [
       [
         "Employee ID",
@@ -449,7 +485,12 @@ export function masterReport(data, config, approved, pay, decisions) {
 }
 export function needsAttention(r, grace) {
   return Boolean(
-    r.hold || r.note || r.rawOT || r.rawLate > grace || r.rawEarly > 0,
+    r.correction ||
+    r.hold ||
+    r.note ||
+    r.rawOT ||
+    r.rawLate > grace ||
+    r.rawEarly > 0,
   );
 }
 
@@ -457,6 +498,7 @@ export function statusFor(r, grace) {
   if (!r.paired) return r.hold || r.note || r.remark || "No schedule";
   const late = r.rawLate > grace;
   return [
+    r.correction && "Corrected",
     late ? "Late" : !r.rawEarly && "On time",
     r.rawEarly > 0 && "Early exit",
     r.note,

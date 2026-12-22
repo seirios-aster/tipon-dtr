@@ -355,3 +355,163 @@ test("Member links are unique per client and stale imports cannot reassign a dev
     "009",
   );
 });
+
+test("Only admins can correct attendance, including an outage without scans", async (t) => {
+  const { db, sql, rows, login } = await database(t);
+  await sql(
+    "insert into tipon_staff(email,is_admin) values ('admin@example.test', true),('staff@example.test',false);insert into tipon_assignments select id,'staff@example.test' from tipon_clients",
+  );
+  const [{ id }] = await rows("select id from tipon_clients");
+  const rpc = async (name, ...args) =>
+    (
+      await db.query(
+        "select " +
+          name +
+          "(" +
+          args.map((_, i) => "$" + (i + 1)).join(",") +
+          ") v",
+        args.map((x) => (x && typeof x === "object" ? JSON.stringify(x) : x)),
+      )
+    ).rows[0].v;
+  const day = "2026-12-01",
+    next = "2026-12-02";
+  const schedules = [
+    ["01", day, "22:00", "06:00", "", ""],
+    ["01", next, "10:00", "18:00", "", ""],
+  ];
+  const attendance = {
+    employees: [["01", "Alex", "Froneri", ""]],
+    schedules,
+    punches: [
+      ["01", day + " 22:03:21", 2, null],
+      ["01", next + " 18:31:00", 3, null],
+    ],
+    settings: {},
+  };
+  const outage = { ...attendance, punches: [], outage: true };
+  const rates = [["01", "Alex", "", ""]];
+  await login(1);
+  await rpc("tipon_write_roster", id, {
+    employees: [[null, ["01", "Alex", ""]]],
+    shifts: schedules.map((s) => [null, s]),
+  });
+  await login(2);
+  await assert.rejects(
+    rpc("tipon_process", id, day, next, null, 0, outage),
+    /Missing punches/,
+  );
+  const key = await rpc("tipon_process", id, day, next, null, 0, attendance);
+  const period = () => rpc("tipon_period", id, key);
+  const request = {
+    employee: "01",
+    date: day,
+    kind: "Missed time out",
+    in_min: 1323,
+    out_min: 1860,
+    reason: "Supervisor verified",
+  };
+  const correct = (rev, changes = {}) =>
+    rpc("tipon_correct", id, key, rev, { ...request, ...changes });
+  await assert.rejects(correct(1), /Admin only/);
+  await login(1);
+  for (const bad of [
+    { reason: " \n " },
+    { reason: null },
+    { date: "2026-12-03" },
+    { employee: "02" },
+    { in_min: 1320 },
+    { out_min: 1220 },
+    { out_min: 2060 },
+    { kind: "Missed time in" },
+    { kind: "Undo" },
+  ])
+    await assert.rejects(correct(1, bad), /Reason|shift|times|undo/);
+  const event = await correct(1);
+  assert.equal(event.actor, "admin@example.test");
+  assert.equal(event.before_in, 1323);
+  assert.equal(event.before_out, null);
+  await assert.rejects(correct(1), /Revision/);
+  await assert.rejects(correct(2), /Already/);
+  await assert.rejects(
+    sql("delete from tipon_corrections"),
+    /permission denied/,
+  );
+  assert.deepEqual((await period()).attendance, attendance);
+  await login(2);
+  const projection = await period();
+  assert.equal(projection.reviewed, true);
+  assert.deepEqual(projection.corrections, [
+    { employee_id: "01", work_date: day, in_min: 1323, out_min: 1860 },
+  ]);
+  assert.deepEqual(await rows("select * from tipon_corrections"), []);
+  await assert.rejects(
+    rpc("tipon_process", id, day, next, key, 2, attendance),
+    /Admin review/,
+  );
+  await login(3);
+  assert.equal(await period(), null);
+  assert.equal(await rpc("tipon_private.corrections", key), null);
+  await login(1);
+  await correct(2, {
+    date: next,
+    kind: "Missed time in",
+    in_min: 600,
+    out_min: 1111,
+  });
+  for (const [rev, date, minutes] of [
+    [3, day, 60],
+    [4, next, 30],
+  ])
+    await rpc("tipon_review", id, key, rev, {
+      employee: "01",
+      date,
+      approved: true,
+      minutes,
+    });
+  const undone = await correct(5, {
+    kind: "Undo",
+    reason: "Verified the wrong exit",
+  });
+  assert.equal(undone.before_out, 1860);
+  assert.equal(undone.out_min, null);
+  assert.deepEqual((await period()).decisions, [["01", next, true, 30]]);
+  await rpc("tipon_process", id, day, next, key, 6, attendance, rates);
+  const history = (await period()).corrections;
+  assert.equal(history.length, 3);
+  assert.ok(history.every((e) => e.archived));
+  await login(2);
+  assert.deepEqual((await period()).corrections, []);
+  await login(1);
+  const blank = await rpc(
+    "tipon_process",
+    id,
+    day,
+    day,
+    null,
+    0,
+    outage,
+    rates,
+  );
+  const verified = await rpc("tipon_correct", id, blank, 1, {
+    ...request,
+    kind: "Power outage",
+  });
+  assert.equal(verified.before_in, null);
+  assert.equal(verified.before_out, null);
+  assert.deepEqual(
+    (await rpc("tipon_period", id, blank)).attendance.punches,
+    [],
+  );
+  const boundary = {
+    ...attendance,
+    punches: [...attendance.punches, ["01", next + " 09:00:00", 4, null]],
+  };
+  await rpc("tipon_process", id, day, day, blank, 2, boundary, rates);
+  await assert.rejects(
+    rpc("tipon_correct", id, blank, 3, { ...request, out_min: 2010 }),
+    /Ineligible/,
+  );
+  await rpc("tipon_correct", id, blank, 3, { ...request, out_min: 1980 });
+  await sql("reset role; set role anon");
+  await assert.rejects(correct(7), /permission denied/);
+});
