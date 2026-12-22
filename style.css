@@ -974,3 +974,8 @@ tr:last-child td {
     font-size: 21px;
   }
 }
+.menu {
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  overflow: auto;
+  max-width: calc(100vw - 16px);
+}

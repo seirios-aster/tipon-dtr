@@ -1,3 +1,4 @@
+import { compareRegister } from "./comparison.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseScans } from "./imports.mjs";
@@ -681,4 +682,114 @@ test("Import waits for a complete and ordered cutoff", () => {
     from: "2024-02-16",
     to: "2024-02-29",
   });
+});
+
+import {
+  readMaster,
+  isMaster,
+  processMaster,
+  isClockLog,
+  masterReport,
+} from "./master.mjs";
+function masterFixture() {
+  return [
+    {
+      name: "Employees",
+      rows: [
+        ["Employee ID", "Name", "Client"],
+        ["001", "Sample A", "Froneri"],
+        ["002", "Sample B", "Froneri"],
+      ],
+    },
+    {
+      name: "Schedules",
+      rows: [
+        ["Employee ID", "Date", "Shift start", "Shift end"],
+        ["002", "2025-02-03", "08:00", "17:00"],
+        ["001", "2025-02-03", "22:00", "06:00"],
+        ["001", "2025-02-04", "", ""],
+        ["002", "2025-02-04", "", ""],
+      ],
+    },
+  ];
+}
+const punches = [
+  ["Employee ID", "Timestamp"],
+  ["001", "2025-02-03 21:59:27"],
+  ["001", "2025-02-04 06:51:16"],
+];
+const setup = {
+  range: { from: "2025-02-03", to: "2025-02-03" },
+  name: "Froneri",
+  otStep: 30,
+  grace: 0,
+};
+test("Two-file review pairs past the cutoff, holds missing scans and exports only approved OT", () => {
+  assert.ok(isClockLog([{ rows: punches }]));
+  const master = readMaster(masterFixture(), "Froneri");
+  const data = processMaster(punches, master, setup);
+  assert.equal(data.rows.length, 2);
+  const [a, b] = data.rows;
+  assert.equal(a.name, "Sample A");
+  assert.equal(a.rawRegular, 480);
+  assert.equal(a.rawOT, 30);
+  assert.equal(a.rawOut, "06:51 +1");
+  assert.equal(b.hold, "No pair");
+  assert.equal(data.scans[1].clock, "06:51:16");
+  assert.equal(masterReport(data, setup, new Set()).Summary[1][7], 0);
+  assert.equal(masterReport(data, setup, new Set([a.line])).Summary[1][7], 30);
+  const next = processMaster(punches, master, {
+    ...setup,
+    range: { from: "2025-02-04" },
+  });
+  assert.equal(next.scans.length, 0);
+  assert.equal(next.rows[0].scheduled, false);
+});
+test("Master validates client, identity, dates, conflicting shifts and unknown scans", () => {
+  assert.throws(() => readMaster(masterFixture(), "Wrong"), /Client/);
+  for (const [row, pattern] of [
+    [["001", "2025-02-03", "09:00", "17:00"], /Duplicate/],
+    [["001", "2025-02-04", "05:00", "12:00"], /Overlapping/],
+    [["001", "2025-02-04", "08:00", ""], /invalid time/],
+    [["009", "2025-02-04", "08:00", "12:00"], /missing from Employees/],
+  ]) {
+    const fixture = masterFixture();
+    fixture[1].rows[3] = row;
+    assert.throws(() => readMaster(fixture, "Froneri"), pattern);
+  }
+  const master = readMaster(masterFixture(), "Froneri");
+  assert.throws(
+    () => processMaster([...punches, ["1", "2025-02-03 08:00"]], master, setup),
+    /Unknown employee/,
+  );
+  assert.throws(
+    () => processMaster(punches, master, { range: { from: "2025-02-05" } }),
+    /cutoff/,
+  );
+});
+
+test("Overnight holds retain intervening evidence after the last cutoff day", () => {
+  const master = readMaster(masterFixture(), "Froneri");
+  const data = processMaster(
+    [...punches, ["001", "2025-02-04 02:00:00"]],
+    master,
+    setup,
+  );
+  assert.equal(data.rows[0].hold, "Intervening scan");
+  assert.equal(data.scans.length, 3);
+  assert.equal(
+    masterReport(data, setup, new Set())["Scan evidence"][3][5],
+    "2025-02-03",
+  );
+});
+test("Register context scans without any work rows are ignored", () => {
+  const rows = [
+    [null, null, null, "TIME IN", "TIME OUT"],
+    [null, new Date("2025-02-03"), null, null, null, null, "08:00"],
+  ];
+  assert.deepEqual(compareRegister({ rows }, []), []);
+});
+test("An Employees tab alone does not force the master workflow", () => {
+  assert.equal(isMaster([{ name: "Employees", rows: punches }]), false);
+  assert.equal(isMaster(masterFixture()), true);
 });

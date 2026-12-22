@@ -1,0 +1,293 @@
+import { clock, day } from "./excel.mjs";
+import { matchScans } from "./comparison.mjs";
+import { stamp } from "./hours.mjs";
+
+const text = (v) => String(v ?? "").trim();
+const tab = (sheets, name) =>
+  sheets.find((s) => s.name.trim().toLowerCase() === name);
+export const isMaster = (sheets) =>
+  !!tab(sheets, "employees") && !!tab(sheets, "schedules");
+export function isClockLog(sheets) {
+  const header = sheets[0]?.rows[0];
+  return (
+    sheets.length === 1 &&
+    header?.length === 2 &&
+    text(header[0]).toLowerCase() === "employee id" &&
+    text(header[1]).toLowerCase() === "timestamp"
+  );
+}
+
+function readTable(sheet, required, consume) {
+  const headers = Array.from(sheet.rows[0] || [], (v) => text(v).toLowerCase());
+  if (
+    required.some((key) => !headers.includes(key)) ||
+    new Set(headers.filter(Boolean)).size !== headers.filter(Boolean).length
+  )
+    throw Error(
+      sheet.name +
+        " needs unique headers including " +
+        required.join(", ") +
+        ".",
+    );
+  sheet.rows.forEach((row, i) => {
+    if (!i || !row.some(text)) return;
+    try {
+      consume((key) => row[headers.indexOf(key)], i + 1);
+    } catch (e) {
+      throw Error(sheet.name + " row " + (i + 1) + ". " + e.message);
+    }
+  });
+}
+
+function minutes(v) {
+  const [h, m, s] = clock(v).split(":").map(Number);
+  if (s) throw Error("Use whole minutes for shift times.");
+  return h * 60 + m;
+}
+
+export function readMaster(sheets, client) {
+  const people = new Map(),
+    entries = [],
+    dates = new Set(),
+    seen = new Set();
+  const employees = tab(sheets, "employees"),
+    schedules = tab(sheets, "schedules");
+  if (!employees || !schedules)
+    throw Error("The employee master needs Employees and Schedules sheets.");
+  readTable(employees, ["employee id", "name", "client"], (get) => {
+    const id = text(get("employee id")),
+      name = text(get("name"));
+    if (!id || !name || people.has(id))
+      throw Error("Missing name or missing or duplicate employee ID.");
+    if (text(get("client")).toLowerCase() !== client.toLowerCase())
+      throw Error("Client does not match the selected client.");
+    people.set(id, { name, position: text(get("position")) });
+  });
+  readTable(
+    schedules,
+    ["employee id", "date", "shift start", "shift end"],
+    (get, line) => {
+      const id = text(get("employee id")),
+        date = day(get("date"), "MDY"),
+        key = id + "@" + date;
+      if (!people.has(id)) throw Error("Employee ID missing from Employees.");
+      if (seen.has(key)) throw Error("Duplicate employee and work date.");
+      seen.add(key);
+      dates.add(date);
+      const start = get("shift start"),
+        end = get("shift end");
+      const scheduled = !!(text(start) || text(end));
+      const a = scheduled ? minutes(start) : 0,
+        span = scheduled ? (minutes(end) - a + 1440) % 1440 : 0;
+      if (scheduled && !span) throw Error("Shift start and end must differ.");
+      entries.push({
+        id,
+        ...people.get(id),
+        date,
+        scheduled,
+        a,
+        span,
+        line,
+        section: id,
+        schedule: scheduled
+          ? clock(start).slice(0, 5) +
+            " – " +
+            clock(end).slice(0, 5) +
+            (a + span >= 1440 ? " +1" : "")
+          : "",
+        department: text(get("department")),
+        remark: text(get("remark")),
+      });
+    },
+  );
+  if (!entries.length) throw Error("No dated schedules in the master.");
+  const days = [...dates].sort();
+  if (entries.length !== people.size * days.length)
+    throw Error(
+      "Include every employee for each date, even if shift times are blank.",
+    );
+  const ends = new Map();
+  entries.sort(
+    (a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id),
+  );
+  for (const r of entries) {
+    if (!r.scheduled) continue;
+    const start = stamp(r.date, r.a);
+    if (start < ends.get(r.id))
+      throw Error("Overlapping shifts on schedule row " + r.line + ".");
+    ends.set(r.id, start + r.span * 60000);
+  }
+  return { people, days, entries };
+}
+
+export function processMaster(logs, master, config) {
+  const { days, people } = master;
+  const from = config.range.from || days[0],
+    to = config.range.to || days.at(-1);
+  const entries = master.entries.map((r) => ({ ...r }));
+  const rows = entries.filter((r) => r.date >= from && r.date <= to);
+  if (!rows.length)
+    throw Error(
+      "No employee dates in this cutoff. Check the cutoff or master file.",
+    );
+  const evidence = [];
+  logs.forEach((row, i) => {
+    if (!i) return;
+    const id = text(row[0]),
+      value = row[1];
+    if (!people.has(id))
+      throw Error(
+        "Unknown employee ID on scan row " +
+          (i + 1) +
+          ". Check the master file.",
+      );
+    if (
+      row.length !== 2 ||
+      (!(value instanceof Date) &&
+        !/^\d{4}-\d\d-\d\d[ T]\d{1,2}:\d\d(:\d\d)?$/.test(text(value)))
+    )
+      throw Error("Use YYYY-MM-DD HH:MM:SS on scan row " + (i + 1) + ".");
+    const date = day(value, "MDY");
+    if (
+      stamp(date) < stamp(days[0], -1440 * 2) ||
+      stamp(date) > stamp(days.at(-1), 1440 * 2)
+    )
+      throw Error(
+        "Scan row " +
+          (i + 1) +
+          " falls outside the master period and its adjacent dates.",
+      );
+    evidence.push({ section: id, date, clock: clock(value), line: i + 1 });
+  });
+  if (!evidence.length) throw Error("No biometric scans found.");
+  matchScans(entries, evidence, config.otStep);
+  const included = new Set(rows.map((r) => r.line));
+  const scans = evidence.filter(
+    (s) =>
+      s.related?.some((line) => included.has(line)) ||
+      (!s.target && s.date >= from && s.date <= to),
+  );
+  return {
+    rows,
+    scans,
+    from,
+    to,
+    imported: evidence.length,
+    employees: people.size,
+    days: days.filter((d) => d >= from && d <= to).length,
+  };
+}
+
+export function masterReport(data, config, approved) {
+  const people = new Map();
+  const detail = [
+    [
+      "Employee ID",
+      "Name",
+      "Position",
+      "Work date",
+      "Department",
+      "Schedule",
+      "Remark",
+      "In",
+      "Out",
+      "Status",
+      "Late min",
+      "Early exit min",
+      "Regular min before breaks",
+      "Potential OT min",
+      "Approved OT min",
+      "Scan references",
+    ],
+  ];
+  const targets = new Map();
+  for (const r of data.rows) {
+    targets.set(r.line, r.date);
+    if (!people.has(r.id)) people.set(r.id, [r.id, r.name, 0, 0, 0, 0, 0, 0]);
+    const total = people.get(r.id);
+    total[2] += Number(r.scheduled);
+    total[3] += Number(r.paired);
+    total[4] += Number(!!r.hold);
+    total[5] += r.rawRegular || 0;
+    total[6] += r.rawOT || 0;
+    const ot = r.paired && approved.has(r.line) ? r.rawOT : 0;
+    total[7] += ot;
+    detail.push([
+      r.id,
+      r.name,
+      r.position,
+      r.date,
+      r.department,
+      r.schedule,
+      r.remark,
+      r.rawIn,
+      r.rawOut,
+      statusFor(r, config.grace),
+      r.rawLate,
+      r.rawEarly,
+      r.rawRegular,
+      r.rawOT,
+      ot,
+      r.scans,
+    ]);
+  }
+  return {
+    Summary: [
+      [
+        "Employee ID",
+        "Name",
+        "Scheduled shifts",
+        "Paired shifts",
+        "Held shifts",
+        "Regular min before breaks",
+        "Potential OT min",
+        "Approved OT min",
+      ],
+      ...people.values(),
+    ],
+    "Daily records": detail,
+    "Scan evidence": [
+      [
+        "Employee ID",
+        "Scan date",
+        "Scan time",
+        "Source row",
+        "Candidate edge",
+        "Work date",
+      ],
+      ...data.scans.map((v) => [
+        v.section,
+        v.date,
+        v.clock,
+        v.line,
+        v.role,
+        (v.related || [])
+          .map((line) => targets.get(line))
+          .filter(Boolean)
+          .join(", "),
+      ]),
+    ],
+    Rules: [
+      ["Field", "Value"],
+      ["Client", config.name],
+      ["From", data.from],
+      ["Through", data.to],
+      ["Grace minutes", config.grace],
+      ["OT step minutes", config.otStep],
+      [
+        "Regular time",
+        "Shift overlap before break deductions. Held shifts have no calculated hours.",
+      ],
+      [
+        "Overtime",
+        "Only approved post-shift OT counts. All durations are in minutes.",
+      ],
+    ],
+  };
+}
+export function statusFor(r, grace) {
+  if (!r.paired) return r.hold || r.note || r.remark || "No schedule";
+  return [r.rawLate > grace ? "Late" : "On time", r.note]
+    .filter(Boolean)
+    .join(" · ");
+}

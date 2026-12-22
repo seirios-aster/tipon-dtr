@@ -25,6 +25,17 @@ For a standalone copy, run `npm run offline` after the build. Copy `dist/Tipon-D
 4. Check the worksheet, header row, columns and date order. Preview the shifts and verify each person's hours. Approve OT individually. An ID search only filters the display.
 5. Export the selected cutoff to Excel. Verify the download before choosing **Clear session**. Reloading or closing the page also discards the working data. Downloaded files stay on your device.
 
+## Froneri two-file workflow
+
+Choose the client and cutoff, then supply these files in either order. Download matching fictional examples under **Templates**.
+
+- **Biometric file** accepts RAWLOGS with exactly two columns in order, Employee ID and Timestamp. Use Excel date-times or YYYY-MM-DD HH:MM:SS in Philippine time. Preserve adjacent scans for overnight shifts.
+- **Employee master & schedules** accepts one Excel workbook. Employees requires Employee ID, Name and Client. Position is optional. Schedules requires Employee ID, Date, Shift start and Shift end, with optional Department and Remark. Use one row per employee per date. Leave both times blank when no shift is assigned. Keep leading zeros as text. Rates are informational and do not affect hours.
+
+Matching uses the same whole-minute scan windows as workbook comparison and includes employees without scans. Missing and ambiguous pairs are held. Review regular overlap before break deductions and approve post-shift OT individually. Export includes the whole cutoff, even when filtered. Verify breaks and exceptions before payroll. This workflow needs no existing ALL workbook. The three-column ALL row extract remains available for comparing a completed workbook.
+
+The separate **Schedules (.xlsx)** and **Schedules (.csv)** templates work with labeled scans or daily biometric files.
+
 ## Accepted inputs
 
 | Layout | Required fields | Optional fields |

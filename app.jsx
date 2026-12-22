@@ -24,13 +24,15 @@ import {
   X,
 } from "lucide-react";
 import "./style.css";
-import { readBook, readRegister, registerSheet } from "./excel.mjs";
+import { saveBook, readBook, readRegister, registerSheet } from "./excel.mjs";
 import { readSchedules } from "./schedule.mjs";
 import { cutoffOptions, importRange } from "./cutoff.mjs";
 import { FlatReview } from "./flat.jsx";
 import { RegisterReview } from "./register.jsx";
 import { loadTemplate, templateSchedules } from "./template.mjs";
 import { isRawExtract, replayScans } from "./rawlogs.mjs";
+import { MasterReview } from "./MasterReview.jsx";
+import { isMaster, isClockLog, readMaster, processMaster } from "./master.mjs";
 import { sampleSheets } from "./sample.mjs";
 
 const scheduleTemplate = [
@@ -105,7 +107,15 @@ const defaults = {
   unpaid: 60,
   otStep: 30,
 };
-function FileInput({ isSchedule = false, item, busy, locked, onFile, remove }) {
+function FileInput({
+  isSchedule = false,
+  item,
+  busy,
+  locked,
+  onFile,
+  remove,
+  needsMaster,
+}) {
   const disabled = busy || locked;
   const ref = useRef();
   const [drag, setDrag] = useState(false);
@@ -149,15 +159,26 @@ function FileInput({ isSchedule = false, item, busy, locked, onFile, remove }) {
           <div className="file-info">
             <b>{item.name}</b>
             <em>
-              {isSchedule
-                ? item.schedules.byId.size +
-                  " employee ID" +
-                  (item.schedules.byId.size === 1 ? "" : "s")
-                : item.sheet
-                  ? "Attendance register · ALL"
-                  : item.sheets.length +
-                    " worksheet" +
-                    (item.sheets.length === 1 ? "" : "s")}
+              {item.master
+                ? item.master.people.size +
+                  (item.master.people.size === 1
+                    ? " employee · "
+                    : " employees · ") +
+                  item.master.days.length +
+                  (item.master.days.length === 1 ? " date" : " dates")
+                : item.clockLog
+                  ? item.sheets[0].rows.length -
+                    1 +
+                    " scans · Employee ID and timestamp"
+                  : isSchedule
+                    ? item.schedules.byId.size +
+                      " employee ID" +
+                      (item.schedules.byId.size === 1 ? "" : "s")
+                    : item.sheet
+                      ? "Attendance register · ALL"
+                      : item.sheets.length +
+                        " worksheet" +
+                        (item.sheets.length === 1 ? "" : "s")}
             </em>
           </div>
           <button
@@ -174,8 +195,12 @@ function FileInput({ isSchedule = false, item, busy, locked, onFile, remove }) {
         <>
           <CalendarClock />
           <div className="file-info">
-            <b>Employee schedules</b>
-            <em>Or set shifts during review</em>
+            <b>Employee master &amp; schedules</b>
+            <em>
+              {needsMaster
+                ? "Required · Upload the Excel master with both sheets"
+                : "Upload one Excel master or a schedule-only file"}
+            </em>
           </div>
           <button
             type="button"
@@ -243,6 +268,12 @@ function Guide() {
       </p>
       <h3>2. Match the file format</h3>
       <p>
+        <b>Froneri two-file import</b> uses scans with Employee ID and Timestamp
+        only. Upload the Excel master under Employee master &amp; schedules. It
+        includes Employees and Schedules sheets. No separate schedule or
+        original register is needed.
+      </p>
+      <p>
         <b>Individual scans</b> need employee ID, timestamp and event. Use IN,
         OUT, BREAK_START and BREAK_END. Unlabeled punches need review before
         importing.
@@ -285,38 +316,121 @@ function Guide() {
   );
 }
 function Templates() {
+  const [error, fail] = useState("");
+  async function download(name, sheets) {
+    fail("");
+    try {
+      await saveBook(name, sheets);
+    } catch {
+      fail("Could not download the template. Try again.");
+    }
+  }
   return (
-    <Menu.Root>
-      <Menu.Trigger type="button">
-        <Download />
-        Templates
-        <ChevronDown />
-      </Menu.Trigger>
-      <Menu.Portal>
-        <Menu.Content align="end" sideOffset={8} className="menu">
-          <Menu.Item asChild>
-            <a href={import.meta.env.BASE_URL + "Tipon-template.xlsx"} download>
-              <FileSpreadsheet />
-              Biometric logs (.xlsx)
-            </a>
-          </Menu.Item>
-          <Menu.Item asChild>
-            <a
-              href={
-                "data:text/csv;charset=utf-8," +
-                encodeURIComponent(
-                  scheduleTemplate.map((r) => r.join(",")).join("\r\n"),
-                )
+    <>
+      {" "}
+      {error && <small role="alert">{error}</small>}
+      <Menu.Root>
+        <Menu.Trigger type="button">
+          <Download />
+          Templates
+          <ChevronDown />
+        </Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Content align="end" sideOffset={8} className="menu">
+            <Menu.Label className="px-4 py-2 text-xs font-semibold text-slate-600">
+              Download · Froneri two-file test
+            </Menu.Label>
+            <Menu.Item
+              onSelect={() =>
+                download("Tipon-RAWLOGS", {
+                  RAWLOGS: [
+                    ["Employee ID", "Timestamp"],
+                    ["001", "2025-02-03 08:00:00"],
+                    ["001", "2025-02-03 17:45:00"],
+                  ],
+                })
               }
-              download="Tipon-schedules.csv"
+            >
+              <FileSpreadsheet />
+              RAWLOGS (.xlsx)
+            </Menu.Item>
+            <Menu.Item
+              onSelect={() =>
+                download("Tipon-Employee-Master", {
+                  Employees: [
+                    [
+                      "Employee ID",
+                      "Name",
+                      "Client",
+                      "Position",
+                      "Daily rate (PHP)",
+                      "Rate check",
+                    ],
+                    [
+                      "001",
+                      "Sample Employee",
+                      "Froneri",
+                      "Operator",
+                      null,
+                      null,
+                    ],
+                  ],
+                  Schedules: [
+                    [
+                      "Employee ID",
+                      "Date",
+                      "Shift start",
+                      "Shift end",
+                      "Department",
+                      "Remark",
+                    ],
+                    ["001", "2025-02-03", "08:00", "17:00", "Production", ""],
+                  ],
+                })
+              }
             >
               <CalendarClock />
-              Schedules (.csv)
-            </a>
-          </Menu.Item>
-        </Menu.Content>
-      </Menu.Portal>
-    </Menu.Root>
+              Employee master (.xlsx)
+            </Menu.Item>
+            <Menu.Separator className="h-px my-1 bg-slate-200" />
+            <Menu.Label className="px-4 py-2 text-xs font-semibold text-slate-600">
+              Download · Other formats
+            </Menu.Label>
+            <Menu.Item asChild>
+              <a
+                href={import.meta.env.BASE_URL + "Tipon-template.xlsx"}
+                download
+              >
+                <FileSpreadsheet />
+                Biometric logs (.xlsx)
+              </a>
+            </Menu.Item>
+            <Menu.Item
+              onSelect={() =>
+                download("Tipon-schedules", { Schedules: scheduleTemplate })
+              }
+            >
+              <CalendarClock />
+              Schedules (.xlsx)
+            </Menu.Item>
+            <Menu.Item asChild>
+              <a
+                href={
+                  "data:text/csv;charset=utf-8," +
+                  encodeURIComponent(
+                    scheduleTemplate.map((r) => r.join(",")).join("\r\n"),
+                  )
+                }
+                download="Tipon-schedules.csv"
+              >
+                <CalendarClock />
+                Schedules (.csv)
+              </a>
+            </Menu.Item>
+          </Menu.Content>
+        </Menu.Portal>
+      </Menu.Root>
+    </>
   );
 }
 function App() {
@@ -371,6 +485,19 @@ function App() {
       range: importRange(values),
     };
     try {
+      if (input.clockLog) {
+        if (!assigned?.master) throw Error("Add the employee master workbook.");
+        const result = processMaster(
+          input.sheets[0].rows,
+          assigned.master,
+          config,
+        );
+        setRun({ config, result });
+        fail("");
+        note("");
+        window.scrollTo(0, 0);
+        return;
+      }
       const data = input.raw
         ? replayScans(input.sheets[0].rows, template, config)
         : input.sheet
@@ -403,10 +530,35 @@ function App() {
     try {
       const sheets = await readBook(file);
       if (schedule) {
-        setShifts({ name: file.name, schedules: readSchedules(sheets) });
+        if (isMaster(sheets)) {
+          if (template || (logs && !logs.clockLog))
+            throw Error(
+              "Use the employee master with a two-column scan file and no output template.",
+            );
+          setShifts({ name: file.name, master: readMaster(sheets, client) });
+        } else {
+          if (logs?.clockLog)
+            throw Error(
+              "These scans require a master with Employees and Schedules sheets.",
+            );
+          setShifts({ name: file.name, schedules: readSchedules(sheets) });
+        }
         if (!breakMinutes.safeParse(getValues("unpaid")).success)
           setValue("unpaid", defaults.unpaid);
       } else {
+        if (isMaster(sheets) && !registerSheet(sheets))
+          throw Error(
+            "Upload the employee master below. This box is for biometric logs.",
+          );
+        const clockLog = isClockLog(sheets);
+        if (clockLog && (template || (shifts && !shifts.master)))
+          throw Error(
+            "Remove the output template or schedule-only file. Two-column scans require an employee master.",
+          );
+        if (!clockLog && shifts?.master)
+          throw Error(
+            "The master expects two columns in this order: Employee ID and Timestamp.",
+          );
         const sheet = registerSheet(sheets);
         if (sheet && (shifts || template))
           throw Error(
@@ -417,7 +569,7 @@ function App() {
           throw Error(
             "Remove the separate schedule file first. RAWLOGS comparison uses schedules from ALL.",
           );
-        setLogs({ name: file.name, sheets, sheet, raw });
+        setLogs({ name: file.name, sheets, sheet, raw, clockLog });
       }
     } catch (err) {
       if (schedule) setShifts(null);
@@ -671,7 +823,7 @@ function App() {
                           {...register("grace", { valueAsNumber: true })}
                         />
                       </label>
-                      {!shifts && (
+                      {!shifts && !logs?.clockLog && (
                         <label>
                           Break (min)
                           <input
@@ -687,9 +839,11 @@ function App() {
                     <em>
                       Grace affects late flags only. OT rounds down to complete
                       increments.{" "}
-                      {shifts
-                        ? "Breaks follow your schedule file."
-                        : "Confirm unpaid breaks in review."}
+                      {shifts?.master || logs?.clockLog
+                        ? "Review hours before break deductions."
+                        : shifts
+                          ? "Breaks follow your schedule file."
+                          : "Confirm unpaid breaks in review."}
                     </em>
                   </details>
                   {active && (
@@ -726,6 +880,7 @@ function App() {
                   ) : (
                     <FileInput
                       isSchedule
+                      needsMaster={logs?.clockLog}
                       item={shifts}
                       busy={busy}
                       locked={!ready}
@@ -736,7 +891,7 @@ function App() {
                       }}
                     />
                   )}
-                  {!logs?.sheet && (
+                  {!logs?.sheet && !logs?.clockLog && !shifts?.master && (
                     <div className="output-template">
                       {template ? (
                         <>
@@ -808,7 +963,11 @@ function App() {
                   <button
                     className="primary next"
                     disabled={
-                      !ready || !logs || (logs.raw && !template) || busy
+                      !ready ||
+                      !logs ||
+                      (logs.clockLog && !shifts?.master) ||
+                      (logs.raw && !template) ||
+                      busy
                     }
                   >
                     Continue to review <ArrowRight />
@@ -874,7 +1033,13 @@ function App() {
                 {logs.name}
               </span>
             </div>
-            {run.data ? (
+            {run.result ? (
+              <MasterReview
+                data={run.result}
+                config={run.config}
+                onExport={onExport}
+              />
+            ) : run.data ? (
               <RegisterReview
                 data={run.data}
                 clientConfig={run.config}
