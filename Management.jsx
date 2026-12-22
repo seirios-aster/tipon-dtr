@@ -381,7 +381,6 @@ export function Management(props) {
     process,
     fileInput,
     mapper,
-    templates,
     dismissError,
   } = props;
   const canPay = !workspace || workspace.isAdmin;
@@ -571,11 +570,20 @@ export function Management(props) {
     lock(true);
     fail("");
     try {
+      const sheets = masterSheets(master, client);
+      if (!canPay)
+        sheets.Employees = sheets.Employees.map((row) => row.slice(0, 4));
       await saveBook(
-        "Employee-Master-" + master.days[0] + "-" + master.days.at(-1),
-        masterSheets(master, client),
+        master
+          ? "Employee-Master-" + master.days[0] + "-" + master.days.at(-1)
+          : "Employee-Master-Template",
+        sheets,
       );
-      notify("Download started. Keep the master private.");
+      notify(
+        master
+          ? "Download started. Keep the master private."
+          : "Blank template downloaded. Fill in both sheets, then upload the workbook.",
+      );
     } catch {
       fail("Unable to download the master. Try again.");
     } finally {
@@ -607,9 +615,13 @@ export function Management(props) {
     </button>
   );
   const importButton = (
-    <button disabled={busy || !range} onClick={() => input.current.click()}>
+    <button
+      className={master ? undefined : "primary"}
+      disabled={busy || !range}
+      onClick={() => input.current.click()}
+    >
       <Upload />
-      Import master
+      {master ? "Import master" : "Upload workbook"}
     </button>
   );
   const saveButton = (
@@ -802,7 +814,7 @@ export function Management(props) {
             {directory && !blocked && (
               <div className="mg-actions">
                 {master && saveButton}
-                {(!master || (workspace && !run)) && importButton}
+                {master && workspace && !run && importButton}
                 {add}
               </div>
             )}
@@ -972,10 +984,26 @@ export function Management(props) {
                             <FileSpreadsheet /> Import from Excel
                           </h2>
                           <p>
-                            Use a workbook with Employees and Schedules sheets.
-                            Keep employee IDs identical to the biometric logs.
+                            Upload an .xlsx file with <strong>Employees</strong>{" "}
+                            and <strong>Schedules</strong> sheets. Enter{" "}
+                            <strong className="wrap-anywhere">{client}</strong>{" "}
+                            in the Client column and use the IDs from the
+                            biometric logs.
                           </p>
-                          {templates}
+                          <p>
+                            In Schedules, add one row per employee for each date.
+                            Leave shift times blank for days off.
+                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            {importButton}
+                            <button
+                              className="quiet"
+                              disabled={busy}
+                              onClick={download}
+                            >
+                              <Download /> Download blank template
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </>

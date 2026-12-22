@@ -320,6 +320,9 @@ export async function buildBook(sheets) {
     sheet.addRows(rows);
     sheet.columns.forEach((col, i) => {
       const header = String(rows[0][i]);
+      // Preserve leading zeros when typing IDs into an empty Excel template.
+      if (header === "Employee ID" && ["Employees", "Schedules"].includes(title))
+        col.numFmt = "@";
       if (summary && /\bmin\b/.test(header)) {
         sheet.getCell(1, i + 1).value = header.replace(" min", "");
         col.eachCell((cell, n) => {

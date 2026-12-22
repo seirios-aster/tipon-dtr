@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import ExcelJS from "exceljs";
 for (const admin of [true, false]) {
   test(
     (admin ? "admin" : "timekeeper") +
@@ -125,6 +126,31 @@ for (const admin of [true, false]) {
       await button("Employees & schedules").click();
       await expect(button("Save cutoff")).toHaveCount(0);
       await expect(button("Finalize cutoff")).toHaveCount(0);
+      const card = page
+        .locator(".card")
+        .filter({ hasText: "Import from Excel" });
+      const [chooser] = await Promise.all([
+        page.waitForEvent("filechooser"),
+        card.getByRole("button", { name: "Upload workbook" }).click(),
+      ]);
+      expect(await chooser.element().getAttribute("accept")).toBe(".xlsx");
+      await chooser.setFiles([]);
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        card.getByRole("button", { name: "Download blank template" }).click(),
+      ]);
+      const book = new ExcelJS.Workbook();
+      await book.xlsx.readFile(await download.path());
+      expect(book.worksheets.map((s) => s.name)).toEqual([
+        "Employees",
+        "Schedules",
+      ]);
+      expect(book.worksheets[0].columnCount).toBe(admin ? 6 : 4);
+      for (const sheet of book.worksheets) {
+        expect(sheet.rowCount).toBe(1);
+        expect(sheet.getColumn(1).numFmt).toBe("@");
+      }
+      expect(writes).toHaveLength(0);
       await button("Add employee").click();
       await field("Employee ID").fill("007");
       await field("Name").fill("Alex");

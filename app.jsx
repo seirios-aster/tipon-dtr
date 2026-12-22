@@ -1118,7 +1118,6 @@ function App({ workspace }) {
               />
             )
           }
-          templates={<Templates client={client} />}
           dismissError={() => {
             fail("");
             note("");
