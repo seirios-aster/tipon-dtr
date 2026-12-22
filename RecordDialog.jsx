@@ -1,3 +1,4 @@
+import { DialogHeading } from "./Confirmation.jsx";
 import React, { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -93,10 +94,7 @@ function RecordContent({
         onInteractOutside={(e) => e.preventDefault()}
       >
         <div className="line">
-          <Dialog.Title className="flex items-center gap-3">
-            <Icon />
-            {title}
-          </Dialog.Title>
+          <DialogHeading icon={Icon}>{title}</DialogHeading>
           <Dialog.Close asChild>
             <button className="plain" aria-label="Close" disabled={saving}>
               <X />

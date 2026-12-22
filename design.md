@@ -1,0 +1,30 @@
+# Tipon interface design
+
+Tipon staff spend most of their time comparing names, shifts and punches. Keep routine work quick. Give consequential actions enough context to make a deliberate choice.
+
+## When to ask
+
+| Situation | Interaction |
+| --- | --- |
+| Manual sign-out | Ask **Sign out of Tipon?** Offer **Stay signed in** and **Sign out**. Use the blue exit icon. |
+| Inactivity timeout or revoked access | End the session immediately. A dialog must never delay access checks or sign-out. |
+| Delete a client | Show the saved name and explain that deletion is permanent. Require an exact match, including spaces and capitalization. Keep the confirmation disabled until the name matches. |
+| Discard edits, replace punches, clear the demo or remove staff | Name what will be lost, which records are affected and what stays available. Use a warning icon and a red action. |
+| Change an identifier or review an attendance decision | Show the employee, date, times or old and new values relevant to the decision. Explain its effect on the DTR. Keep OT approval separate. |
+| Open a view, search, filter or save routine edits | Show the result or inline progress. Ask before leaving only when there are unsaved changes to lose. |
+
+## Dialogs
+
+- Use Radix UI and the shared `DialogHeading` in `Confirmation.jsx` for headings. Use `useConfirmation` for a simple choice. Use a dedicated form for a required reason, an exact name or a preview.
+- Lead with a short title and one Lucide icon in a softly tinted square. Use Tipon blue for ordinary actions and red for destructive decisions. Pair color with explicit wording.
+- Put the consequence first. Emphasize the affected name, ID or irreversible outcome. Keep secondary details quieter and allow long names to wrap.
+- Use a white surface, 20 px corners, a dimmed backdrop and responsive padding. Simple confirmations use up to 440 px. Forms and table previews can be wider. Separate actions with a fine divider and leave space between buttons.
+- Use specific verbs such as **Remove staff** or **Discard changes**. Put the safe action first, such as **Keep editing**. Avoid generic OK buttons and browser JavaScript dialogs.
+- Start simple confirmations on the safe action. Focus the relevant field for data entry. Escape cancels, and closing returns focus to the initiating control when it still exists. Keep actions reachable by keyboard and touch.
+- Show validation near the field. Explain how to fix a mismatch, avoid flagging a valid partial entry, and announce changes to assistive technology. Keep feedback from moving the controls.
+
+## Navigation and verification
+
+Keep the current client selected after returning to the directory. Show progress in the clicked control without shifting the page. Reveal secondary actions on hover and keyboard focus, and keep them available on touchscreens.
+
+Check desktop and 320 px layouts, long labels, keyboard focus, cancellation, errors and confirmed actions with fictional data. Verify staff and demo behavior separately. Keep the offline copy usable without a network connection.

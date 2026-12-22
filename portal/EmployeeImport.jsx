@@ -1,3 +1,4 @@
+import { DialogHeading } from "../Confirmation.jsx";
 import { useGrid } from "../Grid.jsx";
 import React, { useState, useRef } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -105,9 +106,9 @@ export function EmployeeImport({ workspace, busy, lock, done }) {
         <Dialog.Overlay className="shade" />
         <Dialog.Content className="modal">
           <div className="line">
-            <Dialog.Title>
+            <DialogHeading icon={Upload}>
               {batch ? "Review employees" : "Import employees"}
-            </Dialog.Title>
+            </DialogHeading>
             <Dialog.Close asChild>
               <button className="plain" aria-label="Close" disabled={busy}>
                 <X />

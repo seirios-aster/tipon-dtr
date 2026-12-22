@@ -1,58 +1,89 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { TriangleAlert } from "lucide-react";
+import { Info, TriangleAlert } from "lucide-react";
 
-export function useConfirmation() {
-  const [pending, setPending] = useState(null);
-  function ask(options) {
-    setPending({ returnFocus: document.activeElement, ...options });
-  }
-  const dialog = pending && (
+export function DialogHeading({ icon: Icon = Info, danger = false, children }) {
+  return (
+    <Dialog.Title className="dialog-heading">
+      <span className="dialog-icon" data-danger={danger} aria-hidden="true">
+        <Icon />
+      </span>
+      <span>{children}</span>
+    </Dialog.Title>
+  );
+}
+
+export function ConfirmationDialog({
+  title,
+  description,
+  cancel = "Cancel",
+  action,
+  destructive = true,
+  icon = destructive ? TriangleAlert : Info,
+  actionIcon: ActionIcon,
+  role = "alertdialog",
+  onCancel,
+  onConfirm,
+}) {
+  const trigger = useRef(document.activeElement);
+  const safeAction = useRef(null);
+  return (
     <Dialog.Root
       open
       onOpenChange={(open) => {
-        if (!open) setPending(null);
+        if (!open) onCancel();
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-xs" />
+        <Dialog.Overlay className="shade confirmation-shade" />
         <Dialog.Content
-          role="alertdialog"
-          className="fixed top-1/2 left-1/2 z-50 max-h-[90dvh] w-[min(92vw,430px)] -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-2xl bg-white p-6 shadow-xl sm:p-7"
+          role={role}
+          className="modal confirmation-dialog"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            safeAction.current?.focus();
+          }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            pending.returnFocus?.focus();
+            if (trigger.current?.isConnected) trigger.current.focus();
           }}
         >
-          <div className="mb-4 flex size-11 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
-            <TriangleAlert aria-hidden="true" className="size-6" />
-          </div>
-          <Dialog.Title>{pending.title}</Dialog.Title>
-          <Dialog.Description className="wrap-anywhere">
-            {pending.description}
-          </Dialog.Description>
-          <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-end">
+          <DialogHeading icon={icon} danger={destructive}>
+            {title}
+          </DialogHeading>
+          <Dialog.Description>{description}</Dialog.Description>
+          <div className="dialog-actions">
             <Dialog.Close asChild>
-              <button type="button">{pending.cancel || "Cancel"}</button>
+              <button type="button" ref={safeAction}>
+                {cancel}
+              </button>
             </Dialog.Close>
             <button
               type="button"
-              className={
-                pending.destructive === false
-                  ? "primary"
-                  : "bg-red-700! border-red-700! text-white! hover:bg-red-800!"
-              }
-              onClick={() => {
-                setPending(null);
-                pending.onConfirm();
-              }}
+              className={destructive ? "primary danger" : "primary"}
+              onClick={onConfirm}
             >
-              {pending.action}
+              {ActionIcon && <ActionIcon aria-hidden="true" />}
+              {action}
             </button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+
+export function useConfirmation() {
+  const [pending, ask] = useState(null);
+  const dialog = pending && (
+    <ConfirmationDialog
+      {...pending}
+      onCancel={() => ask(null)}
+      onConfirm={() => {
+        ask(null);
+        pending.onConfirm();
+      }}
+    />
   );
   return [ask, dialog];
 }

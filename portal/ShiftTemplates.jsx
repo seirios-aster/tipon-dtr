@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { CalendarPlus, Clock3, Plus, X } from "lucide-react";
-import { useConfirmation } from "../Confirmation.jsx";
+import { DialogHeading, useConfirmation } from "../Confirmation.jsx";
 import { planShifts } from "./assign.mjs";
 import { saveError } from "./saveError.mjs";
 
@@ -356,9 +356,9 @@ function Assignment({ workspace, master, busy, lock, list, done }) {
         onInteractOutside={(e) => e.preventDefault()}
       >
         <div className="line">
-          <Dialog.Title>
+          <DialogHeading icon={CalendarPlus}>
             {plan ? "Review assignments" : "Assign shift"}
-          </Dialog.Title>
+          </DialogHeading>
           <Dialog.Close asChild>
             <button className="plain" aria-label="Close" disabled={busy}>
               <X />

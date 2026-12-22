@@ -3,7 +3,7 @@ import { RecordDialog } from "../RecordDialog.jsx";
 import { useGrid } from "../Grid.jsx";
 import { DailyShifts } from "./DailyShifts.jsx";
 import { Uploads } from "./Uploads.jsx";
-import { useConfirmation } from "../Confirmation.jsx";
+import { DialogHeading, useConfirmation } from "../Confirmation.jsx";
 import React, { useState, useEffect } from "react";
 import { z } from "zod";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -29,7 +29,13 @@ import {
   EyeOff,
 } from "lucide-react";
 import { LoginFeedback } from "./LoginFeedback.jsx";
-import { db, deadline, extendSession, clearSession } from "./connection.mjs";
+import {
+  db,
+  deadline,
+  extendSession,
+  expireSession,
+  clearSession,
+} from "./connection.mjs";
 import { EmailCode } from "./EmailCode.jsx";
 import { EmployeeImport } from "./EmployeeImport.jsx";
 import {
@@ -240,6 +246,39 @@ async function directory(user) {
   return { user, role, clients, periods, staff, assignments, changes };
 }
 
+function SignOutButton({ logout, disabled, className }) {
+  const [ask, confirmation] = useConfirmation();
+  return (
+    <>
+      <button
+        type="button"
+        className={className}
+        disabled={disabled}
+        onClick={() =>
+          ask({
+            title: "Sign out of Tipon?",
+            description: (
+              <>
+                You’ll return to the sign-in page.{" "}
+                <strong>Your saved work won’t change.</strong>
+              </>
+            ),
+            cancel: "Stay signed in",
+            action: "Sign out",
+            icon: LogOut,
+            actionIcon: LogOut,
+            destructive: false,
+            onConfirm: () => logout(),
+          })
+        }
+      >
+        <LogOut aria-hidden="true" /> Sign out
+      </button>
+      {confirmation}
+    </>
+  );
+}
+
 function DeleteClient({ client, assignments, periods, busy, remove }) {
   const hasCutoffs = periods.some((p) => p.client_id === client.id);
   const assigned = assignments.some((a) => a.client_id === client.id);
@@ -276,13 +315,10 @@ function DeleteClient({ client, assignments, periods, busy, remove }) {
         </Dialog.Trigger>
         <Dialog.Portal>
           <Dialog.Overlay className="shade staff-delete-shade" />
-          <Dialog.Content className="modal staff-delete-dialog">
-            <Dialog.Title className="flex items-center gap-3">
-              <span className="delete-warning" aria-hidden="true">
-                <TriangleAlert />
-              </span>
-              <span>Delete {client.name}?</span>
-            </Dialog.Title>
+          <Dialog.Content className="modal confirmation-dialog staff-delete-dialog">
+            <DialogHeading icon={TriangleAlert} danger>
+              Delete {client.name}?
+            </DialogHeading>
             <Dialog.Description>
               <strong>This can’t be undone.</strong> The deletion will remain in
               the activity log.
@@ -319,7 +355,7 @@ function DeleteClient({ client, assignments, periods, busy, remove }) {
               </Dialog.Close>
               <button
                 type="button"
-                className="primary"
+                className="primary danger"
                 disabled={!confirmed}
                 onClick={() => {
                   if (confirmed)
@@ -584,10 +620,7 @@ function Directory({
           <span className="mg-tag">
             {role.is_admin ? "Administrator" : "Timekeeper"}
           </span>
-          <button className="ml-auto" onClick={() => logout()} disabled={busy}>
-            <LogOut />
-            Sign out
-          </button>
+          <SignOutButton className="ml-auto" logout={logout} disabled={busy} />
         </div>
       </header>
       <main className="wrap">
@@ -901,9 +934,12 @@ function Directory({
                           onClick={() =>
                             ask({
                               title: "Remove timekeeper?",
-                              description:
-                                email +
-                                " will lose staff access to all clients.",
+                              description: (
+                                <>
+                                  <strong>{email}</strong> will lose staff
+                                  access to <strong>all clients</strong>.
+                                </>
+                              ),
                               action: "Remove staff",
                               onConfirm: () =>
                                 update(
@@ -967,7 +1003,11 @@ export function Staff({ App }) {
     [selected, pick] = useState(""),
     [pending, lock] = useState(null),
     [error, fail] = useState("");
+  const [signingOut, setSigningOut] = useState(false);
   async function logout(reason = "") {
+    // Block resume on reload while Supabase still needs the token for sign-out.
+    expireSession();
+    setSigningOut(true);
     setAccount(null);
     setWork(null);
     fail(reason);
@@ -1013,6 +1053,7 @@ export function Staff({ App }) {
   async function login(user) {
     const next = await directory(user);
     if (!next) {
+      expireSession();
       try {
         await db.auth.signOut({ scope: "local" });
       } finally {
@@ -1115,6 +1156,12 @@ export function Staff({ App }) {
       lock(null);
     }
   }
+  if (signingOut)
+    return (
+      <main className="staff-entry" role="status">
+        Signing out…
+      </main>
+    );
   if (checking)
     return (
       <main className="staff-entry" role="status">
@@ -1138,7 +1185,7 @@ export function Staff({ App }) {
             >
               Retry
             </button>
-            <button onClick={() => logout()}>Sign out</button>
+            <SignOutButton logout={logout} />
           </div>
         </section>
       </main>

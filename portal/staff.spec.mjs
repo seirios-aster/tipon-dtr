@@ -142,6 +142,20 @@ for (const admin of [true, false]) {
       await expect(button("Client settings for Froneri")).toHaveCount(
         admin ? 1 : 0,
       );
+      const exit = button("Sign out");
+      const prompt = page.getByRole("alertdialog", {
+        name: "Sign out of Tipon?",
+      });
+      await exit.click();
+      await expect(
+        prompt.getByRole("button", { name: "Stay signed in" }),
+      ).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(exit).toBeFocused();
+      await exit.click();
+      await prompt.getByRole("button", { name: "Stay signed in" }).click();
+      await expect(prompt).toHaveCount(0);
+      await expect(exit).toBeFocused();
       const back = button("Back to clients");
       await button("Employees").click();
       await expect(button("Save cutoff")).toHaveCount(0);
@@ -183,6 +197,7 @@ for (const admin of [true, false]) {
       await expect(
         page.getByRole("alertdialog", { name: "Discard employee changes?" }),
       ).toBeVisible();
+      await expect(button("Keep editing")).toBeFocused();
       await button("Keep editing").click();
       await expect(field("Member Name")).toHaveValue("Alex");
       await field("Work date").fill("2025-02-03");
@@ -520,12 +535,18 @@ for (const admin of [true, false]) {
       expect(saved.attendance.schedules.length).toBe(1);
       await back.click();
       await expect(button("Import biometric logs")).toBeVisible();
-      if (admin) active = false;
-      else
-        await page.evaluate(() =>
-          sessionStorage.setItem("tipon.staff.until", "1"),
-        );
-      await page.reload();
+      if (admin) {
+        active = false;
+        await page.reload();
+      } else {
+        await exit.click();
+        await expect(prompt).toBeVisible();
+        await page.evaluate(() => {
+          sessionStorage.setItem("tipon.staff.until", "1");
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+        await expect(prompt).toHaveCount(0);
+      }
       await expect(
         button(
           process.env.VITE_TIPON_EMAIL_OTP === "true" ? "Send code" : "Sign in",
@@ -852,4 +873,57 @@ test("Admin confirms only the selected unused client and sees linked records pro
   );
   await button("Cancel").click();
   await expect(button("Add timekeeper")).toBeFocused();
+});
+
+test("Refresh during sign-out from the retry screen cannot restore the session", async ({
+  page,
+}) => {
+  let releaseLogout;
+  const pendingLogout = new Promise((resolve) => {
+    releaseLogout = resolve;
+  });
+  await page.route("https://*.supabase.co/**", async (route) => {
+    if (new URL(route.request().url()).pathname === "/auth/v1/logout") {
+      await pendingLogout;
+      return route.fulfill({ status: 204 }).catch(() => {});
+    }
+    return route.fulfill({ status: 403, json: { message: "Temporary error" } });
+  });
+  await page.goto("./");
+  await expect(page.getByLabel("Work email")).toBeVisible();
+  await page.evaluate(() => {
+    sessionStorage.setItem("tipon.staff.until", String(Date.now() + 1800000));
+    sessionStorage.setItem(
+      "tipon.staff.session",
+      JSON.stringify({
+        user: {
+          id: "00000000-0000-4000-8000-000000000001",
+          email: "sample@example.test",
+        },
+        access_token: "fictional",
+        refresh_token: "fictional",
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        token_type: "bearer",
+      }),
+    );
+  });
+  await page.reload();
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await expect(button("Retry")).toBeVisible();
+  await button("Sign out").click();
+  const dialog = page.getByRole("alertdialog", { name: "Sign out of Tipon?" });
+  await expect(button("Stay signed in")).toBeFocused();
+  try {
+    const logout = page.waitForRequest("**/auth/v1/logout*");
+    await dialog.getByRole("button", { name: "Sign out", exact: true }).click();
+    await logout;
+    await expect(page.getByText("Signing out…")).toBeVisible();
+    await page.reload();
+    await expect(page.getByLabel("Work email")).toBeVisible();
+    expect(
+      await page.evaluate(() => sessionStorage.getItem("tipon.staff.session")),
+    ).toBeNull();
+  } finally {
+    releaseLogout();
+  }
 });

@@ -4,7 +4,7 @@ import { CalendarDays, X } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useConfirmation } from "./Confirmation.jsx";
+import { DialogHeading, useConfirmation } from "./Confirmation.jsx";
 import { shiftFields } from "./admin.mjs";
 
 const schema = z
@@ -107,7 +107,7 @@ export function ShiftAssignment({ row, roster, save, close, trigger }) {
           }}
         >
           <div className="line">
-            <Dialog.Title>Shift assignment</Dialog.Title>
+            <DialogHeading icon={CalendarDays}>Shift assignment</DialogHeading>
             <button
               type="button"
               aria-label="Close"

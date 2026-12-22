@@ -1,5 +1,9 @@
 import { parseDat } from "./dat.mjs";
-import { useConfirmation } from "./Confirmation.jsx";
+import {
+  ConfirmationDialog,
+  DialogHeading,
+  useConfirmation,
+} from "./Confirmation.jsx";
 import "./portal/validation.mjs";
 import { rosterView } from "./portal/roster.mjs";
 import { saveError } from "./portal/saveError.mjs";
@@ -293,7 +297,7 @@ function Popup({ title, close, children }) {
         <Dialog.Overlay className="shade" />
         <Dialog.Content className="modal" aria-describedby={undefined}>
           <div className="line">
-            <Dialog.Title>{title}</Dialog.Title>
+            <DialogHeading icon={CircleHelp}>{title}</DialogHeading>
             <Dialog.Close className="plain" aria-label="Close">
               <X />
             </Dialog.Close>
@@ -1667,8 +1671,9 @@ function App({ workspace }) {
         </Popup>
       ) : (
         dialog && (
-          <Popup
-            close={() => open("")}
+          <ConfirmationDialog
+            role="dialog"
+            onCancel={() => open("")}
             title={
               dialog === "export"
                 ? "Excel download started"
@@ -1676,39 +1681,35 @@ function App({ workspace }) {
                   ? "Return to import settings?"
                   : "Clear this session?"
             }
-          >
-            {dialog === "back" ? (
-              <p>
-                {logs?.sample
-                  ? "The sample data will be removed."
-                  : "Your selected files will stay in this tab."}{" "}
-                Returning to settings clears the current review, including any
-                approved OT and manually entered shifts.
-              </p>
-            ) : (
-              <p>
-                {dialog === "export"
-                  ? "Check your download before clearing this session. "
-                  : ""}
-                {shifts?.changed &&
-                  "Download your edited employee master in Admin first if you need to keep it. "}
-                Clearing removes all client information, shifts, records and OT
-                selections from this tab. Your source files and downloaded
-                exports stay on your device.
-              </p>
-            )}
-            <div className="dialog-actions">
-              <button onClick={() => open("")}>
-                {dialog === "export" ? "Keep reviewing" : "Cancel"}
-              </button>
-              <button
-                className="primary"
-                onClick={dialog === "back" ? back : clear}
-              >
-                {dialog === "back" ? "Return to settings" : "Clear session"}
-              </button>
-            </div>
-          </Popup>
+            icon={dialog === "export" ? Download : undefined}
+            description={
+              dialog === "back" ? (
+                <>
+                  <strong>Returning clears the current review</strong>,
+                  including approved OT and manually entered shifts.{" "}
+                  {logs?.sample
+                    ? "The sample data will be removed."
+                    : "Your selected files will stay in this tab."}
+                </>
+              ) : (
+                <>
+                  {dialog === "export" && (
+                    <>
+                      <strong>Check your download first.</strong>{" "}
+                    </>
+                  )}
+                  {shifts?.changed &&
+                    "Download your edited employee master in Admin first if you need to keep it. "}
+                  Clearing removes all client information, shifts, records and
+                  OT selections from this tab. Your source files and downloads
+                  stay on your device.
+                </>
+              )
+            }
+            cancel={dialog === "export" ? "Keep reviewing" : "Cancel"}
+            action={dialog === "back" ? "Return to settings" : "Clear session"}
+            onConfirm={dialog === "back" ? back : clear}
+          />
         )
       )}
     </>

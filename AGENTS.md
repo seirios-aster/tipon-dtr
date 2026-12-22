@@ -1,5 +1,7 @@
 # Tipon DTR design and development
 
+Follow [design.md](design.md) for dialog, confirmation and navigation patterns.
+
 - Keep the `/demo/` app and offline copy in memory. Process one client's files at a time, provide an explicit way to clear the session, and keep attendance and client information out of browser storage, URLs, network requests and logs.
 - Run `npm run pages` to publish the staff portal at the root and at `/staff/`, and the demo at `/demo/`. Only that build can connect to the designated Tipon Supabase project. Use a publishable key, verified staff accounts and database-enforced client access. Keep pay data and overtime decisions under admin control. Test both roles, isolation, revocation, save conflicts and cutoff round trips. Keep original files, browser sessions and unsaved edits local. Never commit actual employee data, passwords, privileged keys, generated reports or local databases.
 - Lead with biometric file processing, schedule validation and OT review. Keep completed workbook comparison optional. Do not add employee punch controls.

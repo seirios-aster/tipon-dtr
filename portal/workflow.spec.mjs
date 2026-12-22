@@ -146,11 +146,20 @@ test("Delegate correction rights, review a proposal and download both upload fil
     }
     async function signOut() {
       await btn("Back to clients").click();
+      await btn("Sign out").click();
+      const prompt = page.getByRole("alertdialog", {
+        name: "Sign out of Tipon?",
+      });
+      await expect(
+        prompt.getByRole("button", { name: "Stay signed in" }),
+      ).toBeFocused();
       const reloaded = page.waitForEvent(
         "framenavigated",
         (frame) => frame === page.mainFrame(),
       );
-      await btn("Sign out").click();
+      await prompt
+        .getByRole("button", { name: "Sign out", exact: true })
+        .click();
       await reloaded;
       await expect(field("Work email")).toBeVisible();
     }

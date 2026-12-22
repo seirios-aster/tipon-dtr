@@ -1788,6 +1788,59 @@ summary:focus-visible,
   border-radius: 20px;
   scroll-padding: 16px;
 }
+.dialog-heading {
+  @apply flex min-w-0 items-center gap-3;
+  overflow-wrap: anywhere;
+}
+.dialog-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: #eaf2ff;
+  color: var(--blue);
+}
+.dialog-icon[data-danger="true"] {
+  background: #fff0ee;
+  color: #bb2a26;
+}
+.dialog-icon svg {
+  width: 23px;
+  height: 23px;
+}
+.shade.confirmation-shade {
+  z-index: 40;
+}
+.modal.confirmation-dialog {
+  width: min(440px, 93%);
+  overflow-wrap: anywhere;
+  z-index: 50;
+}
+.modal.confirmation-dialog > p:first-of-type {
+  margin-block: 16px 22px;
+}
+.confirmation-dialog p strong {
+  color: #263c57;
+  font-weight: 620;
+}
+button.primary.danger {
+  background: #b42334;
+  border-color: #b42334;
+  box-shadow: 0 2px 4px #b4233424;
+}
+button.primary.danger:hover:not(:disabled) {
+  background: #8e1622;
+}
+button.primary.danger:disabled {
+  color: #975059;
+  background: #fcecee;
+  border-color: #f6dadd;
+  box-shadow: none;
+  opacity: 1;
+  cursor: not-allowed;
+}
 .modal > p:first-of-type {
   margin-block: 10px 20px;
   font-size: 14px;
@@ -1796,6 +1849,10 @@ summary:focus-visible,
   gap: 12px;
   flex-wrap: wrap;
   margin-top: var(--section-gap);
+}
+.modal .dialog-actions:not(.editor-foot .dialog-actions) {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
 }
 .modal .dialog-actions button,
 form button.primary,

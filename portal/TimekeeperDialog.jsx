@@ -1,3 +1,4 @@
+import { DialogHeading } from "../Confirmation.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Command } from "cmdk";
@@ -72,10 +73,7 @@ function Picker({ busy, add, close }) {
       onInteractOutside={(e) => e.preventDefault()}
     >
       <div className="line">
-        <Dialog.Title className="flex items-center gap-3">
-          <UserRoundCog />
-          Add timekeeper
-        </Dialog.Title>
+        <DialogHeading icon={UserRoundCog}>Add timekeeper</DialogHeading>
         <Dialog.Close asChild>
           <button className="plain" aria-label="Close" disabled={busy}>
             <X />

@@ -227,8 +227,7 @@
   font-size: 13px;
 }
 .staff-period svg:first-child,
-.staff-empty svg,
-.staff-add h2 svg {
+.staff-empty svg {
   width: 38px;
   height: 38px;
   padding: 9px;
@@ -259,10 +258,6 @@
 }
 .staff-add form {
   padding-top: 2px;
-}
-.staff-add .dialog-actions {
-  padding-top: 18px;
-  border-top: 1px solid var(--line);
 }
 .staff-home .bar {
   justify-content: start;
@@ -353,29 +348,6 @@
 }
 .modal.staff-delete-dialog {
   z-index: 12;
-  width: min(440px, 93%);
-  overflow-wrap: anywhere;
-}
-.delete-warning {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 42px;
-  height: 42px;
-  border-radius: 13px;
-  background: #fff0ee;
-  color: #bb2a26;
-}
-.delete-warning svg {
-  width: 23px;
-  height: 23px;
-}
-.modal.staff-delete-dialog > p:first-of-type {
-  margin-block: 16px 22px;
-}
-.staff-delete-dialog p strong {
-  color: #263c57;
-  font-weight: 620;
 }
 .staff-delete-dialog label {
   display: block;
@@ -408,32 +380,6 @@
 .delete-hint span {
   vertical-align: top;
 }
-.modal.staff-delete-dialog .dialog-actions {
-  border-top: 1px solid var(--line);
-  padding-top: 20px;
-  margin-top: 20px;
-}
-.staff-delete-dialog button.primary {
-  background: #b42334;
-  border-color: #b42334;
-}
-.staff-delete-dialog button.primary:hover:not(:disabled) {
-  background: #8e1622;
-}
-.staff-delete-dialog button.primary:disabled {
-  color: #975059;
-  background: #fcecee;
-  border-color: #f6dadd;
-  box-shadow: none;
-  opacity: 1;
-  cursor: not-allowed;
-}
-@media (max-width: 400px) {
-  .staff-delete-dialog .dialog-actions button {
-    padding-inline: 12px;
-  }
-}
-
 .staff-panel .staff-password {
   margin-top: 7px;
 }

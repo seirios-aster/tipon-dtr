@@ -1,10 +1,17 @@
+import { DialogHeading } from "../Confirmation.jsx";
 import { useGrid } from "../Grid.jsx";
 import React, { useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { History, PencilLine, Undo2 } from "lucide-react";
+import {
+  History,
+  PencilLine,
+  Undo2,
+  CircleCheck,
+  TriangleAlert,
+} from "lucide-react";
 import { at } from "../comparison.mjs";
 import { localDay, stamp } from "../hours.mjs";
 import { missingKind, overlapsShift, pairError } from "./corrections.mjs";
@@ -36,7 +43,7 @@ export function CorrectionHistory({ events }) {
       <Dialog.Portal>
         <Dialog.Overlay className="shade" />
         <Dialog.Content className="modal">
-          <Dialog.Title>Correction history</Dialog.Title>
+          <DialogHeading icon={History}>Correction history</DialogHeading>
           <Dialog.Description>
             Times are in Philippine time. Archived entries belong to a previous
             import.
@@ -145,9 +152,9 @@ function CorrectionForm({ row, data, onApply, close, disabled, permissions }) {
       : "Apply correction";
   return (
     <>
-      <Dialog.Title>
+      <DialogHeading icon={undo ? Undo2 : PencilLine} danger={undo}>
         {undo ? "Undo correction?" : "Correct attendance"}
-      </Dialog.Title>
+      </DialogHeading>
       <Dialog.Description className="wrap-anywhere">
         {row.name} · Bio {row.id} · {row.date}
       </Dialog.Description>
@@ -251,14 +258,14 @@ function CorrectionForm({ row, data, onApply, close, disabled, permissions }) {
         {(errors.reason || error) && (
           <div role="alert">{errors.reason?.message || error}</div>
         )}
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className="dialog-actions mt-0!">
           <Dialog.Close asChild>
             <button type="button" disabled={disabled || isSubmitting}>
               Cancel
             </button>
           </Dialog.Close>
           <button
-            className="primary"
+            className={undo ? "primary danger" : "primary"}
             type="submit"
             disabled={disabled || isSubmitting}
           >
@@ -356,7 +363,12 @@ function Decision({ q, row, operation, onApply, disabled }) {
       <Dialog.Portal>
         <Dialog.Overlay className="shade" />
         <Dialog.Content className="modal">
-          <Dialog.Title>{label} correction?</Dialog.Title>
+          <DialogHeading
+            icon={operation === "approve" ? CircleCheck : TriangleAlert}
+            danger={operation !== "approve"}
+          >
+            {label} correction?
+          </DialogHeading>
           <Dialog.Description className="wrap-anywhere">
             {row.name} · {row.date} · {pair(q.in_min, q.out_min)}
           </Dialog.Description>
@@ -400,7 +412,12 @@ function Decision({ q, row, operation, onApply, disabled }) {
                   Cancel
                 </button>
               </Dialog.Close>
-              <button className="primary" disabled={busy}>
+              <button
+                className={
+                  operation === "approve" ? "primary" : "primary danger"
+                }
+                disabled={busy}
+              >
                 {label} request
               </button>
             </div>

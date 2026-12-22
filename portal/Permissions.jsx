@@ -1,3 +1,4 @@
+import { DialogHeading } from "../Confirmation.jsx";
 import React, { useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { SlidersHorizontal } from "lucide-react";
@@ -70,7 +71,9 @@ export function Permissions({ assignment, client, busy, save }) {
       <Dialog.Portal>
         <Dialog.Overlay className="shade" />
         <Dialog.Content className="modal">
-          <Dialog.Title>Correction permissions</Dialog.Title>
+          <DialogHeading icon={SlidersHorizontal}>
+            Correction permissions
+          </DialogHeading>
           <Dialog.Description className="wrap-anywhere">
             {assignment.email} · {client.name}
           </Dialog.Description>

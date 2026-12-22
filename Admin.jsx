@@ -1,11 +1,11 @@
-import { useConfirmation } from "./Confirmation.jsx";
+import { DialogHeading, useConfirmation } from "./Confirmation.jsx";
 import { validDailyRate } from "./pay.mjs";
 import React, { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as Dialog from "@radix-ui/react-dialog";
-import { CalendarDays, X } from "lucide-react";
+import { CalendarDays, UserPlus, UserRoundPen, IdCard, X } from "lucide-react";
 import { employeeFields, saveEmployee } from "./admin.mjs";
 import { localDay } from "./hours.mjs";
 
@@ -83,14 +83,16 @@ function EmployeeEditor({
       if (initial.memberId && values.memberId !== initial.memberId)
         return ask({
           title: "Change Member ID?",
-          description:
-            "Biometric No. " +
-            id +
-            " will link to " +
-            values.memberId +
-            " instead of " +
-            initial.memberId +
-            ". Saved reports keep their original IDs.",
+          description: (
+            <>
+              Biometric No. <strong>{id}</strong> will switch from Member ID{" "}
+              <strong>{initial.memberId}</strong> to{" "}
+              <strong>{values.memberId}</strong>. Saved reports keep their
+              original IDs.
+            </>
+          ),
+          destructive: false,
+          icon: IdCard,
           action: "Change Member ID",
           onConfirm: persist,
         });
@@ -126,7 +128,9 @@ function EmployeeEditor({
           onInteractOutside={(e) => e.preventDefault()}
         >
           <div className="line">
-            <Dialog.Title>{id ? "Edit employee" : "Add employee"}</Dialog.Title>
+            <DialogHeading icon={id ? UserRoundPen : UserPlus}>
+              {id ? "Edit employee" : "Add employee"}
+            </DialogHeading>
             <button
               type="button"
               className="plain"
