@@ -17,6 +17,7 @@ Tipon staff spend most of their time comparing names, shifts and punches. Keep r
 
 - Use Radix UI and the shared `DialogHeading` in `Confirmation.jsx` for headings. Use `useConfirmation` for a simple choice. Use a dedicated form for a required reason, an exact name or a preview.
 - Lead with a short title and one Lucide icon in a softly tinted square. Use Tipon blue for ordinary actions and red for destructive decisions. Pair color with explicit wording.
+- Use `danger-action` for Remove, Delete, Unassign, Clear session and actions that reverse or reject a decision. Pair row actions with Edit using the same `quiet` button shape, dark red text and a soft red background that deepens on hover or keyboard focus. Reserve solid red for the confirmation. Keep dismissing dialogs and clearing filters neutral.
 - Put the consequence first. Emphasize the affected name, ID or irreversible outcome. Keep secondary details quieter and allow long names to wrap.
 - Use a white surface, 20 px corners, a dimmed backdrop and responsive padding. Simple confirmations use up to 440 px. Forms and table previews can be wider. Separate actions with a fine divider and leave space between buttons.
 - Use specific verbs such as **Remove staff** or **Discard changes**. Put the safe action first, such as **Keep editing**. Avoid generic OK buttons and browser JavaScript dialogs.

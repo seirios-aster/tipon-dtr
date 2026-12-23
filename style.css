@@ -1825,6 +1825,23 @@ summary:focus-visible,
   color: #263c57;
   font-weight: 620;
 }
+button.danger-action {
+  color: #b42334;
+  border-color: #f1cdd1;
+}
+button.danger-action:not([aria-pressed="false"]):not(:disabled),
+button.quiet.danger-action:disabled {
+  background: #fff0f1;
+}
+button.danger-action:not(:disabled):is(
+    :hover,
+    :focus-visible,
+    [data-state="open"]
+  ) {
+  background: #ffe1e4;
+  color: #921b2b;
+  border-color: #edaab1;
+}
 button.primary.danger {
   background: #b42334;
   border-color: #b42334;

@@ -298,7 +298,18 @@ test("Delegate correction rights, review a proposal and download both upload fil
     await btn("Cancel").click();
     await btn("Discard changes").click();
     await expect(btn("Edit Day shift (8)")).toBeFocused();
-    await btn("Remove Day shift (7)").click();
+    const removeShift = btn("Remove Day shift (7)");
+    await expect(removeShift).toHaveCSS("color", "rgb(180, 35, 52)");
+    await expect(removeShift).toHaveCSS(
+      "background-color",
+      "rgb(255, 240, 241)",
+    );
+    await removeShift.hover();
+    await expect(removeShift).toHaveCSS(
+      "background-color",
+      "rgb(255, 225, 228)",
+    );
+    await removeShift.click();
     await expect(
       page.getByRole("alertdialog", { name: "Remove Day shift (7)?" }),
     ).toBeVisible();

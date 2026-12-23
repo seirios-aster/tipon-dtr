@@ -192,8 +192,7 @@
   flex: 1;
   min-width: 0;
 }
-.staff-client[aria-pressed="true"],
-.staff-person button[aria-pressed="true"] {
+.staff-client[aria-pressed="true"] {
   color: #094dac;
   background: #eaf2ff;
   border-color: #cfe0ff;
@@ -330,7 +329,6 @@
   font-size: 13px;
 }
 .staff-delete button.plain {
-  color: #ad2333;
   font-size: 14px;
 }
 .staff-delete button.plain:disabled {

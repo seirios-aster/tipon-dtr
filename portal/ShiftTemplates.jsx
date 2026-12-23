@@ -208,7 +208,7 @@ function Templates({ workspace, busy, lock }) {
                             Edit
                           </button>
                           <button
-                            className="plain"
+                            className="quiet danger-action"
                             disabled={busy}
                             aria-label={"Remove " + shiftName(t)}
                             onClick={() =>

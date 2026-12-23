@@ -306,7 +306,7 @@ function DeleteClient({ client, assignments, periods, busy, remove }) {
         <Dialog.Trigger asChild>
           <button
             type="button"
-            className="plain"
+            className="plain danger-action"
             disabled={busy || !!blocked}
             aria-describedby={blocked ? "client-delete-reason" : undefined}
           >
@@ -900,6 +900,9 @@ function Directory({
                           aria-label={
                             (assigned ? "Unassign " : "Assign ") + email
                           }
+                          className={
+                            assigned ? "quiet danger-action" : undefined
+                          }
                           aria-pressed={!!assigned}
                           onClick={() =>
                             update(
@@ -930,6 +933,7 @@ function Directory({
                         )}
                         <button
                           disabled={busy}
+                          className="quiet danger-action"
                           aria-label={"Remove staff " + email}
                           onClick={() =>
                             ask({

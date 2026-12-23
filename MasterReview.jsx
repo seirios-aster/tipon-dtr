@@ -336,6 +336,7 @@ export function MasterReview({
                               type="button"
                               disabled={busy}
                               key={String(yes)}
+                              className={yes ? undefined : "danger-action"}
                               aria-label={
                                 (yes ? "Approve" : "Reject") +
                                 " OT for " +

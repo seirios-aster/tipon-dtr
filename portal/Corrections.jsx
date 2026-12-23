@@ -304,7 +304,7 @@ export function Correction(props) {
       >
         <Dialog.Trigger asChild>
           <button
-            className="quiet"
+            className={row.correction ? "quiet danger-action" : "quiet"}
             disabled={disabled}
             aria-label={label + " for " + row.id + " on " + row.date}
           >
@@ -354,7 +354,7 @@ function Decision({ q, row, operation, onApply, disabled }) {
       <Dialog.Trigger asChild>
         <button
           disabled={disabled}
-          className={operation === "approve" ? "primary" : ""}
+          className={operation === "approve" ? "primary" : "danger-action"}
           aria-label={label + " request for " + row.id + " on " + row.date}
         >
           {label}

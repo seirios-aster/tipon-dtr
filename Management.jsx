@@ -936,6 +936,7 @@ export function Management(props) {
               </div>
             ) : (
               <button
+                className="danger-action"
                 aria-label="Clear session"
                 disabled={busy}
                 onClick={clear}

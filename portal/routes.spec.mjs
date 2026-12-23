@@ -54,6 +54,7 @@ test("Demo and its admin shortcut work without a staff session or Supabase", asy
     page.getByRole("button", { name: "Add employee" }),
   ).toBeVisible();
   const clear = page.getByRole("button", { name: "Clear session" });
+  await expect(clear).toHaveCSS("color", "rgb(180, 35, 52)");
   await clear.click();
   const prompt = page.getByRole("dialog", { name: "Clear this session?" });
   await expect(prompt.getByRole("button", { name: "Cancel" })).toBeFocused();

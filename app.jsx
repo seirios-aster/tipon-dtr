@@ -235,7 +235,7 @@ function FileInput({
             </em>
           </div>
           <button
-            className="plain"
+            className="plain danger-action"
             type="button"
             disabled={busy}
             aria-label={"Remove " + label.toLowerCase()}
@@ -1305,7 +1305,11 @@ function App({ workspace }) {
                   File guide
                 </button>
                 {active ? (
-                  <button onClick={() => open("clear")} disabled={busy}>
+                  <button
+                    className="danger-action"
+                    onClick={() => open("clear")}
+                    disabled={busy}
+                  >
                     <RotateCcw />
                     Clear session
                   </button>
@@ -1444,7 +1448,7 @@ function App({ workspace }) {
                                 </b>
                                 <button
                                   type="button"
-                                  className="plain"
+                                  className="plain danger-action"
                                   disabled={busy}
                                   aria-label="Remove output workbook"
                                   onClick={() => {
