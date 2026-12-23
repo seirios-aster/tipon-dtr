@@ -27,6 +27,10 @@ Tipon staff spend most of their time comparing names, shifts and punches. Keep r
 - Start simple confirmations on the safe action. Focus the relevant field for data entry. Escape cancels, and closing returns focus to the initiating control when it still exists. Keep actions reachable by keyboard and touch.
 - Show validation near the field. Explain how to fix a mismatch, avoid flagging a valid partial entry, and announce changes to assistive technology. Keep feedback from moving the controls.
 
+## Dropdowns
+
+Reserve the tinted row and checkmark for the selected option. Hover changes only the text color. Use a visible outline for keyboard focus.
+
 ## Navigation and verification
 
 Keep the current client selected after returning to the directory. Show progress in the clicked control without shifting the page. Reveal secondary actions on hover and keyboard focus, and keep them available on touchscreens.

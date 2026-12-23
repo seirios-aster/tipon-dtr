@@ -214,3 +214,38 @@ test("Keyboard users can scroll the file guide with the close control in view", 
   await page.keyboard.press("Escape");
   await expect(guide).toHaveCount(0);
 });
+
+test("Dropdown hover leaves the highlight on the selected option", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("demo/");
+  await page.getByLabel("Client", { exact: true }).selectOption("Froneri");
+  const picker = page.getByLabel("Cutoff", { exact: true });
+  test.skip(
+    await picker.evaluate(
+      (el) => getComputedStyle(el).appearance !== "base-select",
+    ),
+    "Browser controls the native option menu",
+  );
+  await picker.selectOption("Weekly");
+  await picker.click();
+  const selected = picker.locator("option:checked");
+  const other = picker.locator('option[value="Custom"]');
+  const tint = await selected.evaluate(
+    (el) => getComputedStyle(el).backgroundColor,
+  );
+  const clear = "rgba(0, 0, 0, 0)";
+  expect(tint).not.toBe(clear);
+  const box = await other.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(picker.locator("option:hover")).toHaveAttribute(
+    "value",
+    "Custom",
+  );
+  await expect(other).toHaveCSS("background-color", clear);
+  await expect(selected).toHaveCSS("background-color", tint);
+  await expect(picker).toHaveValue("Weekly");
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveValue("Weekly");
+});

@@ -2274,8 +2274,8 @@ select:has(option:checked[hidden]) {
     background: #eaf2ff;
     font-weight: 620;
   }
-  select option:enabled:hover {
-    background: #f0f5fc;
+  select option:enabled:not(:checked):hover {
+    background: transparent;
     color: #074aac;
   }
   select option:focus-visible {
