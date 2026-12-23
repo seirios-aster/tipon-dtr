@@ -9,7 +9,7 @@ import {
   Check,
   ArrowLeft,
 } from "lucide-react";
-import { DialogHeading } from "../Confirmation.jsx";
+import { revealDialogError, DialogHeading } from "../Confirmation.jsx";
 import { downloadBook, readBook } from "../excel.mjs";
 import { headers, reviewShifts, shiftWorkbook } from "./shiftImport.mjs";
 import { shiftName } from "../shiftLabel.mjs";
@@ -237,30 +237,34 @@ export function ShiftImport({ workspace, busy, lock, done }) {
                 </div>
               </>
             )}
-            {error && <p role="alert">{error}</p>}
-            <div className="dialog-actions">
-              {batch ? (
-                <>
-                  <button disabled={busy} onClick={() => toggle(true)}>
-                    <ArrowLeft />
-                    Change file
-                  </button>
-                  <button
-                    className="primary"
-                    disabled={busy || !!batch.issues || !batch.added.length}
-                    onClick={apply}
-                  >
-                    <Check />
-                    Import {batch.added.length}{" "}
-                    {batch.added.length === 1 ? "shift" : "shifts"}
-                  </button>
-                </>
-              ) : (
-                <Dialog.Close asChild>
-                  <button disabled={busy}>Cancel</button>
-                </Dialog.Close>
-              )}
-            </div>
+            {error && (
+              <p role="alert" ref={revealDialogError}>
+                {error}
+              </p>
+            )}
+          </div>
+          <div className="dialog-actions">
+            {batch ? (
+              <>
+                <button disabled={busy} onClick={() => toggle(true)}>
+                  <ArrowLeft />
+                  Change file
+                </button>
+                <button
+                  className="primary"
+                  disabled={busy || !!batch.issues || !batch.added.length}
+                  onClick={apply}
+                >
+                  <Check />
+                  Import {batch.added.length}{" "}
+                  {batch.added.length === 1 ? "shift" : "shifts"}
+                </button>
+              </>
+            ) : (
+              <Dialog.Close asChild>
+                <button disabled={busy}>Cancel</button>
+              </Dialog.Close>
+            )}
           </div>
         </Dialog.Content>
       </Dialog.Portal>

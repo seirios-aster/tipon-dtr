@@ -61,6 +61,7 @@ function RecordContent({
   show,
   children,
 }) {
+  const formId = React.useId();
   const errorId = React.useId();
   const {
     register,
@@ -110,6 +111,7 @@ function RecordContent({
               : "This client will have its own employees, shifts and cutoffs."}
           </Dialog.Description>
           <form
+            id={formId}
             noValidate
             onSubmit={handleSubmit(async ({ value }) => {
               if (original === value) {
@@ -139,21 +141,22 @@ function RecordContent({
                 {errors.value.message}
               </small>
             )}
-            <div className="dialog-actions">
-              <Dialog.Close asChild>
-                <button type="button" disabled={saving}>
-                  Cancel
-                </button>
-              </Dialog.Close>
-              <button
-                className="primary"
-                disabled={saving || (!!original && !isDirty)}
-              >
-                {saving ? "Saving…" : original ? "Save name" : "Create client"}
-              </button>
-            </div>
           </form>
           {children}
+        </div>
+        <div className="dialog-actions">
+          <Dialog.Close asChild>
+            <button type="button" disabled={saving}>
+              Cancel
+            </button>
+          </Dialog.Close>
+          <button
+            form={formId}
+            className="primary"
+            disabled={saving || (!!original && !isDirty)}
+          >
+            {saving ? "Saving…" : original ? "Save name" : "Create client"}
+          </button>
         </div>
       </Dialog.Content>
     </Dialog.Portal>

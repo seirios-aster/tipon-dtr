@@ -20,6 +20,8 @@ Tipon staff spend most of their time comparing names, shifts and punches. Keep r
 - Use `danger-action` for Remove, Delete, Unassign, Clear session and actions that reverse or reject a decision. Pair row actions with Edit using the same `quiet` button shape, dark red text and a soft red background that deepens on hover or keyboard focus. Reserve solid red for the confirmation. Keep dismissing dialogs and clearing filters neutral.
 - Put the consequence first. Emphasize the affected name, ID or irreversible outcome. Keep secondary details quieter and allow long names to wrap.
 - Keep the title and any close button together above the scrollable `.modal-body`. Clip the outer dialog at its rounded corners and inset the scrollbar. Check the close button at the bottom of long forms.
+- Pin Cancel and the primary action in a separate `.dialog-actions` row below the scrollable body. Connect submit buttons to their form and check the last field stays reachable on small screens.
+- Separate employee selection from assignment options with a divider and a labeled group. Explain the effect of each option next to its checkbox.
 - Use a white surface, 20 px corners, a dimmed backdrop and responsive padding. Simple confirmations use up to 440 px. Forms and table previews can be wider. Separate actions with a fine divider and leave space between buttons.
 - Use specific verbs such as **Remove staff** or **Discard changes**. Put the safe action first, such as **Keep editing**. Avoid generic OK buttons and browser JavaScript dialogs.
 - Start simple confirmations on the safe action. Focus the relevant field for data entry. Escape cancels, and closing returns focus to the initiating control when it still exists. Keep actions reachable by keyboard and touch.

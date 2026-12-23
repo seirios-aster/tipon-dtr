@@ -1,4 +1,4 @@
-import { DialogHeading } from "../Confirmation.jsx";
+import { revealDialogError, DialogHeading } from "../Confirmation.jsx";
 import { useGrid } from "../Grid.jsx";
 import React, { useState, useRef } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -115,7 +115,7 @@ export function EmployeeImport({ workspace, busy, lock, done }) {
               </button>
             </Dialog.Close>
           </div>
-          <div className="modal-body">
+          <div className="modal-body" key={batch ? "review" : "upload"}>
             <Dialog.Description className="wrap-anywhere">
               {batch ? "Review changes for " : "Add a team to "}
               <strong>{client.name}</strong>.
@@ -126,6 +126,17 @@ export function EmployeeImport({ workspace, busy, lock, done }) {
                   {batch.list.people.size - batch.matched} new · {batch.matched}{" "}
                   matching IDs
                 </strong>
+                <p
+                  className={
+                    batch.list.days.length
+                      ? "mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-950"
+                      : "mt-2 text-sm"
+                  }
+                >
+                  {batch.list.days.length
+                    ? "This workbook includes schedules. It will replace shifts on matching dates, including blank shifts."
+                    : "Schedules will stay unchanged. Assign shifts in Schedules."}
+                </p>
                 {grid.chips}
                 {grid.active && <p>Import includes all rows in the file.</p>}
                 <div
@@ -163,19 +174,6 @@ export function EmployeeImport({ workspace, busy, lock, done }) {
                     ))}
                   </div>
                 )}
-                <p>
-                  {batch.list.days.length
-                    ? "This workbook includes schedules. It will replace shifts on matching dates, including blank shifts."
-                    : "Schedules will stay unchanged. Assign shifts in Schedules."}
-                </p>
-                <div className="dialog-actions">
-                  <button disabled={busy} onClick={() => toggle(true)}>
-                    Back
-                  </button>
-                  <button className="primary" disabled={busy} onClick={apply}>
-                    {busy ? "Saving…" : "Save employees"}
-                  </button>
-                </div>
               </>
             ) : (
               <>
@@ -214,8 +212,22 @@ export function EmployeeImport({ workspace, busy, lock, done }) {
                 </div>
               </>
             )}
-            {error && <p role="alert">{error}</p>}
+            {error && (
+              <p role="alert" ref={revealDialogError}>
+                {error}
+              </p>
+            )}
           </div>
+          {batch && (
+            <div className="dialog-actions">
+              <button disabled={busy} onClick={() => toggle(true)}>
+                Back
+              </button>
+              <button className="primary" disabled={busy} onClick={apply}>
+                {busy ? "Saving…" : "Save employees"}
+              </button>
+            </div>
+          )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

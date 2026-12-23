@@ -4,7 +4,11 @@ import { CalendarDays, X } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { DialogHeading, useConfirmation } from "./Confirmation.jsx";
+import {
+  revealDialogError,
+  DialogHeading,
+  useConfirmation,
+} from "./Confirmation.jsx";
 import { shiftLabel } from "./shiftLabel.mjs";
 import { shiftFields } from "./admin.mjs";
 
@@ -25,6 +29,7 @@ const schema = z
   );
 
 export function ShiftAssignment({ row, roster, save, close, trigger }) {
+  const formId = React.useId();
   const shifts = roster?.templates || [];
   const original = roster?.shifts.find(
     ([id, date]) => id === row.id && date === row.date,
@@ -129,7 +134,7 @@ export function ShiftAssignment({ row, roster, save, close, trigger }) {
                 {row.date} · {roster ? "Biometric No." : "Employee ID"} {row.id}
               </span>
             </Dialog.Description>
-            <form noValidate onSubmit={handleSubmit(submit)}>
+            <form id={formId} noValidate onSubmit={handleSubmit(submit)}>
               <fieldset
                 disabled={isSubmitting}
                 className="assignment-fields grid min-w-0"
@@ -212,18 +217,26 @@ export function ShiftAssignment({ row, roster, save, close, trigger }) {
                 {remark.trim() && remark.trim().toUpperCase() !== "RD" && (
                   <small>Clear the remark to mark a rest day.</small>
                 )}
-                {errors.root && <p role="alert">{errors.root.message}</p>}
-                <div className="dialog-actions">
-                  <button type="button" onClick={cancel}>
-                    Cancel
-                  </button>
-                  <button className="primary" disabled={!isDirty}>
-                    {isSubmitting ? "Saving…" : "Save schedule"}
-                  </button>
-                </div>
+                {errors.root && (
+                  <p role="alert" ref={revealDialogError}>
+                    {errors.root.message}
+                  </p>
+                )}
               </fieldset>
             </form>
             {confirmation}
+          </div>
+          <div className="dialog-actions">
+            <button disabled={isSubmitting} type="button" onClick={cancel}>
+              Cancel
+            </button>
+            <button
+              form={formId}
+              className="primary"
+              disabled={isSubmitting || !isDirty}
+            >
+              {isSubmitting ? "Saving…" : "Save schedule"}
+            </button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

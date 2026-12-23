@@ -7,8 +7,19 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { schema } from "./shiftImport.mjs";
 import { ShiftImport } from "./ShiftImport.jsx";
-import { CalendarDays, CalendarPlus, Clock3, Plus, X } from "lucide-react";
-import { DialogHeading, useConfirmation } from "../Confirmation.jsx";
+import {
+  CalendarDays,
+  CalendarPlus,
+  Clock3,
+  Plus,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
+import {
+  revealDialogError,
+  DialogHeading,
+  useConfirmation,
+} from "../Confirmation.jsx";
 import { shiftName, shiftLabel, shiftHours } from "../shiftLabel.mjs";
 import { planShifts } from "./assign.mjs";
 import { saveError } from "./saveError.mjs";
@@ -49,6 +60,7 @@ export function ScheduleTabs({ children, workspace, busy, lock }) {
   );
 }
 function Templates({ workspace, busy, lock }) {
+  const formId = React.useId();
   const [editing, edit] = useState(null),
     [error, fail] = useState(""),
     [message, note] = useState("");
@@ -288,6 +300,7 @@ function Templates({ workspace, busy, lock }) {
                     : "Use the shift code from the receiving system."}
                 </Dialog.Description>
                 <form
+                  id={formId}
                   className="shift-form"
                   onSubmit={handleSubmit((v) => persist(editing, v))}
                   noValidate
@@ -337,20 +350,28 @@ function Templates({ workspace, busy, lock }) {
                     </span>
                   )}
                   {Object.keys(errors).length > 0 && (
-                    <small role="alert" className="w-full">
+                    <small
+                      ref={revealDialogError}
+                      role="alert"
+                      className="w-full"
+                    >
                       {Object.values(errors)[0].message}
                     </small>
                   )}
-                  {error && <p role="alert">{error}</p>}
-                  <div className="dialog-actions">
-                    <button type="button" disabled={busy} onClick={closeEditor}>
-                      Cancel
-                    </button>
-                    <button className="primary" disabled={busy}>
-                      {editing ? "Update shift" : "Add shift"}
-                    </button>
-                  </div>
+                  {error && (
+                    <p role="alert" ref={revealDialogError}>
+                      {error}
+                    </p>
+                  )}
                 </form>
+              </div>
+              <div className="dialog-actions">
+                <button type="button" disabled={busy} onClick={closeEditor}>
+                  Cancel
+                </button>
+                <button form={formId} className="primary" disabled={busy}>
+                  {editing ? "Update shift" : "Add shift"}
+                </button>
               </div>
             </Dialog.Content>
           </Dialog.Portal>
@@ -410,6 +431,7 @@ export function AssignShift({ workspace, master, busy, lock, onApplied }) {
 }
 function Assignment({ workspace, master, busy, lock, list, done }) {
   const { roster } = workspace;
+  const optionsId = React.useId();
   const [templateId, select] = useState(list[0].id),
     [people, choose] = useState(new Set()),
     [filter, search] = useState("");
@@ -551,7 +573,7 @@ function Assignment({ workspace, master, busy, lock, list, done }) {
                 </button>
               </div>
               <div className="flex flex-wrap items-end gap-2">
-                <label className="flex-1">
+                <label className="flex-1 basis-52">
                   Employees · {people.size} selected
                   <input
                     type="search"
@@ -560,18 +582,24 @@ function Assignment({ workspace, master, busy, lock, list, done }) {
                     onChange={(e) => search(e.target.value)}
                   />
                 </label>
-                <button
-                  onClick={() =>
-                    choose(new Set([...people, ...visible.map(([id]) => id)]))
-                  }
-                >
-                  {filter ? "Select matches" : "Select all"}
-                </button>
-                <button className="plain" onClick={() => choose(new Set())}>
-                  Clear
-                </button>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() =>
+                      choose(new Set([...people, ...visible.map(([id]) => id)]))
+                    }
+                  >
+                    {filter ? "Select matches" : "Select all"}
+                  </button>
+                  <button className="plain" onClick={() => choose(new Set())}>
+                    Clear
+                  </button>
+                </div>
               </div>
-              <div className="max-h-44 overflow-auto rounded-lg bg-slate-50 p-2">
+              <div
+                role="group"
+                aria-label="Employees"
+                className="max-h-44 overflow-auto rounded-lg bg-slate-50 p-2"
+              >
                 {visible.map(([id, name, , memberId]) => (
                   <label
                     className="flex cursor-pointer items-center gap-2 p-2 wrap-anywhere"
@@ -588,26 +616,56 @@ function Assignment({ workspace, master, busy, lock, list, done }) {
                 ))}
                 {!visible.length && <p>No matching employees.</p>}
               </div>
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={replace}
-                  onChange={(e) => overwrite(e.target.checked)}
-                />{" "}
-                Replace existing shifts
-              </label>
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={includeRestDays}
-                  onChange={(e) => include(e.target.checked)}
-                />{" "}
-                Include rest days marked RD
-              </label>
-              <span className="text-sm text-slate-600">
-                Worked rest days keep the RD marker. Dates with other remarks
-                are skipped.
-              </span>
+              <div className="border-t border-[var(--line)] pt-4">
+                <fieldset className="assignment-options">
+                  <legend className="mb-3 flex items-center gap-2 text-sm font-semibold">
+                    <SlidersHorizontal
+                      size={16}
+                      className="text-[var(--blue)]"
+                      aria-hidden="true"
+                    />
+                    Assignment options
+                  </legend>
+                  <div className="divide-y divide-[var(--line)] rounded-xl border border-[var(--line)]">
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={replace}
+                        aria-labelledby={optionsId + "-replace-label"}
+                        aria-describedby={optionsId + "-replace"}
+                        onChange={(e) => overwrite(e.target.checked)}
+                      />
+                      <span>
+                        <span id={optionsId + "-replace-label"}>
+                          Replace existing shifts
+                        </span>
+                        <small id={optionsId + "-replace"}>
+                          Overwrite shifts already assigned on the selected
+                          dates.
+                        </small>
+                      </span>
+                    </label>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={includeRestDays}
+                        aria-labelledby={optionsId + "-rest-label"}
+                        aria-describedby={optionsId + "-rest"}
+                        onChange={(e) => include(e.target.checked)}
+                      />
+                      <span>
+                        <span id={optionsId + "-rest-label"}>
+                          Include rest days marked RD
+                        </span>
+                        <small id={optionsId + "-rest"}>
+                          Keep the RD marker when assigning a shift. Skip dates
+                          with other remarks.
+                        </small>
+                      </span>
+                    </label>
+                  </div>
+                </fieldset>
+              </div>
             </div>
           ) : (
             <>
@@ -668,30 +726,39 @@ function Assignment({ workspace, master, busy, lock, list, done }) {
               )}
             </>
           )}
-          {error && <p role="alert">{error}</p>}
-          <div className="dialog-actions flex flex-wrap gap-2">
-            {plan ? (
-              <>
-                <button
-                  disabled={busy}
-                  onClick={() => {
-                    fail("");
-                    preview(null);
-                  }}
-                >
-                  Back
+          {error && (
+            <p role="alert" ref={revealDialogError}>
+              {error}
+            </p>
+          )}
+        </div>
+        <div className="dialog-actions">
+          {plan ? (
+            <>
+              <button
+                disabled={busy}
+                onClick={() => {
+                  fail("");
+                  preview(null);
+                }}
+              >
+                Back
+              </button>
+              <button
+                className="primary"
+                disabled={busy || plan.conflict || !plan.changes.shifts.length}
+                onClick={apply}
+              >
+                {busy ? "Saving…" : "Apply shifts"}
+              </button>
+            </>
+          ) : (
+            <>
+              <Dialog.Close asChild>
+                <button type="button" disabled={busy}>
+                  Cancel
                 </button>
-                <button
-                  className="primary"
-                  disabled={
-                    busy || plan.conflict || !plan.changes.shifts.length
-                  }
-                  onClick={apply}
-                >
-                  {busy ? "Saving…" : "Apply shifts"}
-                </button>
-              </>
-            ) : (
+              </Dialog.Close>
               <button
                 className="primary"
                 onClick={check}
@@ -699,8 +766,8 @@ function Assignment({ workspace, master, busy, lock, list, done }) {
               >
                 Preview assignments
               </button>
-            )}
-          </div>
+            </>
+          )}
         </div>
       </Dialog.Content>
     </Dialog.Portal>

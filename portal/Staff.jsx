@@ -4,7 +4,11 @@ import { RecordDialog } from "../RecordDialog.jsx";
 import { useGrid } from "../Grid.jsx";
 import { DailyShifts } from "./DailyShifts.jsx";
 import { Uploads } from "./Uploads.jsx";
-import { DialogHeading, useConfirmation } from "../Confirmation.jsx";
+import {
+  revealDialogError,
+  DialogHeading,
+  useConfirmation,
+} from "../Confirmation.jsx";
 import React, { useState, useEffect } from "react";
 import { z } from "zod";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -350,27 +354,31 @@ function DeleteClient({ client, assignments, periods, busy, remove }) {
                   "Match capitalization and spaces."
                 )}
               </div>
-              {error && <p role="alert">{error}</p>}
-              <div className="dialog-actions">
-                <Dialog.Close asChild>
-                  <button disabled={busy}>Cancel</button>
-                </Dialog.Close>
-                <button
-                  type="button"
-                  className="primary danger"
-                  disabled={!confirmed}
-                  onClick={() => {
-                    if (confirmed)
-                      remove((message) => {
-                        typeName("");
-                        fail(message);
-                      });
-                  }}
-                >
-                  <Trash2 aria-hidden="true" />
-                  {busy ? "Deleting…" : "Delete client"}
-                </button>
-              </div>
+              {error && (
+                <p role="alert" ref={revealDialogError}>
+                  {error}
+                </p>
+              )}
+            </div>
+            <div className="dialog-actions">
+              <Dialog.Close asChild>
+                <button disabled={busy}>Cancel</button>
+              </Dialog.Close>
+              <button
+                type="button"
+                className="primary danger"
+                disabled={!confirmed}
+                onClick={() => {
+                  if (confirmed)
+                    remove((message) => {
+                      typeName("");
+                      fail(message);
+                    });
+                }}
+              >
+                <Trash2 aria-hidden="true" />
+                {busy ? "Deleting…" : "Delete client"}
+              </button>
             </div>
           </Dialog.Content>
         </Dialog.Portal>

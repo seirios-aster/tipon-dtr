@@ -1,4 +1,4 @@
-import { DialogHeading } from "../Confirmation.jsx";
+import { revealDialogError, DialogHeading } from "../Confirmation.jsx";
 import React, { useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { SlidersHorizontal } from "lucide-react";
@@ -36,6 +36,7 @@ export const adminPermissions = Object.fromEntries(
 );
 export const permissionFields = Object.keys(adminPermissions).join(",");
 export function Permissions({ assignment, client, busy, save }) {
+  const formId = React.useId();
   const [open, setOpen] = useState(false);
   const [error, fail] = useState("");
   const current = Object.fromEntries(
@@ -79,6 +80,7 @@ export function Permissions({ assignment, client, busy, save }) {
               {assignment.email} · {client.name}
             </Dialog.Description>
             <form
+              id={formId}
               onSubmit={handleSubmit(async (values) => {
                 if (await save(current, values)) setOpen(false);
                 else
@@ -115,18 +117,26 @@ export function Permissions({ assignment, client, busy, save }) {
                 Only admins manage staff, assignments and permissions. You can’t
                 approve your own requests.
               </p>
-              {error && <p role="alert">{error}</p>}
-              <div className="dialog-actions">
-                <Dialog.Close asChild>
-                  <button type="button" disabled={disabled}>
-                    Cancel
-                  </button>
-                </Dialog.Close>
-                <button className="primary" disabled={!isDirty || disabled}>
-                  Save permissions
-                </button>
-              </div>
+              {error && (
+                <p role="alert" ref={revealDialogError}>
+                  {error}
+                </p>
+              )}
             </form>
+          </div>
+          <div className="dialog-actions">
+            <Dialog.Close asChild>
+              <button type="button" disabled={disabled}>
+                Cancel
+              </button>
+            </Dialog.Close>
+            <button
+              form={formId}
+              className="primary"
+              disabled={!isDirty || disabled}
+            >
+              Save permissions
+            </button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

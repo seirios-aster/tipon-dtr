@@ -330,7 +330,8 @@ test("Delegate correction rights, review a proposal and download both upload fil
       "Day shift (7) · 08:00–17:00",
       "Day shift (8) · 12:00–21:00",
     ]);
-    await page.keyboard.press("Escape");
+    await btn("Cancel").click();
+    await expect(choices).toHaveCount(0);
     await btn("Back to clients").click();
     const savedCutoff = page.getByRole("button", {
       name: /2026-12-01.*Revision/,

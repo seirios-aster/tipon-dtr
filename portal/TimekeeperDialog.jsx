@@ -1,4 +1,4 @@
-import { DialogHeading } from "../Confirmation.jsx";
+import { revealDialogError, DialogHeading } from "../Confirmation.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Command } from "cmdk";
@@ -121,7 +121,9 @@ function Picker({ busy, add, close }) {
           </Command.List>
         </Command>
         {error ? (
-          <p role="alert">{error}</p>
+          <p role="alert" ref={revealDialogError}>
+            {error}
+          </p>
         ) : (
           <div className="mt-2 text-sm text-slate-600" aria-live="polite">
             {selected ? (
@@ -142,25 +144,25 @@ function Picker({ busy, add, close }) {
             )}
           </div>
         )}
-        <div className="dialog-actions">
-          <Dialog.Close asChild>
-            <button disabled={busy}>Cancel</button>
-          </Dialog.Close>
-          <button
-            className="primary"
-            disabled={busy || !selected}
-            onClick={async () => {
-              const ok = await add(selected, (message) => {
-                change("");
-                fail(message);
-                requestAnimationFrame(() => input.current?.focus());
-              });
-              if (ok) close();
-            }}
-          >
-            {busy ? "Adding…" : "Add timekeeper"}
-          </button>
-        </div>
+      </div>
+      <div className="dialog-actions">
+        <Dialog.Close asChild>
+          <button disabled={busy}>Cancel</button>
+        </Dialog.Close>
+        <button
+          className="primary"
+          disabled={busy || !selected}
+          onClick={async () => {
+            const ok = await add(selected, (message) => {
+              change("");
+              fail(message);
+              requestAnimationFrame(() => input.current?.focus());
+            });
+            if (ok) close();
+          }}
+        >
+          {busy ? "Adding…" : "Add timekeeper"}
+        </button>
       </div>
     </Dialog.Content>
   );

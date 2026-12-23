@@ -1,4 +1,4 @@
-import { DialogHeading } from "../Confirmation.jsx";
+import { revealDialogError, DialogHeading } from "../Confirmation.jsx";
 import { useGrid } from "../Grid.jsx";
 import React, { useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -93,8 +93,10 @@ export function CorrectionHistory({ events }) {
                 </li>
               ))}
             </ol>
+          </div>
+          <div className="dialog-actions">
             <Dialog.Close asChild>
-              <button className="w-full">Close</button>
+              <button>Close</button>
             </Dialog.Close>
           </div>
         </Dialog.Content>
@@ -121,6 +123,7 @@ function minutes(value, day) {
   return Number(day) * 1440 + h * 60 + m;
 }
 function CorrectionForm({ row, data, onApply, close, disabled, permissions }) {
+  const formId = React.useId();
   const undo = row.correction;
   const [request, propose] = useState(!permissions.can_apply);
   const [error, fail] = useState("");
@@ -206,6 +209,7 @@ function CorrectionForm({ row, data, onApply, close, disabled, permissions }) {
           )}
         </div>
         <form
+          id={formId}
           className="mt-5 grid gap-5"
           onSubmit={handleSubmit(submit)}
           noValidate
@@ -289,23 +293,26 @@ function CorrectionForm({ row, data, onApply, close, disabled, permissions }) {
             />
           </label>
           {(errors.reason || error) && (
-            <div role="alert">{errors.reason?.message || error}</div>
+            <div role="alert" ref={revealDialogError}>
+              {errors.reason?.message || error}
+            </div>
           )}
-          <div className="dialog-actions mt-0!">
-            <Dialog.Close asChild>
-              <button type="button" disabled={disabled || isSubmitting}>
-                Cancel
-              </button>
-            </Dialog.Close>
-            <button
-              className={undo ? "primary danger" : "primary"}
-              type="submit"
-              disabled={disabled || isSubmitting}
-            >
-              {isSubmitting ? "Saving…" : action}
-            </button>
-          </div>
         </form>
+      </div>
+      <div className="dialog-actions">
+        <Dialog.Close asChild>
+          <button type="button" disabled={disabled || isSubmitting}>
+            Cancel
+          </button>
+        </Dialog.Close>
+        <button
+          form={formId}
+          className={undo ? "primary danger" : "primary"}
+          type="submit"
+          disabled={disabled || isSubmitting}
+        >
+          {isSubmitting ? "Saving…" : action}
+        </button>
       </div>
     </>
   );
@@ -361,6 +368,7 @@ export function Correction(props) {
 }
 
 function Decision({ q, row, operation, onApply, disabled }) {
+  const formId = React.useId();
   const [open, toggle] = useState(false),
     [error, fail] = useState("");
   const reject = operation === "reject";
@@ -417,6 +425,7 @@ function Decision({ q, row, operation, onApply, disabled }) {
                 : "This closes the request and leaves the shift on hold."}
             </p>
             <form
+              id={formId}
               onSubmit={handleSubmit(async ({ reason }) => {
                 if (reject && !reason?.trim())
                   return fail("Give the timekeeper a reason.");
@@ -444,23 +453,26 @@ function Decision({ q, row, operation, onApply, disabled }) {
                   />
                 </label>
               )}
-              {error && <p role="alert">{error}</p>}
-              <div className="dialog-actions">
-                <Dialog.Close asChild>
-                  <button type="button" disabled={busy}>
-                    Cancel
-                  </button>
-                </Dialog.Close>
-                <button
-                  className={
-                    operation === "approve" ? "primary" : "primary danger"
-                  }
-                  disabled={busy}
-                >
-                  {label} request
-                </button>
-              </div>
+              {error && (
+                <p role="alert" ref={revealDialogError}>
+                  {error}
+                </p>
+              )}
             </form>
+          </div>
+          <div className="dialog-actions">
+            <Dialog.Close asChild>
+              <button type="button" disabled={busy}>
+                Cancel
+              </button>
+            </Dialog.Close>
+            <button
+              form={formId}
+              className={operation === "approve" ? "primary" : "primary danger"}
+              disabled={busy}
+            >
+              {label} request
+            </button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

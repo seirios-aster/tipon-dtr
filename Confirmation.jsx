@@ -13,6 +13,11 @@ export function DialogHeading({ icon: Icon = Info, danger = false, children }) {
   );
 }
 
+// Footer actions can run while the end of a long form is out of view.
+export function revealDialogError(element) {
+  element?.scrollIntoView({ block: "nearest" });
+}
+
 export function ConfirmationDialog({
   title,
   description,
@@ -53,21 +58,21 @@ export function ConfirmationDialog({
           </DialogHeading>
           <div className="modal-body">
             <Dialog.Description>{description}</Dialog.Description>
-            <div className="dialog-actions">
-              <Dialog.Close asChild>
-                <button type="button" ref={safeAction}>
-                  {cancel}
-                </button>
-              </Dialog.Close>
-              <button
-                type="button"
-                className={destructive ? "primary danger" : "primary"}
-                onClick={onConfirm}
-              >
-                {ActionIcon && <ActionIcon aria-hidden="true" />}
-                {action}
+          </div>
+          <div className="dialog-actions">
+            <Dialog.Close asChild>
+              <button type="button" ref={safeAction}>
+                {cancel}
               </button>
-            </div>
+            </Dialog.Close>
+            <button
+              type="button"
+              className={destructive ? "primary danger" : "primary"}
+              onClick={onConfirm}
+            >
+              {ActionIcon && <ActionIcon aria-hidden="true" />}
+              {action}
+            </button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

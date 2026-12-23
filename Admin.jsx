@@ -1,4 +1,8 @@
-import { DialogHeading, useConfirmation } from "./Confirmation.jsx";
+import {
+  revealDialogError,
+  DialogHeading,
+  useConfirmation,
+} from "./Confirmation.jsx";
 import { validDailyRate } from "./pay.mjs";
 import React, { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -43,6 +47,7 @@ function EmployeeEditor({
   save,
   close,
 }) {
+  const formId = React.useId();
   const [error, fail] = useState("");
   const single = !master && !range?.from;
   const today = localDay(Date.now());
@@ -149,6 +154,7 @@ function EmployeeEditor({
                 : "Use the employee ID from the biometric logs, including leading zeros."}
             </Dialog.Description>
             <form
+              id={formId}
               autoComplete="off"
               onSubmit={handleSubmit(submit)}
               onChange={() => fail("")}
@@ -271,20 +277,22 @@ function EmployeeEditor({
                       </fieldset>
                     ))}
                 </div>
-                <div className="editor-foot">
-                  {error && <p role="alert">{error}</p>}
-                  <div className="dialog-actions">
-                    <button type="button" onClick={cancel}>
-                      Cancel
-                    </button>
-                    <button className="primary">
-                      {pending ? "Saving…" : "Save employee"}
-                    </button>
-                  </div>
-                </div>
+                {error && (
+                  <p role="alert" ref={revealDialogError}>
+                    {error}
+                  </p>
+                )}
               </fieldset>
             </form>
             {confirmation}
+          </div>
+          <div className="dialog-actions">
+            <button disabled={pending} type="button" onClick={cancel}>
+              Cancel
+            </button>
+            <button form={formId} disabled={pending} className="primary">
+              {pending ? "Saving…" : "Save employee"}
+            </button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

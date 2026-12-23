@@ -543,26 +543,56 @@ for (const admin of [true, false]) {
       const header = assignDialog.getByRole("heading");
       const close = assignDialog.getByRole("button", { name: "Close" });
       const body = assignDialog.locator(".modal-body");
-      const before = await Promise.all([
-        header.boundingBox(),
-        close.boundingBox(),
-      ]);
+      const cancel = assignDialog.getByRole("button", { name: "Cancel" });
+      const previewButton = button("Preview assignments");
+      const controls = [header, close, cancel, previewButton];
+      const positions = () =>
+        Promise.all(controls.map((control) => control.boundingBox()));
+      const before = await positions();
+      for (const control of controls)
+        await expect(control).toBeInViewport({ ratio: 1 });
       await body.evaluate((el) => {
         el.scrollTop = el.scrollHeight;
       });
       await expect
         .poll(() => body.evaluate((el) => el.scrollTop))
         .toBeGreaterThan(0);
-      await expect(close).toBeInViewport();
-      expect(
-        await Promise.all([header.boundingBox(), close.boundingBox()]),
-      ).toEqual(before);
+      expect(await positions()).toEqual(before);
+      const options = assignDialog.getByRole("group", {
+        name: "Assignment options",
+      });
+      await expect(options).toBeInViewport({ ratio: 1 });
+      const replace = options.getByRole("checkbox", {
+        name: "Replace existing shifts",
+        exact: true,
+      });
+      const restDays = options.getByRole("checkbox", {
+        name: "Include rest days marked RD",
+        exact: true,
+      });
+      await expect(replace).toHaveAccessibleDescription(/Overwrite shifts/);
+      await expect(restDays).toHaveAccessibleDescription(/Keep the RD marker/);
+      await restDays.check();
+      await expect(replace).not.toBeChecked();
+      await expect(previewButton).toBeDisabled();
+      await restDays.uncheck();
       await body.evaluate((el) => {
         el.scrollTop = 0;
       });
-      await field("End date").fill("2025-02-04");
       await button("Select all").click();
-      await button("Preview assignments").click();
+      await expect(
+        options.getByRole("checkbox", { checked: true }),
+      ).toHaveCount(0);
+      await field("End date").fill("2025-01-31");
+      await body.evaluate((el) => {
+        el.scrollTop = 0;
+      });
+      await previewButton.click();
+      await expect(assignDialog.getByRole("alert")).toBeInViewport({
+        ratio: 1,
+      });
+      await field("End date").fill("2025-02-04");
+      await previewButton.click();
       await expect(
         page.getByText("3 to apply · 0 replacements · 1 skipped"),
       ).toBeVisible();
