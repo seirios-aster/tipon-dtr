@@ -2101,6 +2101,40 @@ form button.primary,
 .review-filters label {
   max-width: 380px;
 }
+.assignment-kind {
+  @apply grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1;
+}
+.assignment-kind button {
+  @apply min-w-0 rounded-lg border-0 bg-transparent px-1 text-sm text-slate-600;
+}
+.assignment-kind button[aria-pressed="true"] {
+  @apply bg-white text-blue-700 shadow-sm;
+}
+.remark-preview td,
+.remark-preview td em {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.remark-preview td:last-child em {
+  font-style: normal;
+  color: var(--blue);
+}
+@media (width < 40rem) {
+  .remark-preview tbody tr {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .remark-preview tbody td:nth-child(3) {
+    grid-column: 1;
+  }
+  .remark-preview tbody td:nth-child(2) {
+    text-align: right;
+  }
+}
+@media (max-width: 420px) {
+  .assignment-kind button svg {
+    display: none;
+  }
+}
 .modal .assignment-options label:has(> input[type="checkbox"]) {
   align-items: flex-start;
   padding: 12px;

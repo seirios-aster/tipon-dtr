@@ -284,7 +284,9 @@ function Roster({ master, calendar, edit, locked, canPay, staff, view }) {
             ({ shifts }) => {
               const r = shifts.get(d);
               return r.scheduled
-                ? [r.schedule, r.scheduleId].filter(Boolean).join(" · ")
+                ? [r.schedule, r.scheduleId, r.remark]
+                    .filter(Boolean)
+                    .join(" · ")
                 : r.remark || "Unassigned";
             },
             null,
@@ -1171,7 +1173,7 @@ export function Management(props) {
                         range={view.range}
                         busy={busy}
                         lock={lock}
-                        onApplied={(dates, n, limited) => {
+                        onApplied={(dates, n, limited, kind) => {
                           if (
                             dates.from !== view.range.from ||
                             dates.to !== view.range.to
@@ -1179,7 +1181,8 @@ export function Management(props) {
                             view.go({ range: dates, custom: true });
                           notify(
                             n +
-                              " shift" +
+                              " " +
+                              kind +
                               (n === 1 ? "" : "s") +
                               " saved." +
                               (limited

@@ -13,6 +13,67 @@ export function planShifts(
   replace,
   includeRestDays = false,
 ) {
+  return planAssignments(roster, selected, range, weekdays, {
+    template,
+    replace,
+    includeRestDays,
+  });
+}
+
+export function planRemarks(
+  roster,
+  remark,
+  selected,
+  range,
+  weekdays,
+  replace = false,
+) {
+  return planAssignments(roster, selected, range, weekdays, {
+    remark: remark.trim(),
+    replace,
+  });
+}
+
+function shiftUpdate(id, day, old, { template, includeRestDays, replace }) {
+  const same =
+    old?.[2] === template.starts &&
+    old[3] === template.ends &&
+    (old[6] || null) === (template.id || null);
+  const action =
+    old?.[5] && !(includeRestDays && old[5].trim().toUpperCase() === "RD")
+      ? "Keep remark"
+      : same
+        ? "Unchanged"
+        : old?.[2]
+          ? replace
+            ? "Replace"
+            : "Keep shift"
+          : "Assign";
+  const row = [
+    id,
+    day,
+    template.starts,
+    template.ends,
+    old?.[4] || "",
+    old?.[5] || "",
+    ...(template.id ? [template.id] : []),
+  ];
+  return { action, row };
+}
+
+function remarkUpdate(id, day, old, { remark, replace }) {
+  const before = old?.[5]?.trim();
+  if (before === remark) return { action: "Unchanged" };
+  if (before && !replace) return { action: "Keep remark" };
+  // Copy the stored row verbatim, including custom hours and the optional template link.
+  const row = old ? [...old] : [id, day, "", "", "", ""];
+  row[5] = remark;
+  return { action: before ? "Replace" : "Assign", row };
+}
+
+function planAssignments(roster, selected, range, weekdays, operation) {
+  const { template, remark } = operation;
+  const update = template ? shiftUpdate : remarkUpdate;
   const span = newDates(range);
   const dates = span.filter((day) => weekdays.includes(weekday(day)));
   const people = roster.employees.filter(([id]) => selected.has(id));
@@ -31,10 +92,11 @@ export function planShifts(
       dates,
       error: "Choose a weekday that falls within this date range.",
     };
+  if (!template && !remark) return { dates, error: "Enter a remark." };
   if (!people.length)
     return {
       dates,
-      error: "Select employees to see how many shifts will be assigned.",
+      error: "Select employees to see how many assignments will be made.",
     };
   if (dates.length * people.length > calendarLimit)
     return {
@@ -51,29 +113,7 @@ export function planShifts(
   for (const [id, name] of people) {
     for (const day of dates) {
       const old = calendar.get(key(id, day));
-      const same =
-        old?.[2] === template.starts &&
-        old[3] === template.ends &&
-        (old[6] || null) === (template.id || null);
-      const action =
-        old?.[5] && !(includeRestDays && old[5].trim().toUpperCase() === "RD")
-          ? "Keep remark"
-          : same
-            ? "Unchanged"
-            : old?.[2]
-              ? replace
-                ? "Replace"
-                : "Keep shift"
-              : "Assign";
-      const row = [
-        id,
-        day,
-        template.starts,
-        template.ends,
-        old?.[4] || "",
-        old?.[5] || "",
-        ...(template.id ? [template.id] : []),
-      ];
+      const { action, row } = update(id, day, old, operation);
       const changed = action === "Assign" || action === "Replace";
       if (changed) {
         if (action === "Replace") replacements++;
@@ -85,6 +125,26 @@ export function planShifts(
       preview.push({ id, name, day, old, action, changed });
     }
   }
+  const conflict = template
+    ? checkOverlaps(preview, calendar, template)
+    : false;
+  // A subset can be assigned for longer than the full directory fits on screen.
+  const maxDays = Math.floor(calendarLimit / roster.employees.length);
+  const display =
+    span.length > maxDays ? { from: span[0], to: span[maxDays - 1] } : range;
+  return {
+    display,
+    dates,
+    skipped,
+    preview,
+    replacements,
+    conflict,
+    changes: template ? { template, people, shifts } : { people, shifts },
+    next: { ...roster, shifts: [...calendar.values()] },
+  };
+}
+
+function checkOverlaps(preview, calendar, template) {
   let conflict = false;
   for (const item of preview) {
     if (!item.changed) continue;
@@ -99,18 +159,5 @@ export function planShifts(
       conflict = true;
     }
   }
-  // A subset can be assigned for longer than the full directory fits on screen.
-  const maxDays = Math.floor(calendarLimit / roster.employees.length);
-  const display =
-    span.length > maxDays ? { from: span[0], to: span[maxDays - 1] } : range;
-  return {
-    display,
-    dates,
-    skipped,
-    preview,
-    replacements,
-    conflict,
-    changes: { template, people, shifts },
-    next: { ...roster, shifts: [...calendar.values()] },
-  };
+  return conflict;
 }

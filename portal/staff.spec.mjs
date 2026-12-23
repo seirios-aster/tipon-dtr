@@ -248,6 +248,18 @@ for (const admin of [true, false]) {
       await expect(currentDay).toHaveAccessibleName(/2025-02-03, today/);
       await expect(calendar.getByRole("columnheader")).toHaveCount(8);
       await expect(button("Edit schedule 007 2025-02-09")).toHaveText("Assign");
+      if (admin) {
+        // No shift library required to mark a day.
+        await button("Assign remark").click();
+        await expect(
+          page.getByRole("combobox", { name: "Remark", exact: true }),
+        ).toHaveValue("RD");
+        await button("Select all").click();
+        await button("Preview remarks").click();
+        await expect(button("Apply remarks")).toBeEnabled();
+        await button("Close").click();
+        expect(writes.length).toBe(1);
+      }
       await button("Next week").click();
       await expect(currentDay).toHaveCount(0);
       await expect(button("Edit schedule 007 2025-02-10")).toBeVisible();
@@ -729,6 +741,74 @@ for (const admin of [true, false]) {
         await expect(times[i]).toHaveAttribute("data-shift", kind);
       const boxes = await Promise.all(times.map((time) => time.boundingBox()));
       expect(new Set(boxes.map((box) => box.y)).size).toBe(1);
+      const beforeRemarks = writes.length;
+      if (admin) await page.setViewportSize({ width: 320, height: 720 });
+      await button("Assign shift").click();
+      await field("Start date").fill("2025-02-05");
+      await field("End date").fill("2025-02-07");
+      await button("Select all").click();
+      await replace.check();
+      await button("Assign remark").click();
+      const remarkDialog = page.getByRole("dialog", {
+        name: "Assign remark",
+        exact: true,
+      });
+      const replaceRemarks = remarkDialog.getByRole("checkbox", {
+        name: "Replace existing remarks",
+      });
+      await expect(replaceRemarks).not.toBeChecked();
+      await expect(remarkDialog).toContainText(
+        "2 employees × 3 dates = 6 possible assignments",
+      );
+      await page
+        .getByRole("combobox", { name: "Remark", exact: true })
+        .selectOption("custom");
+      await field("Custom remark").fill("   ");
+      await expect(button("Preview remarks")).toBeDisabled();
+      await field("Custom remark").fill("Training");
+      await expect(button("Preview remarks")).toBeEnabled();
+      await page
+        .getByRole("combobox", { name: "Remark", exact: true })
+        .selectOption("RH");
+      await expect(remarkDialog).toContainText(
+        "4 to apply · 0 replacements · 2 skipped",
+      );
+      await replaceRemarks.check();
+      await expect(remarkDialog).toContainText(
+        "6 to apply · 2 replacements · 0 skipped",
+      );
+      await button("Preview remarks").click();
+      const reviewRemarks = page.getByRole("dialog", {
+        name: "Review remarks",
+      });
+      await expect(reviewRemarks).toContainText(
+        "6 to apply · 2 replacements · 0 skipped",
+      );
+      await expect(
+        reviewRemarks.getByRole("row").filter({ hasText: /SH/ }),
+      ).toContainText(/Replace\s*RH/);
+      await expect(button("Apply remarks")).toBeInViewport({ ratio: 1 });
+      expect(
+        await reviewRemarks
+          .locator(".modal-body")
+          .evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+      await button("Back").click();
+      await replaceRemarks.uncheck();
+      await button("Preview remarks").click();
+      await expect(reviewRemarks).toContainText(
+        "4 to apply · 0 replacements · 2 skipped",
+      );
+      expect(writes.length).toBe(beforeRemarks);
+      await button("Apply remarks").click();
+      await expect(page.getByText("4 remarks saved.")).toBeVisible();
+      expect(writes.length).toBe(beforeRemarks + 1);
+      expect(writes.at(-1).shifts).toHaveLength(4);
+      await page.reload();
+      await expect(cell(5)).toHaveAccessibleDescription(/Shift code 36.*SH/);
+      await expect(cell(6)).toHaveText("RD");
+      await expect(cell(7)).toHaveText("RH");
+      await page.setViewportSize({ width: 1440, height: 900 });
       await back.click();
       await expect(button("Import biometric logs")).toBeVisible();
       if (admin) {

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { planRemarks } from "./assign.mjs";
 import { database } from "./testDatabase.mjs";
 
 test("Existing cutoffs backfill employee records without changing the original review", async (t) => {
@@ -863,5 +864,62 @@ test("Shift names can repeat across codes while each client keeps distinct coded
     "",
     "35",
     "37",
+  ]);
+});
+
+test("Timekeepers persist bulk remarks atomically and cannot overwrite a stale schedule", async (t) => {
+  const { db, sql, login, rows } = await database(t);
+  await sql(
+    "insert into tipon_staff(email,is_admin) values ('admin@example.test',true),('staff@example.test',false)",
+  );
+  await login(1);
+  const [{ id }] = await rows("select id from tipon_clients limit 1");
+  await sql(
+    `insert into tipon_assignments values ('${id}','staff@example.test')`,
+  );
+  const [template] = await rows(
+    `insert into tipon_shift_templates(client_id,name,starts,ends,schedule_id) values ('${id}','Late','22:00','06:00','36') returning id`,
+  );
+  const write = (changes) =>
+    db.query("select tipon_write_roster($1,$2)", [id, JSON.stringify(changes)]);
+  const read = async () =>
+    (await rows(`select tipon_roster('${id}') as roster`))[0].roster;
+  const late = [
+    "001",
+    "2025-02-04",
+    "22:00",
+    "06:00",
+    "Packing",
+    "",
+    template.id,
+  ];
+  await write({
+    employees: [[null, ["001", "Alex", ""]]],
+    shifts: [[null, late]],
+  });
+  await login(2);
+  const source = await read();
+  const args = [
+    new Set(["001"]),
+    { from: "2025-02-03", to: "2025-02-04" },
+    [1, 2],
+  ];
+  const plan = planRemarks(source, "SH", ...args);
+  const changed = [...late];
+  changed[5] = "RD";
+  await write({ shifts: [[late, changed]] });
+  await assert.rejects(write(plan.changes), /Shift changed/);
+  assert.deepEqual((await read()).shifts, [changed]);
+  const refreshed = planRemarks(await read(), "SH", ...args);
+  await write(refreshed.changes);
+  assert.deepEqual((await read()).shifts, [
+    ["001", "2025-02-03", "", "", "", "SH"],
+    changed,
+  ]);
+  await write(planRemarks(await read(), "SH", ...args, true).changes);
+  assert.deepEqual((await read()).shifts[1], [
+    ...late.slice(0, 5),
+    "SH",
+    template.id,
   ]);
 });

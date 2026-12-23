@@ -14,6 +14,7 @@ import {
   Clock3,
   Plus,
   SlidersHorizontal,
+  MessageSquareText,
   X,
 } from "lucide-react";
 import {
@@ -22,7 +23,7 @@ import {
   useConfirmation,
 } from "../Confirmation.jsx";
 import { shiftName, shiftLabel, shiftHours } from "../shiftLabel.mjs";
-import { planShifts } from "./assign.mjs";
+import { planShifts, planRemarks } from "./assign.mjs";
 import { saveError } from "./saveError.mjs";
 
 const empty = { schedule_id: "", name: "", starts: "08:00", ends: "17:00" };
@@ -394,16 +395,6 @@ function toggle(set, value) {
 export function AssignShift({ workspace, range, busy, lock, onApplied }) {
   const list = workspace.roster.templates || [];
   const [open, show] = useState(false);
-  if (!list.length)
-    return (
-      <div className="text-sm text-slate-600">
-        <span>
-          {workspace.isAdmin
-            ? "Open Shifts to create your first reusable shift."
-            : "Ask an admin to add a shift in Shifts."}
-        </span>
-      </div>
-    );
   return (
     <Dialog.Root
       open={open}
@@ -413,15 +404,23 @@ export function AssignShift({ workspace, range, busy, lock, onApplied }) {
     >
       <Dialog.Trigger asChild>
         <button className="primary" disabled={busy}>
-          <CalendarPlus /> Assign shift
+          {list.length ? (
+            <>
+              <CalendarPlus /> Assign shift
+            </>
+          ) : (
+            <>
+              <MessageSquareText /> Assign remark
+            </>
+          )}
         </button>
       </Dialog.Trigger>
       {open && (
         <Assignment
           {...{ workspace, range, busy, lock, list }}
-          done={(dates, n, limited) => {
+          done={(dates, n, limited, kind) => {
             show(false);
-            onApplied(dates, n, limited);
+            onApplied(dates, n, limited, kind);
           }}
         />
       )}
@@ -520,7 +519,17 @@ function AssignmentSummary({ live, selected }) {
 function Assignment({ workspace, range, busy, lock, list, done }) {
   const { roster } = workspace;
   const optionsId = React.useId();
-  const [templateId, select] = useState(list[0].id),
+  const [remarks, setRemarks] = useState(!list.length);
+  const [preset, setPreset] = useState("RD");
+  const [custom, setCustom] = useState("");
+  const remark = preset === "custom" ? custom.trim() : preset;
+  function switchMode(next) {
+    if (next === remarks) return;
+    setRemarks(next);
+    overwrite(false);
+    include(false);
+  }
+  const [templateId, select] = useState(list[0]?.id),
     [people, choose] = useState(new Set()),
     [filter, search] = useState("");
   const [from, start] = useState(range.from),
@@ -550,30 +559,51 @@ function Assignment({ workspace, range, busy, lock, list, done }) {
     [
       ["Employee", (r) => r.name + " · " + r.id],
       ["Date", (r) => r.day, "date"],
-      ["Current", ({ old }) => currentShift(old) || old?.[5]],
+      [
+        "Current",
+        ({ old }) => [currentShift(old), old?.[5]].filter(Boolean).join(" · "),
+      ],
       ["Action", (r) => r.action],
     ],
     { scope: !!plan },
   );
   const live = React.useMemo(
     () =>
-      planShifts(
-        roster,
-        template,
-        people,
-        { from, to },
-        [...days],
-        replace,
-        includeRestDays,
-      ),
-    [roster, template, people, from, to, days, replace, includeRestDays],
+      remarks
+        ? planRemarks(roster, remark, people, { from, to }, [...days], replace)
+        : planShifts(
+            roster,
+            template,
+            people,
+            { from, to },
+            [...days],
+            replace,
+            includeRestDays,
+          ),
+    [
+      roster,
+      template,
+      people,
+      from,
+      to,
+      days,
+      replace,
+      includeRestDays,
+      remarks,
+      remark,
+    ],
   );
   async function apply() {
     lock(true);
     fail("");
     try {
       await workspace.assign(plan);
-      done(plan.display, plan.changes.shifts.length, plan.display.to !== to);
+      done(
+        plan.display,
+        plan.changes.shifts.length,
+        plan.display.to !== to,
+        remarks ? "remark" : "shift",
+      );
     } catch (e) {
       fail(saveError(e));
     } finally {
@@ -588,8 +618,14 @@ function Assignment({ workspace, range, busy, lock, list, done }) {
         onInteractOutside={(e) => e.preventDefault()}
       >
         <div className="line">
-          <DialogHeading icon={CalendarPlus}>
-            {plan ? "Review assignments" : "Assign shift"}
+          <DialogHeading icon={remarks ? MessageSquareText : CalendarPlus}>
+            {plan
+              ? remarks
+                ? "Review remarks"
+                : "Review assignments"
+              : remarks
+                ? "Assign remark"
+                : "Assign shift"}
           </DialogHeading>
           <Dialog.Close asChild>
             <button className="plain" aria-label="Close" disabled={busy}>
@@ -598,27 +634,101 @@ function Assignment({ workspace, range, busy, lock, list, done }) {
           </Dialog.Close>
         </div>
         <div className="modal-body" key={plan ? "preview" : "assignment"}>
-          <Dialog.Description>
+          <Dialog.Description className="wrap-anywhere">
             {workspace.client.name} ·{" "}
-            {plan
-              ? shiftLabel(template)
-              : "Choose a shift, work dates and employees."}
+            {remarks ? (
+              plan ? (
+                <>
+                  Apply <strong>{remark}</strong> and keep shift hours and
+                  codes.
+                </>
+              ) : (
+                "Add a remark with or without a shift. Hours and shift codes stay the same."
+              )
+            ) : plan ? (
+              shiftLabel(template)
+            ) : (
+              "Choose a shift, work dates and employees."
+            )}
           </Dialog.Description>
           {!plan ? (
             <div className="grid gap-4">
-              <label>
-                Shift
-                <select
-                  value={templateId}
-                  onChange={(e) => select(e.target.value)}
+              {list.length > 0 ? (
+                <div
+                  role="group"
+                  aria-label="Assignment type"
+                  className="assignment-kind"
                 >
-                  {list.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {shiftLabel(t)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  <button
+                    type="button"
+                    aria-pressed={!remarks}
+                    onClick={() => switchMode(false)}
+                  >
+                    <CalendarPlus aria-hidden="true" />
+                    Assign shift
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={remarks}
+                    onClick={() => switchMode(true)}
+                  >
+                    <MessageSquareText aria-hidden="true" />
+                    Assign remark
+                  </button>
+                </div>
+              ) : (
+                <small>
+                  {workspace.isAdmin
+                    ? "Open Shifts to create your first reusable shift."
+                    : "Ask an admin to add a shift in Shifts."}
+                </small>
+              )}
+              {remarks ? (
+                <>
+                  <label>
+                    Remark
+                    <select
+                      value={preset}
+                      onChange={(e) => {
+                        setPreset(e.target.value);
+                        overwrite(false);
+                      }}
+                    >
+                      <option value="RD">Rest day (RD)</option>
+                      <option value="SH">Special holiday (SH)</option>
+                      <option value="RH">Regular holiday (RH)</option>
+                      <option value="LEAVE">Leave</option>
+                      <option value="custom">Custom remark</option>
+                    </select>
+                  </label>
+                  {preset === "custom" && (
+                    <label>
+                      Custom remark
+                      <input
+                        type="text"
+                        required
+                        value={custom}
+                        onChange={(e) => setCustom(e.target.value)}
+                        placeholder="Enter a remark"
+                      />
+                    </label>
+                  )}
+                </>
+              ) : (
+                <label>
+                  Shift
+                  <select
+                    value={templateId}
+                    onChange={(e) => select(e.target.value)}
+                  >
+                    {list.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {shiftLabel(t)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <div className="grid gap-3 sm:grid-cols-2">
                 <DateField label="Start date" value={from} onChange={start} />
                 <DateField
@@ -716,32 +826,37 @@ function Assignment({ workspace, range, busy, lock, list, done }) {
                       />
                       <span>
                         <span id={optionsId + "-replace-label"}>
-                          Replace existing shifts
+                          {remarks
+                            ? "Replace existing remarks"
+                            : "Replace existing shifts"}
                         </span>
                         <small id={optionsId + "-replace"}>
-                          Overwrite shifts already assigned on the selected
-                          dates.
+                          {remarks
+                            ? "Overwrite other remarks on the selected dates. Matching remarks stay unchanged."
+                            : "Overwrite shifts already assigned on the selected dates."}
                         </small>
                       </span>
                     </label>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={includeRestDays}
-                        aria-labelledby={optionsId + "-rest-label"}
-                        aria-describedby={optionsId + "-rest"}
-                        onChange={(e) => include(e.target.checked)}
-                      />
-                      <span>
-                        <span id={optionsId + "-rest-label"}>
-                          Include rest days marked RD
+                    {!remarks && (
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={includeRestDays}
+                          aria-labelledby={optionsId + "-rest-label"}
+                          aria-describedby={optionsId + "-rest"}
+                          onChange={(e) => include(e.target.checked)}
+                        />
+                        <span>
+                          <span id={optionsId + "-rest-label"}>
+                            Include rest days marked RD
+                          </span>
+                          <small id={optionsId + "-rest"}>
+                            Keep the RD marker when assigning a shift. Skip
+                            dates with other remarks.
+                          </small>
                         </span>
-                        <small id={optionsId + "-rest"}>
-                          Keep the RD marker when assigning a shift. Skip dates
-                          with other remarks.
-                        </small>
-                      </span>
-                    </label>
+                      </label>
+                    )}
                   </div>
                 </fieldset>
               </div>
@@ -756,11 +871,17 @@ function Assignment({ workspace, range, busy, lock, list, done }) {
               </strong>
               {grid.chips}
               {grid.active && (
-                <p>Applying shifts includes all planned changes.</p>
+                <p>
+                  Applying {remarks ? "remarks" : "shifts"} includes all planned
+                  changes.
+                </p>
               )}
               <div className="sm:hidden">{grid.toolbar}</div>
               <div
-                className="mg-table assignment-preview mt-4 max-h-[42dvh]! overflow-auto"
+                className={
+                  "mg-table assignment-preview mt-4 max-h-[42dvh]! overflow-auto" +
+                  (remarks ? " remark-preview" : "")
+                }
                 role="region"
                 tabIndex={0}
                 aria-label="Assignment preview"
@@ -768,27 +889,34 @@ function Assignment({ workspace, range, busy, lock, list, done }) {
                 <table>
                   {grid.header}
                   <tbody>
-                    {grid.rows.map(({ id, day, name, old, action }) => (
-                      <tr key={id + day}>
-                        <td>
-                          {name}
-                          <em>{id}</em>
-                        </td>
-                        <td>{day}</td>
-                        <td>
-                          <span className="sm:hidden">Current · </span>
-                          {currentShift(old) || "—"}
-                          {old?.[5] && <em>{old[5]}</em>}
-                        </td>
-                        <td
-                          className={
-                            action === "Overlap" ? "text-red-700!" : ""
-                          }
-                        >
-                          {action}
-                        </td>
-                      </tr>
-                    ))}
+                    {grid.rows.map(
+                      ({ id, day, name, old, action, changed }) => (
+                        <tr key={id + day}>
+                          <td>
+                            {name}
+                            <em>{id}</em>
+                          </td>
+                          <td>{day}</td>
+                          <td>
+                            <span className="sm:hidden">Current · </span>
+                            {currentShift(old) || (remarks ? "No shift" : "—")}
+                            {remarks ? (
+                              <em>{old?.[5] || "No remark"}</em>
+                            ) : (
+                              old?.[5] && <em>{old[5]}</em>
+                            )}
+                          </td>
+                          <td
+                            className={
+                              action === "Overlap" ? "text-red-700!" : ""
+                            }
+                          >
+                            {action}
+                            {remarks && <em>{changed ? remark : old?.[5]}</em>}
+                          </td>
+                        </tr>
+                      ),
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -829,7 +957,7 @@ function Assignment({ workspace, range, busy, lock, list, done }) {
                 disabled={busy || plan.conflict || !plan.changes.shifts.length}
                 onClick={apply}
               >
-                {busy ? "Saving…" : "Apply shifts"}
+                {busy ? "Saving…" : remarks ? "Apply remarks" : "Apply shifts"}
               </button>
             </>
           ) : (
@@ -842,9 +970,11 @@ function Assignment({ workspace, range, busy, lock, list, done }) {
                 aria-live="polite"
               >
                 {live.error
-                  ? people.size
-                    ? "Check the selected dates and employees"
-                    : countLabel(live.dates.length, "matching date")
+                  ? remarks && !remark
+                    ? "Enter a remark"
+                    : people.size
+                      ? "Check the selected dates and employees"
+                      : countLabel(live.dates.length, "matching date")
                   : assignmentTotals(live)}
               </span>
               <Dialog.Close asChild>
@@ -857,7 +987,7 @@ function Assignment({ workspace, range, busy, lock, list, done }) {
                 onClick={() => preview(live)}
                 disabled={!!live.error}
               >
-                Preview assignments
+                {remarks ? "Preview remarks" : "Preview assignments"}
               </button>
             </>
           )}

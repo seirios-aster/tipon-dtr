@@ -99,7 +99,7 @@ test("A next-day arrival cannot complete an overnight shift, including after rep
   assert.equal(reopened.run.result.rows[0].paired, false);
 });
 
-import { planShifts } from "./assign.mjs";
+import { planShifts, planRemarks } from "./assign.mjs";
 test("Batch assignment previews skip existing shifts, protect remarks, and keep template hours independent", () => {
   const source = {
     ...roster,
@@ -355,4 +355,50 @@ test("Device matching uses Biometric No. and the original Member ID survives cut
     ]);
     assert.deepEqual(report[sheet][1].slice(0, 2), ["007", "00021"]);
   }
+});
+
+test("Bulk remarks preserve hours, departments and shift links and only replace when requested", () => {
+  const shifts = [
+    ["007", "2025-02-03", "22:00", "06:00", "Packing", "", "night"],
+    ["007", "2025-02-04", "15:00", "22:00", "Packing", "RD", "late"],
+    ["005", "2025-02-03", "", "", "", "SH"],
+    ["005", "2025-02-05", "10:00", "14:00", "", "Leave"],
+  ];
+  const source = { ...roster, shifts };
+  const before = structuredClone(source);
+  const args = [
+    new Set(["007", "005"]),
+    { from: "2025-02-02", to: "2025-02-05" },
+    [1, 2],
+  ];
+  const plan = planRemarks(source, " SH ", ...args);
+  assert.deepEqual(plan.dates, ["2025-02-03", "2025-02-04"]);
+  assert.deepEqual(plan.skipped, { existing: 0, remarks: 1, unchanged: 1 });
+  assert.deepEqual(plan.changes, {
+    people: roster.employees,
+    shifts: [
+      [
+        shifts[0],
+        ["007", "2025-02-03", "22:00", "06:00", "Packing", "SH", "night"],
+      ],
+      [null, ["005", "2025-02-04", "", "", "", "SH"]],
+    ],
+  });
+  assert.equal(plan.conflict, false);
+  assert.equal(planRemarks(plan.next, "SH", ...args).changes.shifts.length, 0);
+  const replace = planRemarks(plan.next, "SH", ...args, true);
+  assert.equal(replace.replacements, 1);
+  assert.deepEqual(replace.changes.shifts, [
+    [
+      shifts[1],
+      ["007", "2025-02-04", "15:00", "22:00", "Packing", "SH", "late"],
+    ],
+  ]);
+  assert.deepEqual(replace.next.shifts[3], shifts[3]);
+  assert.deepEqual(source, before);
+  assert.equal(planRemarks(source, "   ", ...args, true).changes, undefined);
+  assert.equal(
+    planRemarks(source, "Training", ...args).changes.shifts[0][1][5],
+    "Training",
+  );
 });
