@@ -146,3 +146,21 @@ for (const [width, height] of [
     ).toBe(true);
   });
 }
+
+test("Return to settings keeps the demo cutoff and leaves the review", async ({
+  page,
+}) => {
+  await page.goto("demo/");
+  await page.getByLabel("Client", { exact: true }).selectOption("Froneri");
+  await page.getByLabel("Cutoff", { exact: true }).selectOption("Weekly");
+  const firstDay = page.getByLabel("First day of cutoff");
+  await firstDay.fill("2025-02-03");
+  await page.getByRole("button", { name: "Try sample data" }).click();
+  await page.getByRole("menuitem", { name: /Scans and schedules/ }).click();
+  await page.getByRole("button", { name: "Import settings" }).click();
+  await page.getByRole("button", { name: "Return to settings" }).click();
+  await expect(firstDay).toHaveValue("2025-02-03");
+  await expect(
+    page.getByRole("button", { name: "Continue to review" }),
+  ).toBeDisabled();
+});

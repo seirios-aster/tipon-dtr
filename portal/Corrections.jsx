@@ -25,6 +25,27 @@ const when = new Intl.DateTimeFormat("en-PH", {
 const display = (m) => (m == null ? "—" : at(m));
 const pair = (x, y) => display(x) + " / " + display(y);
 
+function PunchComparison({ row, start, end, label = "Requested" }) {
+  return (
+    <div role="group" aria-label="Punch comparison" className="punch-compare">
+      <div className="text-slate-600">
+        <strong>Device</strong>
+        <span>
+          In · {row.recordedIn == null ? "Missing" : display(row.recordedIn)}
+        </span>
+        <span>
+          Out · {row.recordedOut == null ? "Missing" : display(row.recordedOut)}
+        </span>
+      </div>
+      <div className="bg-blue-50 text-blue-900">
+        <strong>{label}</strong>
+        <span>In · {display(start)}</span>
+        <span>Out · {display(end)}</span>
+      </div>
+    </div>
+  );
+}
+
 export function CorrectionHistory({ events }) {
   const grid = useGrid([...(events || [])].reverse(), [
     ["Biometric No.", (r) => r.employee_id],
@@ -103,6 +124,7 @@ function CorrectionForm({ row, data, onApply, close, disabled, permissions }) {
   const [error, fail] = useState("");
   const {
     register,
+    watch,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm({
@@ -160,12 +182,20 @@ function CorrectionForm({ row, data, onApply, close, disabled, permissions }) {
       </Dialog.Description>
       <div className="rounded-xl bg-blue-50 p-3 text-sm tabular-nums">
         <div>Scheduled shift · {row.schedule}</div>
-        <div>Device in / out · {pair(row.recordedIn, row.recordedOut)}</div>
-        {undo && (
-          <div>
-            Corrected · {row.rawIn} / {row.rawOut}
-          </div>
-        )}
+        <PunchComparison
+          row={row}
+          label={undo ? "Corrected" : request ? "Requested" : "Proposed"}
+          start={
+            undo
+              ? row.rawStart
+              : (row.recordedIn ?? minutes(watch("start"), watch("startDay")))
+          }
+          end={
+            undo
+              ? row.rawEnd
+              : (row.recordedOut ?? minutes(watch("end"), watch("endDay")))
+          }
+        />
         {row.scans && (
           <div className="mt-1 wrap-anywhere text-xs text-slate-600">
             {row.scans}
@@ -370,8 +400,12 @@ function Decision({ q, row, operation, onApply, disabled }) {
             {label} correction?
           </DialogHeading>
           <Dialog.Description className="wrap-anywhere">
-            {row.name} · {row.date} · {pair(q.in_min, q.out_min)}
+            {row.name} · Bio {row.id} · {row.date} · {row.schedule}
           </Dialog.Description>
+          <PunchComparison row={row} start={q.in_min} end={q.out_min} />
+          <div className="wrap-anywhere text-sm">
+            <strong>Reason</strong> · {q.reason}
+          </div>
           <p>
             {operation === "approve"
               ? "The DTR will use these times immediately. Overtime still needs separate approval."
@@ -504,19 +538,30 @@ export function Requests({
                   {q.kind} · {q.mine ? "You" : q.requester} ·{" "}
                   {when.format(new Date(q.created_at))}
                 </p>
-                {row && (
-                  <div>
-                    Bio {row.id} · Shift {row.schedule} · Device{" "}
-                    {pair(row.recordedIn, row.recordedOut)}
+                {row ? (
+                  <>
+                    <div>
+                      Bio {row.id} · Shift {row.schedule}
+                    </div>
+                    <PunchComparison
+                      row={row}
+                      start={q.in_min}
+                      end={q.out_min}
+                    />
+                    {row.scans && (
+                      <div className="mb-2 text-sm text-slate-600">
+                        Scans · {row.scans}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="my-2 font-semibold text-blue-800 tabular-nums">
+                    Requested {pair(q.in_min, q.out_min)}
                   </div>
                 )}
-                {row?.scans && (
-                  <div className="text-sm text-slate-600">{row.scans}</div>
-                )}
-                <div className="my-2 font-semibold text-blue-800 tabular-nums">
-                  Requested {pair(q.in_min, q.out_min)}
+                <div>
+                  <strong>Reason</strong> · {q.reason}
                 </div>
-                <div>{q.reason}</div>
                 {q.decided_at && (
                   <p>
                     {q.reviewer && q.reviewer + " · "}

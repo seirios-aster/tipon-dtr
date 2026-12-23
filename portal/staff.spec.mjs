@@ -353,6 +353,8 @@ for (const admin of [true, false]) {
         expect(saved.pay.rules.hours).toBe(8);
         await field("OT multiplier").fill("1.4");
         await expect.poll(() => saved.pay.rules.multiplier).toBe(1.4);
+        // The mock updates before the browser receives its save response.
+        await expect(page.getByText("Saved", { exact: true })).toBeVisible();
       }
       await page.reload();
       await expect(

@@ -2,11 +2,21 @@ import { useGrid } from "../Grid.jsx";
 import { saveError } from "./saveError.mjs";
 import { useConfirmation } from "../Confirmation.jsx";
 import React, { useState, useMemo } from "react";
-import { Download } from "lucide-react";
+import { Download, ArrowRight, CircleCheck, TriangleAlert } from "lucide-react";
 import { downloadBook } from "../excel.mjs";
-import { uploadBook, uploadRows } from "./uploads.mjs";
+import { uploadBook, uploadRows, missingShiftCode } from "./uploads.mjs";
 
-export function Uploads({ data, config, busy, onBusy, fillIds, blockFill }) {
+export function Uploads({
+  data,
+  config,
+  busy,
+  onBusy,
+  fillIds,
+  blockFill,
+  reviewDaily,
+  reviewHeld,
+  reviewRequests,
+}) {
   const [ask, confirmation] = useConfirmation();
   async function fill() {
     onBusy(true);
@@ -29,6 +39,13 @@ export function Uploads({ data, config, busy, onBusy, fillIds, blockFill }) {
     [error, fail] = useState("");
   const issues = rows.filter((row) => row.issue);
   const held = rows.filter(({ r }) => r.hold).length;
+  const codes = rows.filter(({ r }) => missingShiftCode(r));
+  const members = new Set(rows.filter((v) => !v.member).map((v) => v.r.id))
+    .size;
+  const outside = rows.filter(
+    ({ r }) => r.paired && (r.rawStart < 0 || r.rawStart >= 1440),
+  ).length;
+  const blocked = !rows.length || issues.length > 0;
   const grid = useGrid(
     filter && issues.length ? issues : rows,
     [
@@ -77,29 +94,103 @@ export function Uploads({ data, config, busy, onBusy, fillIds, blockFill }) {
   return (
     <div className="border-b border-slate-200 pb-6">
       {confirmation}
-      <h2>Schedule and timekeeping</h2>
+      <div className="line gap-3">
+        <h2>Schedule and timekeeping</h2>
+        <span
+          role="status"
+          className={"review-badge" + (blocked || held ? " caution" : "")}
+        >
+          {blocked || held ? <TriangleAlert /> : <CircleCheck />}
+          {blocked
+            ? "Export blocked"
+            : held
+              ? "Check held shifts"
+              : "Ready to export"}
+        </span>
+      </div>
       <p>
-        Both Excel files use the same {rows.length} rows. Times are matched or
-        corrected punches. Overtime decisions and pay stay in Tipon.
+        Both Excel files use the same {rows.length}{" "}
+        {rows.length === 1 ? "row" : "rows"}. Times are matched or corrected
+        punches. Overtime decisions and pay stay in Tipon.
       </p>
+      {!rows.length && <p>No rows to export.</p>}
+      {codes.length > 0 && (
+        <div className="report-check">
+          <div>
+            <strong>
+              {codes.length}{" "}
+              {codes.length === 1
+                ? "missing shift code"
+                : "missing shift codes"}
+            </strong>
+            <div>
+              {reviewDaily
+                ? "Review daily shifts before replacing this cutoff. Replacement archives corrections and clears OT decisions."
+                : "Ask an admin to check the shift codes for this saved cutoff."}
+            </div>
+          </div>
+          {reviewDaily && (
+            <button
+              className="quiet"
+              disabled={busy || blockFill}
+              onClick={() => reviewDaily(codes[0].r.id)}
+            >
+              Review daily shifts <ArrowRight />
+            </button>
+          )}
+        </div>
+      )}
+      {members > 0 && (
+        <div className="report-check">
+          <div>
+            <strong>
+              {members}{" "}
+              {members === 1
+                ? "employee needs a Member ID"
+                : "employees need Member IDs"}
+            </strong>
+            <div>
+              Check the client directory in Employees. An admin can fill
+              matching IDs for this cutoff.
+            </div>
+          </div>
+        </div>
+      )}
+      {outside > 0 && (
+        <div className="report-check">
+          <strong>
+            {outside} {outside === 1 ? "row has" : "rows have"} a time in
+            outside the work date. Check the shift and punch dates.
+          </strong>
+        </div>
+      )}
       {held > 0 && (
-        <p className="font-medium text-amber-900!">
-          {held} held {held === 1 ? "shift has" : "shifts have"} blank times.
-          Resolve missing punches before sending these files.
-        </p>
+        <div className="report-check">
+          <div>
+            <strong>
+              {held} held {held === 1 ? "shift" : "shifts"}
+            </strong>
+            <div>
+              Held shifts export with blank times. Check missing punches before
+              sending the files.
+            </div>
+          </div>
+          <button className="quiet" disabled={busy} onClick={reviewHeld}>
+            Review held shifts <ArrowRight />
+          </button>
+          {reviewRequests && (
+            <button className="quiet" disabled={busy} onClick={reviewRequests}>
+              Review corrections <ArrowRight />
+            </button>
+          )}
+        </div>
       )}
       {issues.length > 0 && (
-        <div className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+        <div className="mb-4 flex flex-wrap items-center gap-2">
           <strong>
             {issues.length} {issues.length === 1 ? "row needs" : "rows need"}{" "}
             attention before download.
           </strong>
-          <div>
-            Check Member IDs in Employees and shift codes in Schedules → Shifts.
-            If several shifts share the same hours, assign the correct shift. An
-            admin can fill missing IDs after setup. A time in must fall on the
-            work date.
-          </div>
           {fillIds &&
             issues.some((item) => item.issue.startsWith("Missing")) && (
               <button
@@ -122,6 +213,7 @@ export function Uploads({ data, config, busy, onBusy, fillIds, blockFill }) {
           <button
             className="mt-2"
             onClick={() => {
+              grid.clear();
               move(0);
               setFilter(!filter);
             }}
@@ -130,12 +222,12 @@ export function Uploads({ data, config, busy, onBusy, fillIds, blockFill }) {
           </button>
         </div>
       )}
-      <div className="flex flex-wrap gap-3">
+      <div className="mt-4 flex flex-wrap gap-3">
         {["SCHEDULE", "TIMEKEEPING"].map((kind, i) => (
           <button
             className="primary"
             key={kind}
-            disabled={busy || !!issues.length || !rows.length}
+            disabled={busy || blocked}
             onClick={() => download(kind)}
           >
             <Download />

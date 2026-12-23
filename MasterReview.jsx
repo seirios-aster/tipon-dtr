@@ -27,6 +27,7 @@ export function MasterReview({
   onRules,
   corrections,
   uploads: Uploads,
+  reportActions,
   fillIds,
   blockFill,
 }) {
@@ -402,7 +403,7 @@ export function MasterReview({
           )}
         </>
       )}
-      {!!missingCodes && (
+      {!!missingCodes && !reports && (
         <p className="rounded-lg bg-amber-50 p-3 text-amber-900!">
           {missingCodes}{" "}
           {missingCodes === 1 ? "workday needs" : "workdays need"} a shift code
@@ -415,6 +416,12 @@ export function MasterReview({
         <>
           {reports && Uploads && (
             <Uploads
+              reviewDaily={reportActions.daily}
+              reviewRequests={reportActions.requests}
+              reviewHeld={() => {
+                filter("Held shifts");
+                reportActions.held();
+              }}
               fillIds={fillIds}
               blockFill={blockFill}
               data={data}

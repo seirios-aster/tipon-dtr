@@ -658,6 +658,7 @@ function App({ workspace }) {
         setRun({
           config,
           result,
+          source: run?.daily,
           snapshot: { ...shifts, master: processingMaster },
         });
         window.scrollTo(0, 0);
@@ -957,9 +958,17 @@ function App({ workspace }) {
   }
   const step = dialog === "export" ? 3 : run ? 2 : 1;
   const onExport = () => open("export");
-  function back() {
+  function back(employee) {
     if (logs?.sample) setLogs(null);
-    setRun(null);
+    setRun(
+      workspace && employee != null
+        ? {
+            config: run.config,
+            daily: run.source ?? logs,
+            initialEmployee: employee,
+          }
+        : null,
+    );
     if (workspace?.period) {
       setValue("cutoff", "Custom");
       setValue("anchor", workspace.period.starts);
@@ -1225,6 +1234,7 @@ function App({ workspace }) {
             run?.daily ? (
               <workspace.DailyShifts
                 workspace={workspace}
+                initialEmployee={run.initialEmployee}
                 input={run.daily}
                 config={run.config}
                 busy={busy}
@@ -1712,7 +1722,7 @@ function App({ workspace }) {
             }
             cancel={dialog === "export" ? "Keep reviewing" : "Cancel"}
             action={dialog === "back" ? "Return to settings" : "Clear session"}
-            onConfirm={dialog === "back" ? back : clear}
+            onConfirm={dialog === "back" ? () => back() : clear}
           />
         )
       )}

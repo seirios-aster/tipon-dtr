@@ -229,12 +229,21 @@ test("Delegate correction rights, review a proposal and download both upload fil
     await btn("Process DTR").click();
     await btn("Request correction for 01 on " + day).click();
     await field("Time out").fill("18:00");
+    const comparison = page.getByRole("group", { name: "Punch comparison" });
+    await expect(comparison).toContainText("Out · Missing");
+    await expect(comparison).toContainText("Out · 18:00");
     await field("Reason").fill("Signed log verified");
     await btn("Submit request").click();
     await expect(
       page.getByText("Correction pending", { exact: true }),
     ).toBeVisible();
-    await nav("Corrections");
+    await nav("Reports");
+    await expect(btn("Review daily shifts")).toHaveCount(0);
+    await btn("Review held shifts").click();
+    await expect(field("Show")).toHaveValue("Held shifts");
+    await nav("Reports");
+    await btn("Review corrections").click();
+    await expect(comparison).toContainText("Out · Missing");
     await expect(page.getByText("Pending", { exact: true })).toBeVisible();
     await expect(btn("Approve request for 01 on " + day)).toHaveCount(0);
     await signOut();
@@ -395,13 +404,19 @@ test("Delegate correction rights, review a proposal and download both upload fil
     await expect(page.getByText(/Work dates ·/)).not.toBeVisible();
     await nav("Corrections");
     await btn("Approve request for 01 on " + day).click();
+    const decision = page.getByRole("dialog");
+    await expect(decision).toContainText("Out · Missing");
+    await expect(decision).toContainText("Out · 18:00");
+    await expect(decision).toContainText("Signed log verified");
     await btn("Approve request").click();
     await expect(page.getByText("Approved", { exact: true })).toBeVisible();
     await nav("Reports");
     await expect(btn("Schedule (.xlsx)")).toBeDisabled();
+    await expect(page.getByText("Export blocked")).toBeVisible();
     await btn("Fill missing IDs").click();
     await btn("Fill IDs").click();
     await expect(btn("Timekeeping (.xlsx)")).toBeEnabled();
+    await expect(page.getByText("Ready to export")).toBeVisible();
     await nav("Corrections");
     await page.reload();
     await expect(page.getByText("Approved", { exact: true })).toBeVisible();
@@ -450,12 +465,18 @@ test("Delegate correction rights, review a proposal and download both upload fil
       name: "shift.DAT",
       mimeType: "application/octet-stream",
       buffer: Buffer.from(
-        "  01\t2026-12-04 07:59:22\t1\t0\t1\t0\r\n  01\t2026-12-04 17:00:12\t1\t1\t1\t0\r\n01\t2026-12-05 08:45:00\t1\t0\t1\t0",
+        "  01\t2026-12-04 07:59:22\t1\t0\t1\t0\r\n  01\t2026-12-04 17:00:12\t1\t1\t1\t0\r\n002\t2026-12-04 07:59:20\t1\t0\t1\t0\r\n002\t2026-12-04 17:04:00\t1\t1\t1\t0\r\n01\t2026-12-05 08:45:00\t1\t0\t1\t0",
       ),
     });
     await btn("Review daily shifts").click();
     await page.setViewportSize({ width: 360, height: 780 });
-    await expect(btn("Apply all suggestions")).toBeVisible();
+    await page.getByText("Review 2 suggestions").click();
+    const preview = page.getByRole("region", {
+      name: "All suggested assignments",
+    });
+    await expect(preview).toContainText("River Sample");
+    await expect(preview).toContainText("Alex Sample");
+    await expect(btn("Apply 2 for 2 employees")).toBeVisible();
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -480,12 +501,16 @@ test("Delegate correction rights, review a proposal and download both upload fil
     await expect(
       page.locator('select[aria-label^="Shift code for"]'),
     ).toHaveCount(1);
-    await expect(btn("Apply all suggestions")).toHaveCount(0);
+    await expect(page.locator(".scope-preview")).toHaveCount(0);
     await field("Workdays").selectOption("Suggested shifts");
-    await btn("Apply visible suggestions").click();
+    await btn("Apply 1 visible for this employee only").click();
     await expect(btn("Show all days")).toBeVisible();
     await btn("Show all days").click();
-    await expect(btn("Apply all suggestions")).toHaveCount(0);
+    await page.getByText("Review 1 suggestion", { exact: true }).click();
+    await expect(preview).toContainText("River Sample");
+    await expect(preview).not.toContainText("Alex Sample");
+    await btn("Apply 1 for 1 employee").click();
+    await expect(page.locator(".scope-preview")).toHaveCount(0);
     await btn("Process DTR").click();
     await expect(
       page
@@ -501,9 +526,9 @@ test("Delegate correction rights, review a proposal and download both upload fil
       "Export Excel report",
     ])
       await expect(btn(name)).toBeDisabled();
-    await btn("Return to inputs").click();
-    await nav("DTR processing");
+    await expect(page.getByText("Export blocked")).toBeVisible();
     await btn("Review daily shifts").click();
+    await expect(picker).toContainText("Alex Sample");
     await field("Shift code for 01 on 2026-12-05").selectOption({
       label: "Day shift (8) · 12:00–21:00",
     });
@@ -511,6 +536,7 @@ test("Delegate correction rights, review a proposal and download both upload fil
     await btn("Process DTR").click();
     await btn("Replace and review").click();
     await nav("Reports");
+    await expect(page.getByText("Check held shifts")).toBeVisible();
     await expect(btn("Schedule (.xlsx)")).toBeEnabled();
     await page.reload();
     await expect(btn("Timekeeping (.xlsx)")).toBeEnabled();

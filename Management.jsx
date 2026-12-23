@@ -642,7 +642,7 @@ export function Management(props) {
       onConfirm: workspace.close,
     });
   }
-  function restart() {
+  function restart(employee) {
     if (busy || workspace?.locked) return;
     function reset() {
       notify("");
@@ -651,7 +651,10 @@ export function Management(props) {
       setPay("null");
       setOT(null);
       problem("");
-      resetReview();
+      if (employee != null) {
+        go("DTR processing");
+        resetReview(employee);
+      } else resetReview();
     }
     if (!data || (workspace && !dirty)) return reset();
     ask({
@@ -1031,7 +1034,7 @@ export function Management(props) {
                       ? "This cutoff’s assignments are locked during review. Changes to client shifts won’t affect this cutoff."
                       : "Inputs are locked during review. Return to inputs to make changes."}
                   </span>
-                  <button disabled={busy} onClick={restart}>
+                  <button disabled={busy} onClick={() => restart()}>
                     Return to inputs
                   </button>
                 </div>
@@ -1333,7 +1336,7 @@ export function Management(props) {
                     <button
                       className="plain link mb-3"
                       disabled={busy}
-                      onClick={restart}
+                      onClick={() => restart()}
                     >
                       <ArrowLeft />
                       Return to inputs
@@ -1412,7 +1415,7 @@ export function Management(props) {
                     <button
                       className="plain link"
                       disabled={busy || !!saving || workspace?.locked}
-                      onClick={restart}
+                      onClick={() => restart()}
                     >
                       <ArrowLeft />
                       Return to inputs
@@ -1436,6 +1439,20 @@ export function Management(props) {
                     decisions={decisions}
                     decide={chooseOT}
                     uploads={workspace?.Uploads}
+                    reportActions={{
+                      daily:
+                        !workspace?.locked &&
+                        !data.outage &&
+                        (run.source || logs?.clockLog)
+                          ? restart
+                          : null,
+                      held: () => go("DTR processing"),
+                      requests:
+                        openRequests.size &&
+                        links.some(([name]) => name === "Corrections")
+                          ? () => go("Corrections")
+                          : null,
+                    }}
                     fillIds={workspace?.fillIds}
                     blockFill={correctionDisabled}
                     corrections={

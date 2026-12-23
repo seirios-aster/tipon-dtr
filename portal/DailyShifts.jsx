@@ -1,16 +1,30 @@
 import { useGrid } from "../Grid.jsx";
 import { EmployeePicker } from "./EmployeePicker.jsx";
 import React, { useMemo, useState } from "react";
-import { ArrowRight, CalendarClock } from "lucide-react";
+import {
+  ArrowRight,
+  CalendarClock,
+  ChevronDown,
+  Users,
+  UserRound,
+} from "lucide-react";
 import { dailyPlan, shiftChanges } from "./daily.mjs";
 import { saveError } from "./saveError.mjs";
 import { statusFor } from "../master.mjs";
 import { missingShiftCode } from "./uploads.mjs";
 import { shiftLabel } from "../shiftLabel.mjs";
 
-export function DailyShifts({ workspace, input, config, busy, lock, onReady }) {
+export function DailyShifts({
+  workspace,
+  input,
+  config,
+  busy,
+  lock,
+  onReady,
+  initialEmployee,
+}) {
   const { roster } = workspace;
-  const [id, pick] = useState(""),
+  const [id, pick] = useState(initialEmployee || ""),
     [filter, choose] = useState("All days"),
     [page, move] = useState(0),
     [error, fail] = useState(""),
@@ -60,9 +74,9 @@ export function DailyShifts({ workspace, input, config, busy, lock, onReady }) {
   );
   const displayed = visible.slice(currentPage * size, (currentPage + 1) * size);
   const scoped = filter !== "All days" || grid.active;
-  const applicable = scoped
-    ? displayed.flatMap((d) => (d.suggestion ? [d.suggestion] : []))
-    : suggestions;
+  const personal = (scoped ? displayed : selected.days).flatMap((d) =>
+    d.suggestion ? [d.suggestion] : [],
+  );
   const unresolved = result.rows.filter(missingShiftCode).length;
   async function save(edits) {
     lock(true);
@@ -104,6 +118,35 @@ export function DailyShifts({ workspace, input, config, busy, lock, onReady }) {
           review the punches.
         </p>
       )}
+      <div
+        className="mb-4 flex flex-wrap items-center gap-2 text-sm"
+        role="status"
+      >
+        <span className={unresolved ? "review-badge caution" : "review-badge"}>
+          {unresolved
+            ? unresolved +
+              (unresolved === 1
+                ? " workday needs a code"
+                : " workdays need codes")
+            : "All shift codes assigned"}
+        </span>
+        {suggestions.length > 0 && (
+          <span className="text-slate-600">
+            {suggestions.length}{" "}
+            {suggestions.length === 1 ? "suggestion" : "suggestions"} across the
+            cutoff
+          </span>
+        )}
+      </div>
+      {!scoped && suggestions.length > 0 && (
+        <SuggestionPreview
+          suggestions={suggestions}
+          people={result.people}
+          grace={config.grace}
+          busy={busy}
+          save={save}
+        />
+      )}
       <div className="daily-filters">
         <EmployeePicker
           employees={employees}
@@ -121,7 +164,7 @@ export function DailyShifts({ workspace, input, config, busy, lock, onReady }) {
           Workdays
           <select
             aria-label="Workdays"
-            className="mt-1 block min-h-14 w-full min-w-0"
+            className="min-w-0"
             disabled={busy}
             value={filter}
             onChange={(e) => {
@@ -137,26 +180,18 @@ export function DailyShifts({ workspace, input, config, busy, lock, onReady }) {
           </select>
         </label>
       </div>
-      {applicable.length > 0 && (
-        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl bg-blue-50 p-4">
-          <div className="min-w-48 flex-1">
-            <strong>
-              {applicable.length}{" "}
-              {applicable.length === 1 ? "suggested shift" : "suggested shifts"}{" "}
-              {scoped ? "on this page" : "across all employees"}
-            </strong>
-            <div className="text-sm">
-              Only one shift fits each pair. Arrivals can be up to 2 hours early
-              or {config.grace} min late. Exits must be within 2 hours of shift
-              end. Apply suggestions to save them.
-            </div>
-          </div>
+      {personal.length > 0 && (
+        <div className="my-3 flex flex-wrap items-center justify-between gap-3">
+          <strong className="flex min-w-0 items-center gap-2 wrap-anywhere">
+            <UserRound className="shrink-0" /> {selected.name} · {selected.id}
+          </strong>
           <button
             disabled={busy}
             className="quiet"
-            onClick={() => save(applicable)}
+            onClick={() => save(personal)}
           >
-            {scoped ? "Apply visible suggestions" : "Apply all suggestions"}
+            Apply {personal.length}
+            {scoped ? " visible" : ""} for this employee only
           </button>
         </div>
       )}
@@ -293,5 +328,63 @@ export function DailyShifts({ workspace, input, config, busy, lock, onReady }) {
         </button>
       </div>
     </section>
+  );
+}
+
+function SuggestionPreview({ suggestions, people, grace, busy, save }) {
+  const [expanded, setExpanded] = useState(false);
+  const employeeCount = new Set(suggestions.map((s) => s.id)).size;
+  return (
+    <details
+      onToggle={(event) => setExpanded(event.currentTarget.open)}
+      className="scope-preview mb-5 rounded-xl bg-blue-50"
+    >
+      <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 p-4">
+        <span className="inline-flex items-center gap-2 font-semibold">
+          <Users />
+          All employees
+        </span>
+        <span className="inline-flex items-center gap-2 font-semibold text-blue-700">
+          Review {suggestions.length}{" "}
+          {suggestions.length === 1 ? "suggestion" : "suggestions"}{" "}
+          <ChevronDown />
+        </span>
+      </summary>
+      {expanded && (
+        <div className="px-4 pb-4">
+          <div className="mb-3 text-sm">
+            Only one shift fits each pair. Arrivals can be up to 2 hours early
+            or {grace} min late. Exits must be within 2 hours of shift end.
+          </div>
+          <div
+            role="region"
+            aria-label="All suggested assignments"
+            tabIndex={0}
+            className="max-h-64 overflow-auto rounded-lg bg-white px-3 text-sm divide-y divide-slate-200"
+          >
+            {suggestions.map(({ id, date, shift }) => (
+              <div
+                key={id + "@" + date}
+                className="grid items-center gap-1 py-3 wrap-anywhere sm:grid-cols-[1fr_7rem_1.4fr]"
+              >
+                <strong>
+                  {people.get(id)?.name} · {id}
+                </strong>
+                <span>{date}</span>
+                <span>{shiftLabel(shift)}</span>
+              </div>
+            ))}
+          </div>
+          <button
+            className="primary mt-3"
+            disabled={busy}
+            onClick={() => save(suggestions)}
+          >
+            Apply {suggestions.length} for {employeeCount}{" "}
+            {employeeCount === 1 ? "employee" : "employees"}
+          </button>
+        </div>
+      )}
+    </details>
   );
 }
