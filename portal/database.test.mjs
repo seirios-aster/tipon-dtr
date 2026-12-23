@@ -827,3 +827,41 @@ test("Only active admins can search verified non-staff accounts and enroll the s
   await login(1);
   await assert.rejects(rows(search), /Admin access/);
 });
+
+test("Shift names can repeat across codes while each client keeps distinct coded and uncoded choices", async (t) => {
+  const { db, rows, login, sql } = await database(t);
+  await sql(
+    "insert into tipon_staff(email,is_admin) values ('admin@example.test',true)",
+  );
+  await login(1);
+  await sql("insert into tipon_clients(name) values ('Second')");
+  const [a, b] = await rows("select id from tipon_clients order by name");
+  const insert = (client, name, code) =>
+    db.query(
+      "insert into tipon_shift_templates(client_id,name,starts,ends,schedule_id) values ($1,$2,'08:00','17:00',$3)",
+      [client.id, name, code],
+    );
+  await insert(a, "Day shift", "35");
+  await insert(a, "Day shift", "36");
+  await insert(a, "Day shift", null);
+  await insert(b, "Day shift", "35");
+  await insert(b, "Day shift", null);
+  await assert.rejects(insert(a, "Day shift", "35"), { code: "23505" });
+  await assert.rejects(insert(a, "Another name", "35"), { code: "23505" });
+  await assert.rejects(insert(a, "DAY SHIFT", null), { code: "23505" });
+  await assert.rejects(
+    sql(
+      "update tipon_shift_templates set schedule_id=null where schedule_id='36'",
+    ),
+    { code: "23505" },
+  );
+  await sql(
+    "update tipon_shift_templates set schedule_id='37' where schedule_id='36'",
+  );
+  const [{ roster }] = await rows("select tipon_roster('" + a.id + "') roster");
+  assert.deepEqual(roster.templates.map((s) => s.schedule_id || "").sort(), [
+    "",
+    "35",
+    "37",
+  ]);
+});

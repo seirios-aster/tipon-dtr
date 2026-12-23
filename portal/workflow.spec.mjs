@@ -237,7 +237,39 @@ test("Delegate correction rights, review a proposal and download both upload fil
     await field("Shift name").fill("Day shift");
     await field("Shift code").fill("7");
     await btn("Add shift").click();
-    await expect(page.getByText("Shift saved.")).toBeVisible();
+    await expect(
+      page.getByText("Day shift (7)", { exact: true }),
+    ).toBeVisible();
+    await field("Shift name").fill("Day shift");
+    await field("Shift code").fill("7");
+    await btn("Add shift").click();
+    await expect(page.getByRole("alert")).toContainText(
+      "Shift code 7 is already in use",
+    );
+    expect(errors.pop()).toContain("tipon_schedule_id_per_client");
+    await field("Shift code").fill("8");
+    await field("Shift start").fill("12:00");
+    await field("Shift end").fill("21:00");
+    await btn("Add shift").click();
+    await expect(
+      page.getByText("Day shift (8)", { exact: true }),
+    ).toBeVisible();
+    await btn("Edit Day shift (8)").click();
+    await expect(field("Shift code")).toHaveValue("8");
+    await btn("Cancel").click();
+    await btn("Remove Day shift (7)").click();
+    await expect(
+      page.getByRole("alertdialog", { name: "Remove Day shift (7)?" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByRole("tab", { name: "Assignments" }).click();
+    await btn("Assign shift").click();
+    const choices = page.getByRole("combobox", { name: "Shift", exact: true });
+    await expect(choices.locator("option")).toHaveText([
+      "Day shift (7) · 08:00–17:00",
+      "Day shift (8) · 12:00–21:00",
+    ]);
+    await page.keyboard.press("Escape");
     await btn("Back to clients").click();
     const savedCutoff = page.getByRole("button", {
       name: /2026-12-01.*Revision/,
@@ -267,7 +299,10 @@ test("Delegate correction rights, review a proposal and download both upload fil
     await page.unroute(loading);
     await nav("Schedules");
     await page.getByRole("tab", { name: "Shifts" }).click();
-    await expect(page.getByText("Shift code · 7")).toBeVisible();
+    for (const code of [7, 8])
+      await expect(
+        page.getByText("Day shift (" + code + ")", { exact: true }),
+      ).toBeVisible();
     await expect(page.getByText(/Work dates ·/)).not.toBeVisible();
     await nav("Corrections");
     await btn("Approve request for 01 on " + day).click();
@@ -380,7 +415,9 @@ test("Delegate correction rights, review a proposal and download both upload fil
     await btn("Return to inputs").click();
     await nav("DTR processing");
     await btn("Review daily shifts").click();
-    await field("Shift code for 01 on 2026-12-05").selectOption({ index: 1 });
+    await field("Shift code for 01 on 2026-12-05").selectOption({
+      label: "Day shift (8) · 12:00–21:00",
+    });
     await expect(page.getByText("Assignment saved.")).toBeVisible();
     await btn("Process DTR").click();
     await btn("Replace and review").click();
@@ -401,6 +438,10 @@ test("Delegate correction rights, review a proposal and download both upload fil
         btn(name).click(),
       ]);
       const book = await new Excel.Workbook().xlsx.readFile(await dl.path());
+      if (name === "Schedule (.xlsx)")
+        expect(book.worksheets[0].getColumn(4).values.slice(-2)).toEqual([
+          7, 8,
+        ]);
       expect(book.worksheets[0].getColumn(1).values.slice(2)).toEqual([
         9876, 9876, 123, 123,
       ]);

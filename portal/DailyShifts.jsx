@@ -6,16 +6,8 @@ import { dailyPlan, shiftChanges } from "./daily.mjs";
 import { saveError } from "./saveError.mjs";
 import { statusFor } from "../master.mjs";
 import { missingShiftCode } from "./uploads.mjs";
+import { shiftLabel } from "../shiftLabel.mjs";
 
-const label = (t) =>
-  (t.schedule_id || "No code") +
-  " · " +
-  t.name +
-  " · " +
-  t.starts +
-  "–" +
-  t.ends +
-  (t.ends < t.starts ? " +1" : "");
 export function DailyShifts({ workspace, input, config, busy, lock, onReady }) {
   const { roster } = workspace;
   const [id, pick] = useState(""),
@@ -235,7 +227,7 @@ export function DailyShifts({ workspace, input, config, busy, lock, onReady }) {
                 )}
                 {shifts.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {label(t)}
+                    {shiftLabel(t)}
                   </option>
                 ))}
               </select>
@@ -245,7 +237,7 @@ export function DailyShifts({ workspace, input, config, busy, lock, onReady }) {
                   className="plain link text-left max-w-full whitespace-normal wrap-anywhere"
                   onClick={() => save([suggestion])}
                 >
-                  Use suggested {label(suggestion.shift)}
+                  Use suggested {shiftLabel(suggestion.shift)}
                 </button>
               )}
             </div>

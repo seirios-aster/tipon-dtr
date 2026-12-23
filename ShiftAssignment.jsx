@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { DialogHeading, useConfirmation } from "./Confirmation.jsx";
+import { shiftLabel } from "./shiftLabel.mjs";
 import { shiftFields } from "./admin.mjs";
 
 const schema = z
@@ -142,8 +143,7 @@ export function ShiftAssignment({ row, roster, save, close, trigger }) {
                   <option value="none">No shift</option>
                   {shifts.map((t) => (
                     <option key={t.id} value={t.id}>
-                      {t.schedule_id ? t.schedule_id + " · " : ""}
-                      {t.name} · {t.starts}–{t.ends}
+                      {shiftLabel(t)}
                     </option>
                   ))}
                   <option value="custom">Custom hours</option>

@@ -485,7 +485,9 @@ for (const admin of [true, false]) {
         await button("Add shift").click();
         await expect(page.getByText("Shift saved.")).toBeVisible();
       } else await expect(button("Add shift")).toHaveCount(0);
-      await expect(page.getByText("Shift code · Not set")).toBeVisible();
+      await expect(
+        page.getByText("Early (No code)", { exact: true }),
+      ).toBeVisible();
       await assignments.click();
       await page.reload();
       await expect(button("Assign shift")).toBeVisible();
@@ -508,6 +510,9 @@ for (const admin of [true, false]) {
       expect(roster.shifts.length).toBe(4);
       await button("Edit schedule 007 2025-02-04").click();
       await expect(field("Shift")).toHaveValue("shift");
+      await expect(field("Shift").locator("option:checked")).toHaveText(
+        "Early (No code) · 08:00–17:00",
+      );
       await expect(field("Start")).toHaveAttribute("readonly", "");
       expect(
         await assignment.evaluate((el) => el.scrollWidth <= el.clientWidth),

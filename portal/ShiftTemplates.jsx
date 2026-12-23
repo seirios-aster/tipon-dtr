@@ -7,6 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { CalendarPlus, Clock3, Plus, X } from "lucide-react";
 import { DialogHeading, useConfirmation } from "../Confirmation.jsx";
+import { shiftName, shiftLabel, shiftHours } from "../shiftLabel.mjs";
 import { planShifts } from "./assign.mjs";
 import { saveError } from "./saveError.mjs";
 
@@ -29,12 +30,6 @@ const schema = z
     path: ["ends"],
     message: "Start and end must differ.",
   });
-const hours = (a, b) => a + " – " + b + (b < a ? " (+1 day)" : "");
-const describe = (t) =>
-  (t.schedule_id ? "Shift code " + t.schedule_id + " · " : "") +
-  t.name +
-  " · " +
-  hours(t.starts, t.ends);
 const empty = { schedule_id: "", name: "", starts: "08:00", ends: "17:00" };
 export function ScheduleTabs({ children, workspace, busy, lock }) {
   return (
@@ -72,6 +67,7 @@ function Templates({ workspace, busy, lock }) {
   const {
     register,
     handleSubmit,
+    setError,
     reset,
     watch,
     formState: { errors },
@@ -103,12 +99,21 @@ function Templates({ workspace, busy, lock }) {
           : "Shift removed. Existing assignments are unchanged.",
       );
     } catch (e) {
+      if (e.code === "23505" && values) {
+        const code = values.schedule_id;
+        setError(code ? "schedule_id" : "name", {
+          message: code
+            ? "Shift code " +
+              code +
+              " is already in use for this client. Enter a different code."
+            : "This client already has a shift with this name and no code. Add a shift code or change the name.",
+        });
+        return;
+      }
       fail(
         e.code === "23503"
           ? "This shift is assigned. Reassign employees before removing it."
-          : e.code === "23505"
-            ? "This client already has a shift with that name or shift code."
-            : saveError(e),
+          : saveError(e),
       );
     } finally {
       lock(false);
@@ -120,26 +125,21 @@ function Templates({ workspace, busy, lock }) {
         <Clock3 /> Shifts
       </h2>
       <p>
-        Reuse these shifts across {workspace.client.name}’s cutoffs. Enter the
-        numeric shift code from the receiving system for Excel exports. Edits
-        leave assigned hours and processed cutoffs unchanged.
+        Shifts can share a name. Each shift code must be unique for{" "}
+        {workspace.client.name}. Use the receiving system’s numeric codes for
+        Excel exports. Edits leave assigned hours and processed cutoffs
+        unchanged.
       </p>
       {list.length > 0 && shifts.toolbar}
       {shifts.chips}
       {shifts.rows.map((t) => (
         <div key={t.id} className="flex flex-wrap items-center gap-2 py-2">
           <div className="mr-auto min-w-0 wrap-anywhere">
-            <strong>
-              {t.name} · {hours(t.starts, t.ends)}
+            <strong className={t.schedule_id ? undefined : "text-amber-800"}>
+              {shiftName(t)}
             </strong>
-            <div
-              className={
-                t.schedule_id
-                  ? "text-sm text-blue-700"
-                  : "text-sm text-amber-800"
-              }
-            >
-              Shift code · {t.schedule_id || "Not set"}
+            <div className="text-sm text-slate-600">
+              {shiftHours(t.starts, t.ends)}
             </div>
           </div>
           {workspace.isAdmin && (
@@ -147,7 +147,7 @@ function Templates({ workspace, busy, lock }) {
               <button
                 className="quiet"
                 disabled={busy}
-                aria-label={"Edit " + t.name}
+                aria-label={"Edit " + shiftName(t)}
                 onClick={() => start(t)}
               >
                 Edit
@@ -155,10 +155,10 @@ function Templates({ workspace, busy, lock }) {
               <button
                 className="plain"
                 disabled={busy}
-                aria-label={"Remove " + t.name}
+                aria-label={"Remove " + shiftName(t)}
                 onClick={() =>
                   ask({
-                    title: "Remove " + t.name + "?",
+                    title: "Remove " + shiftName(t) + "?",
                     description: "Only unassigned shifts can be removed.",
                     action: "Remove shift",
                     onConfirm: () => persist(t, null),
@@ -307,6 +307,14 @@ function Assignment({ workspace, master, busy, lock, list, done }) {
   const [plan, preview] = useState(null),
     [error, fail] = useState("");
   const template = list.find((t) => t.id === templateId);
+  const byId = new Map(list.map((t) => [t.id, t]));
+  function currentShift(old) {
+    if (!old?.[2]) return "";
+    const previous = byId.get(old[6]);
+    if (previous && previous.starts === old[2] && previous.ends === old[3])
+      return shiftLabel(previous);
+    return shiftHours(old[2], old[3]);
+  }
   const visible = roster.employees.filter(([id, name, , memberId]) =>
     [id, name, memberId]
       .join(" ")
@@ -318,7 +326,7 @@ function Assignment({ workspace, master, busy, lock, list, done }) {
     [
       ["Employee", (r) => r.name + " · " + r.id],
       ["Date", (r) => r.day, "date"],
-      ["Current", ({ old }) => (old?.[2] ? hours(old[2], old[3]) : old?.[5])],
+      ["Current", ({ old }) => currentShift(old) || old?.[5]],
       ["Action", (r) => r.action],
     ],
     { scope: !!plan },
@@ -368,7 +376,7 @@ function Assignment({ workspace, master, busy, lock, list, done }) {
         <Dialog.Description>
           {workspace.client.name} ·{" "}
           {plan
-            ? describe(template)
+            ? shiftLabel(template)
             : "Choose a shift, work dates and employees."}
         </Dialog.Description>
         {!plan ? (
@@ -381,7 +389,7 @@ function Assignment({ workspace, master, busy, lock, list, done }) {
               >
                 {list.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {describe(t)}
+                    {shiftLabel(t)}
                   </option>
                 ))}
               </select>
@@ -516,7 +524,7 @@ function Assignment({ workspace, master, busy, lock, list, done }) {
                       <td>{day}</td>
                       <td>
                         <span className="sm:hidden">Current · </span>
-                        {old?.[2] ? hours(old[2], old[3]) : "—"}
+                        {currentShift(old) || "—"}
                         {old?.[5] && <em>{old[5]}</em>}
                       </td>
                       <td
