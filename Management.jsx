@@ -179,6 +179,65 @@ function Clients({
   );
 }
 
+function AssignmentCell({ row, today, locked, edit }) {
+  const { id, date, scheduled, schedule, scheduleId, remark } = row;
+  const rest = remark?.trim().toUpperCase() === "RD";
+  const kind =
+    row.a + row.span >= 1440
+      ? "Overnight"
+      : row.a < 720
+        ? "Morning"
+        : "Afternoon";
+  const note = rest ? "Rest day (RD)" : remark;
+  const details =
+    [
+      scheduled && kind,
+      scheduled && schedule,
+      scheduled && scheduleId && "Shift code " + scheduleId,
+      note,
+    ]
+      .filter(Boolean)
+      .join(" · ") || "Unassigned";
+  return (
+    <td className={today ? "today-cell" : undefined}>
+      <button
+        type="button"
+        className="assignment-cell"
+        aria-label={"Edit schedule " + id + " " + date}
+        aria-description={details}
+        title={details}
+        disabled={locked}
+        onClick={(event) => edit(id, date, event.currentTarget)}
+      >
+        {scheduled ? (
+          <>
+            <span className="mg-shift" data-shift={kind}>
+              {schedule}
+            </span>
+            {(scheduleId || remark) && (
+              <span className="shift-details">
+                {scheduleId && <span>Code {scheduleId}</span>}
+                {remark && (
+                  <span className={rest ? "rest-badge" : "shift-note"}>
+                    {remark}
+                  </span>
+                )}
+              </span>
+            )}
+          </>
+        ) : remark ? (
+          <span className={rest ? "rest-badge" : "shift-note"}>{remark}</span>
+        ) : (
+          <span className="shift-empty">
+            <Plus aria-hidden="true" />
+            Assign
+          </span>
+        )}
+      </button>
+    </td>
+  );
+}
+
 function Roster({ master, calendar, edit, locked, canPay, staff, view }) {
   const [query, search] = useState(""),
     [filter, choose] = useState("all"),
@@ -318,7 +377,7 @@ function Roster({ master, calendar, edit, locked, canPay, staff, view }) {
       {grid.chips}
       <div
         ref={scroller}
-        className={view ? "mg-table assignment-table" : "mg-table"}
+        className={calendar ? "mg-table assignment-table" : "mg-table"}
         role="region"
         aria-label={calendar ? "Shift calendar" : "Employee directory"}
         tabIndex={0}
@@ -356,25 +415,15 @@ function Roster({ master, calendar, edit, locked, canPay, staff, view }) {
                   </Person>
                 </td>
                 {calendar ? (
-                  days.map((d) => {
-                    const r = shifts.get(d);
-                    return (
-                      <td
-                        key={d}
-                        className={view?.today === d ? "today-cell" : undefined}
-                      >
-                        <button
-                          className={r.scheduled ? "mg-shift" : "plain"}
-                          aria-label={"Edit schedule " + id + " " + d}
-                          disabled={locked}
-                          onClick={(e) => edit(id, d, e.currentTarget)}
-                        >
-                          {r.scheduled ? r.schedule : r.remark || "Assign"}
-                        </button>
-                        {r.scheduled && r.remark && <em>{r.remark}</em>}
-                      </td>
-                    );
-                  })
+                  days.map((d) => (
+                    <AssignmentCell
+                      key={d}
+                      row={shifts.get(d)}
+                      today={view?.today === d}
+                      locked={locked}
+                      edit={edit}
+                    />
+                  ))
                 ) : (
                   <>
                     {staff && <td>{p.memberId || "—"}</td>}
@@ -429,9 +478,26 @@ function Roster({ master, calendar, edit, locked, canPay, staff, view }) {
         <p className="text-center p-3">No employees match these filters.</p>
       )}
       <div className="mg-caption">
-        {calendar
-          ? "Choose a day to edit that shift. +1 means the shift ends the next day."
-          : "Select an employee to edit their profile, rate and shifts."}
+        {calendar ? (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {["Morning", "Afternoon", "Overnight"].map((kind) => (
+              <span key={kind} className="shift-key" data-shift={kind}>
+                {kind}
+                {kind === "Overnight" && " (+1)"}
+              </span>
+            ))}
+            <span>
+              <span className="rest-badge">RD</span> Rest day
+            </span>
+            <span className="sm:ml-auto">
+              {locked
+                ? "Shifts are locked during review."
+                : "Choose a day to edit its shift."}
+            </span>
+          </div>
+        ) : (
+          "Select an employee to edit their profile, rate and shifts."
+        )}
       </div>
     </div>
   );

@@ -633,15 +633,31 @@ for (const admin of [true, false]) {
       await expect(
         options.getByRole("checkbox", { checked: true }),
       ).toHaveCount(0);
+      await expect(assignDialog).toContainText(
+        "2 employees × 7 dates = 14 possible assignments",
+      );
+      await button("Weekdays").click();
+      await expect(assignDialog).toContainText("Feb 3, 4, 5, 6, 7");
+      await expect(assignDialog).toContainText(
+        "9 to apply · 0 replacements · 1 skipped",
+      );
+      await replace.check();
+      await expect(assignDialog).toContainText(
+        "10 to apply · 1 replacement · 0 skipped",
+      );
+      await replace.uncheck();
+      await field("End date").fill("2025-02-14");
+      await assignDialog.getByText("3 more dates").click();
+      await expect(assignDialog.getByText("Feb 12, 13, 14")).toBeVisible();
       await field("End date").fill("2025-01-31");
-      await body.evaluate((el) => {
-        el.scrollTop = 0;
-      });
-      await previewButton.click();
-      await expect(assignDialog.getByRole("alert")).toBeInViewport({
-        ratio: 1,
-      });
+      await expect(previewButton).toBeDisabled();
+      await expect(assignDialog.getByRole("alert")).toContainText("End date");
       await field("End date").fill("2025-02-04");
+      await expect(assignDialog).toContainText(
+        "3 to apply · 0 replacements · 1 skipped",
+      );
+      await expect(assignDialog).toContainText("Skipping 1 existing shift");
+      await expect(previewButton).toBeInViewport({ ratio: 1 });
       await previewButton.click();
       await expect(
         page.getByText("3 to apply · 0 replacements · 1 skipped"),
@@ -684,6 +700,35 @@ for (const admin of [true, false]) {
       ]);
       expect(writes.at(-1).employees).toBeUndefined();
       expect(saved.attendance.schedules.length).toBe(1);
+      roster.templates.push({
+        id: "late",
+        name: "Late",
+        schedule_id: "36",
+        starts: "14:00",
+        ends: "22:00",
+      });
+      roster.shifts.push(
+        ["007", "2025-02-05", "14:00", "22:00", "", "SH", "late"],
+        ["007", "2025-02-06", "", "", "", "RD"],
+      );
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.reload();
+      const cell = (day) => button("Edit schedule 007 2025-02-0" + day);
+      await expect(cell(5)).toHaveAccessibleDescription(
+        /Afternoon.*Shift code 36.*SH/,
+      );
+      await expect(cell(5).locator(".shift-details")).toContainText("Code 36");
+      await expect(cell(5).locator(".shift-note")).toHaveText("SH");
+      await expect(cell(6).locator(".rest-badge")).toHaveText("RD");
+      await expect(cell(7).locator(".shift-empty")).toHaveCSS(
+        "border-top-style",
+        "dashed",
+      );
+      const times = [3, 4, 5].map((day) => cell(day).locator(".mg-shift"));
+      for (const [i, kind] of ["Morning", "Overnight", "Afternoon"].entries())
+        await expect(times[i]).toHaveAttribute("data-shift", kind);
+      const boxes = await Promise.all(times.map((time) => time.boundingBox()));
+      expect(new Set(boxes.map((box) => box.y)).size).toBe(1);
       await back.click();
       await expect(button("Import biometric logs")).toBeVisible();
       if (admin) {

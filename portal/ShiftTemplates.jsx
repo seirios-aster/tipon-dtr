@@ -428,6 +428,95 @@ export function AssignShift({ workspace, range, busy, lock, onApplied }) {
     </Dialog.Root>
   );
 }
+const monthLabel = new Intl.DateTimeFormat("en-PH", {
+  month: "short",
+  timeZone: "Asia/Manila",
+});
+function matchingDates(dates, showYear) {
+  return dates
+    .map((day, i) => {
+      const number = Number(day.slice(-2));
+      if (day.slice(0, 7) === dates[i - 1]?.slice(0, 7)) return ", " + number;
+      const month = monthLabel.format(new Date(day));
+      const year = showYear ? " " + day.slice(0, 4) + " ·" : "";
+      return (i ? " / " : "") + month + year + " " + number;
+    })
+    .join("");
+}
+
+function countLabel(n, label) {
+  return n + " " + label + (n === 1 ? "" : "s");
+}
+
+function assignmentTotals(plan) {
+  if (plan.conflict) return "Overlap detected · Review before applying";
+  return (
+    plan.changes.shifts.length +
+    " to apply · " +
+    countLabel(plan.replacements, "replacement") +
+    " · " +
+    (plan.preview.length - plan.changes.shifts.length) +
+    " skipped"
+  );
+}
+
+function AssignmentSummary({ live, selected }) {
+  const { dates, error, skipped } = live;
+  const showYear = dates[0]?.slice(0, 4) !== dates.at(-1)?.slice(0, 4);
+  const reasons =
+    skipped &&
+    [
+      skipped.existing && countLabel(skipped.existing, "existing shift"),
+      skipped.remarks && countLabel(skipped.remarks, "protected remark"),
+      skipped.unchanged && skipped.unchanged + " unchanged",
+    ].filter(Boolean);
+  return (
+    <div
+      className="flex gap-3 rounded-xl border border-blue-100 bg-blue-50/60 p-3 text-sm text-slate-700"
+      aria-live="polite"
+      aria-atomic="true"
+    >
+      <CalendarDays
+        className="mt-0.5 shrink-0 text-blue-700"
+        size={18}
+        aria-hidden="true"
+      />
+      <div className="grid min-w-0 gap-1">
+        <strong className="text-blue-900">
+          {countLabel(dates.length, "matching date")}
+        </strong>
+        {dates.length > 0 && (
+          <span>{matchingDates(dates.slice(0, 7), showYear)}</span>
+        )}
+        {dates.length > 7 && (
+          <details>
+            <summary className="cursor-pointer font-medium text-blue-700">
+              {countLabel(dates.length - 7, "more date")}
+            </summary>
+            <div tabIndex={0} className="mt-1 max-h-28 overflow-auto">
+              {matchingDates(dates.slice(7), showYear)}
+            </div>
+          </details>
+        )}
+        {error ? (
+          <span role={!dates.length || selected ? "alert" : undefined}>
+            {error}
+          </span>
+        ) : (
+          <>
+            <span>
+              {countLabel(live.changes.people.length, "employee")} ×{" "}
+              {countLabel(dates.length, "date")} ={" "}
+              {countLabel(live.preview.length, "possible assignment")}
+            </span>
+            {reasons.length > 0 && <span>Skipping {reasons.join(" · ")}</span>}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function Assignment({ workspace, range, busy, lock, list, done }) {
   const { roster } = workspace;
   const optionsId = React.useId();
@@ -466,19 +555,19 @@ function Assignment({ workspace, range, busy, lock, list, done }) {
     ],
     { scope: !!plan },
   );
-  function check() {
-    const next = planShifts(
-      roster,
-      template,
-      people,
-      { from, to },
-      [...days],
-      replace,
-      includeRestDays,
-    );
-    fail(next.error || "");
-    if (!next.error) preview(next);
-  }
+  const live = React.useMemo(
+    () =>
+      planShifts(
+        roster,
+        template,
+        people,
+        { from, to },
+        [...days],
+        replace,
+        includeRestDays,
+      ),
+    [roster, template, people, from, to, days, replace, includeRestDays],
+  );
   async function apply() {
     lock(true);
     fail("");
@@ -561,6 +650,7 @@ function Assignment({ workspace, range, busy, lock, list, done }) {
                   Weekdays
                 </button>
               </div>
+              <AssignmentSummary live={live} selected={people.size > 0} />
               <div className="flex flex-wrap items-end gap-2">
                 <label className="flex-1 basis-52">
                   Employees · {people.size} selected
@@ -658,10 +748,11 @@ function Assignment({ workspace, range, busy, lock, list, done }) {
             </div>
           ) : (
             <>
-              <strong role="status">
-                {plan.changes.shifts.length} to apply · {plan.replacements}{" "}
-                replacements ·{" "}
-                {plan.preview.length - plan.changes.shifts.length} skipped
+              <strong
+                role="status"
+                className={plan.conflict ? "text-amber-800!" : undefined}
+              >
+                {assignmentTotals(plan)}
               </strong>
               {grid.chips}
               {grid.active && (
@@ -743,6 +834,19 @@ function Assignment({ workspace, range, busy, lock, list, done }) {
             </>
           ) : (
             <>
+              <span
+                className={
+                  "mr-auto basis-full text-sm font-semibold sm:flex-1 " +
+                  (live.conflict ? "text-amber-800" : "text-blue-900")
+                }
+                aria-live="polite"
+              >
+                {live.error
+                  ? people.size
+                    ? "Check the selected dates and employees"
+                    : countLabel(live.dates.length, "matching date")
+                  : assignmentTotals(live)}
+              </span>
               <Dialog.Close asChild>
                 <button type="button" disabled={busy}>
                   Cancel
@@ -750,8 +854,8 @@ function Assignment({ workspace, range, busy, lock, list, done }) {
               </Dialog.Close>
               <button
                 className="primary"
-                onClick={check}
-                disabled={!people.size || !days.size || !from || !to}
+                onClick={() => preview(live)}
+                disabled={!!live.error}
               >
                 Preview assignments
               </button>

@@ -1437,13 +1437,106 @@ tr:last-child td {
   margin-bottom: 16px;
   justify-content: space-between;
 }
-.mg-shift {
-  font-size: 12px;
+[data-shift="Morning"] {
+  --shift-bg: #edf5ff;
+  --shift-line: #c7dcff;
+  --shift-fg: #124fa6;
+}
+[data-shift="Afternoon"] {
+  --shift-bg: #fff6df;
+  --shift-line: #f5dc9f;
+  --shift-fg: #8a4b04;
+}
+[data-shift="Overnight"] {
+  --shift-bg: #f3efff;
+  --shift-line: #dbccff;
+  --shift-fg: #6136ad;
+}
+.shift-key {
+  @apply inline-flex items-center gap-1.5;
+}
+.shift-key::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--shift-fg);
+}
+.assignment-table td:not(:first-child) {
+  vertical-align: top;
+}
+.assignment-table .assignment-cell {
+  @apply grid w-full justify-items-center items-center gap-1;
+  grid-template-rows: minmax(34px, auto);
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 104px;
   min-height: 34px;
-  padding: 0 10px;
+  padding: 0;
+  border: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  background: transparent;
+}
+.assignment-table .assignment-cell:hover:not(:disabled) {
+  background: transparent;
+}
+.mg-shift,
+.shift-empty {
+  @apply inline-flex items-center justify-center gap-1 w-full;
+  min-height: 34px;
+  font-weight: 600;
+  background: var(--shift-bg);
+  color: var(--shift-fg);
+  border: 1px solid var(--shift-line);
+  border-radius: 9px;
+  white-space: nowrap;
+}
+.shift-empty {
+  color: #536780;
+  border: 1px dashed #b7c8df;
+}
+.shift-empty svg {
+  width: 15px;
+  height: 15px;
+}
+.assignment-cell:not(:disabled):hover
+  :is(.mg-shift, .shift-empty, .rest-badge, .shift-note) {
+  border-color: currentColor;
+}
+.assignment-cell:not(:disabled):hover .shift-empty {
+  color: var(--blue);
   background: #eff6ff;
-  color: #0c50b2;
-  border: 1px solid #d0e3ff;
+}
+.shift-details {
+  @apply flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.shift-details,
+.assignment-cell > :is(.shift-note, .rest-badge) {
+  /* A long remark must wrap inside its date column. */
+  max-width: 120px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.rest-badge,
+.shift-note {
+  display: inline-block;
+  border: 1px solid #dfe6ef;
+  border-radius: 7px;
+  font-weight: 600;
+  line-height: 1.35;
+  padding: 2px 7px;
+  color: #44536a;
+  background: #f1f4f8;
+}
+.shift-note {
+  background: #fff;
+  color: #445675;
+}
+.assignment-cell > :is(.rest-badge, .shift-note) {
+  padding: 4px 10px;
 }
 .mg-empty {
   padding: 52px 24px;
@@ -2469,14 +2562,8 @@ th:has(.column-filter[data-active="true"]) {
 .assignment-table .today-cell {
   background: #f1f6ff;
 }
-.assignment-table .today-cell .mg-shift {
-  background: #dfecff;
-}
 .assignment-table :is(td, th):not(:first-child) {
-  padding-inline: 10px;
-}
-.assignment-table td button {
-  width: 100%;
+  padding-inline: 7px;
 }
 .assignment-table .mg-person {
   overflow-wrap: anywhere;
@@ -2506,10 +2593,6 @@ th:has(.column-filter[data-active="true"]) {
   }
   .assignment-table :is(td, th):not(:first-child) {
     padding-inline: 5px;
-  }
-  .assignment-table .mg-shift {
-    white-space: normal;
-    padding: 4px;
   }
 }
 .date-field input[type="date"] {

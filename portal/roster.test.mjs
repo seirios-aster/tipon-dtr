@@ -119,6 +119,17 @@ test("Batch assignment previews skip existing shifts, protect remarks, and keep 
     [1, 2],
   ];
   const first = planShifts(...args, false);
+  assert.deepEqual(first.dates, ["2025-02-03", "2025-02-04"]);
+  assert.deepEqual(first.skipped, { existing: 1, remarks: 1, unchanged: 0 });
+  const restIncluded = planShifts(...args, false, true);
+  assert.deepEqual(restIncluded.skipped, {
+    existing: 1,
+    remarks: 0,
+    unchanged: 0,
+  });
+  assert.equal(restIncluded.changes.shifts.length, 3);
+  const repeat = planShifts(restIncluded.next, ...args.slice(1), false, true);
+  assert.deepEqual(repeat.skipped, { existing: 1, remarks: 0, unchanged: 3 });
   assert.equal(first.preview.length, 4);
   assert.equal(first.changes.shifts.length, 2);
   assert.equal(first.replacements, 0);
@@ -132,6 +143,22 @@ test("Batch assignment previews skip existing shifts, protect remarks, and keep 
   template.starts = "23:00";
   assert.equal(second.next.shifts.find((s) => s[0] === "007")[2], "22:00");
   assert.equal(source.shifts.length, 2);
+});
+test("Assignment dates are available before selecting employees and invalid selections have no changes", () => {
+  const range = { from: "2025-02-02", to: "2025-02-04" };
+  const empty = planShifts(roster, {}, new Set(), range, [1, 2]);
+  assert.deepEqual(empty.dates, ["2025-02-03", "2025-02-04"]);
+  assert.ok(empty.error);
+  for (const [dates, weekdays] of [
+    [range, [5]],
+    [{ ...range, to: "2025-01-31" }, [1]],
+    [{ ...range, to: "" }, [2]],
+  ]) {
+    const invalid = planShifts(roster, {}, new Set(["007"]), dates, weekdays);
+    assert.deepEqual(invalid.dates, []);
+    assert.ok(invalid.error);
+    assert.equal(invalid.changes, undefined);
+  }
 });
 test("Batch preview blocks overnight conflicts on either side of the assignment", () => {
   const source = {

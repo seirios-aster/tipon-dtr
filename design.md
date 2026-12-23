@@ -37,6 +37,12 @@ Check desktop and 320 px layouts, long labels, keyboard focus, cancellation, err
 
 Use the shared Tailwind-styled calendar for date fields and ranges. Keep direct keyboard entry available. Use Philippine time for today, begin weeks on Monday and mark today with a label and a visible highlight. Keep calendar navigation independent of the DTR cutoff.
 
+## Assignments
+
+- Keep times aligned at the top of each row. Place the shift code and any remarks such as SH below the hours. Show RD in a neutral badge and use a dashed **+ Assign** button for empty days.
+- Use blue for starts before noon and amber for later starts. Use purple and +1 whenever a shift ends the following day. Keep the color key visible below the calendar.
+- In **Assign shift**, show matching dates, the employee count and reasons for skipping dates. Keep the totals beside the pinned actions. Use the same plan for the live summary and preview. Write changes only on **Apply shifts**.
+
 ## Motion
 
 - Use the shared 800 ms slide for tab indicators and navigation highlights. Match the active tab’s width. Keep keyboard focus visible with a separate text underline.

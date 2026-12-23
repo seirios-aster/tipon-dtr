@@ -16,16 +16,38 @@ export function planShifts(
   const span = newDates(range);
   const dates = span.filter((day) => weekdays.includes(weekday(day)));
   const people = roster.employees.filter(([id]) => selected.has(id));
-  if (!people.length || !dates.length)
-    return { error: "Select employees and at least one matching work date." };
+  if (!span.length)
+    return {
+      dates,
+      error:
+        !range?.from || !range.to
+          ? "Choose a start and end date."
+          : range.to < range.from
+            ? "End date must be on or after the start date."
+            : "Choose a shorter date range.",
+    };
+  if (!dates.length)
+    return {
+      dates,
+      error: "Choose a weekday that falls within this date range.",
+    };
+  if (!people.length)
+    return {
+      dates,
+      error: "Select employees to see how many shifts will be assigned.",
+    };
   if (dates.length * people.length > calendarLimit)
-    return { error: "Select fewer dates or employees for this assignment." };
+    return {
+      dates,
+      error: "Select fewer dates or employees for this assignment.",
+    };
   const calendar = new Map(
     roster.shifts.map((row) => [key(row[0], row[1]), row]),
   );
   const preview = [],
     shifts = [];
   let replacements = 0;
+  const skipped = { existing: 0, unchanged: 0, remarks: 0 };
   for (const [id, name] of people) {
     for (const day of dates) {
       const old = calendar.get(key(id, day));
@@ -57,7 +79,9 @@ export function planShifts(
         if (action === "Replace") replacements++;
         shifts.push([old ?? null, row]);
         calendar.set(key(id, day), row);
-      }
+      } else if (action === "Keep shift") skipped.existing++;
+      else if (action === "Keep remark") skipped.remarks++;
+      else skipped.unchanged++;
       preview.push({ id, name, day, old, action, changed });
     }
   }
@@ -81,6 +105,8 @@ export function planShifts(
     span.length > maxDays ? { from: span[0], to: span[maxDays - 1] } : range;
   return {
     display,
+    dates,
+    skipped,
     preview,
     replacements,
     conflict,
