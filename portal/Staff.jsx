@@ -1263,10 +1263,12 @@ export function Staff({ App }) {
         );
         setWork((w) => {
           if (!w) return w;
-          const templates = (w.roster.templates || []).filter(
-            (t) => t.id !== row.id,
-          );
-          if (values) templates.push(row);
+          const current = w.roster.templates || [];
+          const templates = !values
+            ? current.filter((t) => t.id !== row.id)
+            : old
+              ? current.map((t) => (t.id === row.id ? row : t))
+              : [...current, row];
           return { ...w, roster: { ...w.roster, templates } };
         });
       },

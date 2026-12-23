@@ -644,3 +644,92 @@
     padding-inline: 3px;
   }
 }
+
+.shift-directory {
+  container-type: inline-size;
+  margin-top: 18px;
+}
+.shift-scroll {
+  overflow: auto;
+  max-height: min(60dvh, 640px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.shift-scroll th {
+  z-index: 1;
+  padding-block: 7px;
+}
+.shift-scroll td {
+  padding-block: 9px;
+  font-size: 14px;
+}
+.shift-scroll th:first-child {
+  width: 31%;
+}
+.shift-scroll th:nth-child(5) {
+  text-align: right;
+  padding-right: 22px;
+}
+.shift-scroll .column-buttons {
+  justify-content: flex-start;
+}
+.shift-scroll td button {
+  min-height: 34px;
+}
+.shift-time-label {
+  display: none;
+}
+@container (max-width: 720px) {
+  .shift-scroll table,
+  .shift-scroll thead,
+  .shift-scroll tbody {
+    display: block;
+  }
+  .shift-scroll tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+  }
+  .shift-scroll th,
+  .shift-scroll th:first-child {
+    position: static;
+    width: auto;
+    padding: 4px 6px;
+  }
+  .shift-scroll th:nth-child(5) {
+    display: none;
+  }
+  .shift-scroll .column-buttons {
+    gap: 0;
+  }
+  .shift-scroll .column-buttons button {
+    padding-inline: 3px;
+    gap: 2px;
+    font-size: 11px;
+  }
+  .shift-scroll tbody tr {
+    align-items: baseline;
+    padding: 8px 4px;
+  }
+  .shift-scroll tbody tr + tr {
+    border-top: 1px solid var(--line);
+  }
+  .shift-scroll td {
+    padding: 5px 7px;
+    border: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .shift-scroll td:nth-child(5) {
+    grid-column: 1/-1;
+  }
+  .shift-scroll td:nth-child(5) button {
+    min-height: 40px;
+  }
+  .shift-time-label {
+    display: inline;
+    color: #536987;
+    font-size: 12px;
+  }
+}

@@ -1921,13 +1921,7 @@ form button.primary,
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--field-gap);
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: #f8fafd;
-  margin-top: 20px;
 }
-.shift-form h3,
 .shift-form > :not(label) {
   grid-column: 1/-1;
   margin: 0;
@@ -2017,8 +2011,7 @@ form button.primary,
   .shift-form {
     grid-template-columns: minmax(0, 1fr);
   }
-  .employee-editor .shift-days fieldset,
-  .shift-form {
+  .employee-editor .shift-days fieldset {
     padding: 12px;
   }
   .modal .dialog-actions button {

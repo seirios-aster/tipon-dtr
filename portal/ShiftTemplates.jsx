@@ -50,9 +50,10 @@ function Templates({ workspace, busy, lock }) {
     register,
     handleSubmit,
     setError,
+    setFocus,
     reset,
     watch,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm({ defaultValues: empty, resolver: zodResolver(schema) });
   const list = workspace.roster.templates || [];
   const shifts = useGrid(list, [
@@ -60,10 +61,32 @@ function Templates({ workspace, busy, lock }) {
     ["Shift code", (r) => r.schedule_id],
     ["Start", (r) => r.starts, "time"],
     ["End", (r) => r.ends, "time"],
+    ...(workspace.isAdmin ? [["Actions"]] : []),
   ]);
-  function start(row) {
+  const [showEditor, show] = useState(false);
+  const trigger = React.useRef(null);
+  function closeEditor() {
+    if (busy) return;
+    const close = () => {
+      show(false);
+      edit(null);
+      fail("");
+    };
+    if (!isDirty) return close();
+    ask({
+      title: "Discard shift changes?",
+      description: "Your unsaved shift details will be lost.",
+      cancel: "Keep editing",
+      action: "Discard changes",
+      onConfirm: close,
+    });
+  }
+  function start(row, button) {
+    trigger.current = button;
+    show(true);
     reset({ ...empty, ...row, schedule_id: row?.schedule_id || "" });
     edit(row);
+
     fail("");
     note("");
   }
@@ -73,6 +96,7 @@ function Templates({ workspace, busy, lock }) {
     note("");
     try {
       await workspace.template(old, values);
+      show(false);
       reset(empty);
       edit(null);
       note(
@@ -108,134 +132,222 @@ function Templates({ workspace, busy, lock }) {
           <Clock3 /> Shifts
         </h2>
         {workspace.isAdmin && (
-          <ShiftImport
-            {...{ workspace, busy, lock }}
-            done={(n) => {
-              fail("");
-              note(n === 1 ? "1 shift imported." : n + " shifts imported.");
-            }}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <ShiftImport
+              {...{ workspace, busy, lock }}
+              done={(n) => {
+                fail("");
+                note(n === 1 ? "1 shift imported." : n + " shifts imported.");
+              }}
+            />
+            <button
+              disabled={busy}
+              className="primary"
+              onClick={(e) => start(null, e.currentTarget)}
+            >
+              <Plus />
+              New shift
+            </button>
+          </div>
         )}
       </div>
       <p>
-        Shifts can share a name. Each shift code must be unique for{" "}
-        {workspace.client.name}. Use the receiving system’s numeric codes for
-        Excel exports. Edits leave assigned hours and processed cutoffs
-        unchanged.
+        Shift codes must be unique within {workspace.client.name}. Editing a
+        shift keeps existing assignments and processed cutoffs unchanged.
       </p>
-      {list.length > 0 && shifts.toolbar}
       {shifts.chips}
-      {shifts.rows.map((t) => (
-        <div key={t.id} className="flex flex-wrap items-center gap-2 py-2">
-          <div className="mr-auto min-w-0 wrap-anywhere">
-            <strong className={t.schedule_id ? undefined : "text-amber-800"}>
-              {shiftName(t)}
-            </strong>
-            <div className="text-sm text-slate-600">
-              {shiftHours(t.starts, t.ends)}
-            </div>
+      {!!list.length && (
+        <div className="shift-directory">
+          <div
+            className="shift-scroll"
+            tabIndex={0}
+            role="region"
+            aria-label="Saved shifts"
+          >
+            <table aria-label="Shifts">
+              {shifts.header}
+              <tbody>
+                {shifts.rows.map((t) => (
+                  <tr key={t.id}>
+                    <td className="font-semibold whitespace-normal! wrap-anywhere">
+                      {t.name}
+                    </td>
+                    <td>
+                      <span
+                        className={
+                          t.schedule_id
+                            ? "rounded-md bg-blue-50 px-2 py-1 font-semibold text-blue-800"
+                            : "text-amber-800"
+                        }
+                      >
+                        {t.schedule_id || "No code"}
+                      </span>
+                    </td>
+                    <td>
+                      <span className="shift-time-label">Start </span>
+                      {t.starts}
+                    </td>
+                    <td>
+                      <span className="shift-time-label">End </span>
+                      {t.ends}
+                      {t.ends < t.starts && (
+                        <span className="ml-1 whitespace-nowrap text-xs text-blue-700">
+                          Next day
+                        </span>
+                      )}
+                    </td>
+                    {workspace.isAdmin && (
+                      <td>
+                        <div className="flex gap-1 justify-end">
+                          <button
+                            className="quiet"
+                            disabled={busy}
+                            aria-label={"Edit " + shiftName(t)}
+                            onClick={(e) => start(t, e.currentTarget)}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            className="plain"
+                            disabled={busy}
+                            aria-label={"Remove " + shiftName(t)}
+                            onClick={() =>
+                              ask({
+                                title: "Remove " + shiftName(t) + "?",
+                                description:
+                                  "Only unassigned shifts can be removed.",
+                                action: "Remove shift",
+                                onConfirm: () => persist(t, null),
+                              })
+                            }
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!shifts.rows.length && (
+              <p className="p-4">No shifts match these filters.</p>
+            )}
           </div>
-          {workspace.isAdmin && (
-            <>
-              <button
-                className="quiet"
-                disabled={busy}
-                aria-label={"Edit " + shiftName(t)}
-                onClick={() => start(t)}
-              >
-                Edit
-              </button>
-              <button
-                className="plain"
-                disabled={busy}
-                aria-label={"Remove " + shiftName(t)}
-                onClick={() =>
-                  ask({
-                    title: "Remove " + shiftName(t) + "?",
-                    description: "Only unassigned shifts can be removed.",
-                    action: "Remove shift",
-                    onConfirm: () => persist(t, null),
-                  })
-                }
-              >
-                Remove
-              </button>
-            </>
-          )}
         </div>
-      ))}
+      )}
       {!list.length && !workspace.isAdmin && (
         <p>Ask your admin to add a shift.</p>
       )}
       {workspace.isAdmin && (
-        <form
-          className="shift-form"
-          onSubmit={handleSubmit((v) => persist(editing, v))}
-          noValidate
+        <Dialog.Root
+          open={showEditor}
+          onOpenChange={(open) => {
+            if (!open) closeEditor();
+          }}
         >
-          <h3>{editing ? "Edit shift" : "New shift"}</h3>
-          <label className="min-w-0 flex-auto">
-            Shift name
-            <input
-              placeholder="e.g. Day shift"
-              maxLength={60}
-              disabled={busy}
-              aria-invalid={!!errors.name}
-              {...register("name")}
-            />
-          </label>
-          <label className="min-w-0 flex-auto">
-            Shift code
-            <input
-              inputMode="numeric"
-              maxLength={15}
-              placeholder="From receiving system"
-              disabled={busy}
-              aria-invalid={!!errors.schedule_id}
-              {...register("schedule_id")}
-            />
-          </label>
-          <label className="flex-auto">
-            Shift start
-            <input
-              type="time"
-              disabled={busy}
-              aria-invalid={!!errors.starts}
-              {...register("starts")}
-            />
-          </label>
-          <label className="flex-auto">
-            Shift end
-            <input
-              type="time"
-              disabled={busy}
-              aria-invalid={!!errors.ends}
-              {...register("ends")}
-            />
-          </label>
-          {watch("ends") && watch("ends") < watch("starts") && (
-            <span className="w-full text-sm">Ends the following day.</span>
-          )}
-          {Object.keys(errors).length > 0 && (
-            <small role="alert" className="w-full">
-              {Object.values(errors)[0].message}
-            </small>
-          )}
-          <div className="dialog-actions">
-            {" "}
-            <button className="primary" disabled={busy}>
-              {!editing && <Plus />}
-              {editing ? "Update shift" : "Add shift"}
-            </button>
-            {editing && (
-              <button type="button" disabled={busy} onClick={() => start(null)}>
-                Cancel
-              </button>
-            )}
-          </div>
-        </form>
+          <Dialog.Portal>
+            <Dialog.Overlay className="shade" />
+            <Dialog.Content
+              className="modal w-[min(530px,94vw)]!"
+              onInteractOutside={(e) => e.preventDefault()}
+              onOpenAutoFocus={(e) => {
+                e.preventDefault();
+                setFocus("name");
+              }}
+              onCloseAutoFocus={(e) => {
+                e.preventDefault();
+                trigger.current?.focus({ preventScroll: true });
+              }}
+            >
+              <div className="line">
+                <DialogHeading icon={Clock3}>
+                  {editing ? "Edit shift" : "New shift"}
+                </DialogHeading>
+                <button
+                  aria-label="Close"
+                  className="plain"
+                  disabled={busy}
+                  onClick={closeEditor}
+                >
+                  <X />
+                </button>
+              </div>
+              <Dialog.Description className="wrap-anywhere">
+                {workspace.client.name} ·{" "}
+                {editing
+                  ? shiftName(editing)
+                  : "Use the shift code from the receiving system."}
+              </Dialog.Description>
+              <form
+                className="shift-form"
+                onSubmit={handleSubmit((v) => persist(editing, v))}
+                noValidate
+              >
+                <label className="min-w-0 flex-auto">
+                  Shift name
+                  <input
+                    placeholder="e.g. Day shift"
+                    maxLength={60}
+                    disabled={busy}
+                    aria-invalid={!!errors.name}
+                    {...register("name")}
+                  />
+                </label>
+                <label className="min-w-0 flex-auto">
+                  Shift code
+                  <input
+                    inputMode="numeric"
+                    maxLength={15}
+                    placeholder="From receiving system"
+                    disabled={busy}
+                    aria-invalid={!!errors.schedule_id}
+                    {...register("schedule_id")}
+                  />
+                </label>
+                <label className="flex-auto">
+                  Shift start
+                  <input
+                    type="time"
+                    disabled={busy}
+                    aria-invalid={!!errors.starts}
+                    {...register("starts")}
+                  />
+                </label>
+                <label className="flex-auto">
+                  Shift end
+                  <input
+                    type="time"
+                    disabled={busy}
+                    aria-invalid={!!errors.ends}
+                    {...register("ends")}
+                  />
+                </label>
+                {watch("ends") && watch("ends") < watch("starts") && (
+                  <span className="w-full text-sm">
+                    Ends the following day.
+                  </span>
+                )}
+                {Object.keys(errors).length > 0 && (
+                  <small role="alert" className="w-full">
+                    {Object.values(errors)[0].message}
+                  </small>
+                )}
+                {error && <p role="alert">{error}</p>}
+                <div className="dialog-actions">
+                  <button type="button" disabled={busy} onClick={closeEditor}>
+                    Cancel
+                  </button>
+                  <button className="primary" disabled={busy}>
+                    {editing ? "Update shift" : "Add shift"}
+                  </button>
+                </div>
+              </form>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
       )}
-      {error && <p role="alert">{error}</p>}
+      {!showEditor && error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
       {confirmation}
     </section>

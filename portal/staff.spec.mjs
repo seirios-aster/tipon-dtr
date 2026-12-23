@@ -481,15 +481,16 @@ for (const admin of [true, false]) {
         "true",
       );
       if (admin) {
+        await button("New shift").click();
         await field("Shift name").fill("Early");
         await button("Add shift").click();
         await expect(page.getByText("Shift saved.")).toBeVisible();
       } else {
-        await expect(button("Add shift")).toHaveCount(0);
+        await expect(button("New shift")).toHaveCount(0);
         await expect(button("Import shifts")).toHaveCount(0);
       }
       await expect(
-        page.getByText("Early (No code)", { exact: true }),
+        page.getByRole("row", { name: /Early No code/ }),
       ).toBeVisible();
       await assignments.click();
       await page.reload();

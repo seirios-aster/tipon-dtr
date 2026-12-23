@@ -85,7 +85,7 @@ export function ShiftImport({ workspace, busy, lock, done }) {
       <div className="flex flex-wrap gap-2">
         {template}
         <Dialog.Trigger asChild>
-          <button disabled={busy} className="primary">
+          <button disabled={busy} className="quiet">
             <Upload />
             Import shifts
           </button>

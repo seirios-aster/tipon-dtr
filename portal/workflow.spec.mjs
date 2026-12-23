@@ -242,12 +242,16 @@ test("Delegate correction rights, review a proposal and download both upload fil
     await btn("Employees").click();
     await nav("Schedules");
     await page.getByRole("tab", { name: "Shifts" }).click();
+    await expect(field("Shift name")).toHaveCount(0);
+    await btn("New shift").click();
+    await expect(field("Shift name")).toBeFocused();
     await field("Shift name").fill("Day shift");
     await field("Shift code").fill("7");
     await btn("Add shift").click();
-    await expect(
-      page.getByText("Day shift (7)", { exact: true }),
-    ).toBeVisible();
+    await expect(btn("Edit Day shift (7)")).toBeVisible();
+    await expect(field("Shift name")).toHaveCount(0);
+    await btn("New shift").click();
+    await expect(field("Shift name")).toBeFocused();
     await field("Shift name").fill("Day shift");
     await field("Shift code").fill("7");
     await btn("Add shift").click();
@@ -259,12 +263,41 @@ test("Delegate correction rights, review a proposal and download both upload fil
     await field("Shift start").fill("12:00");
     await field("Shift end").fill("21:00");
     await btn("Add shift").click();
+    await expect(btn("Edit Day shift (8)")).toBeVisible();
+    const shiftsTable = page.getByRole("table", {
+      name: "Shifts",
+      exact: true,
+    });
     await expect(
-      page.getByText("Day shift (8)", { exact: true }),
-    ).toBeVisible();
+      shiftsTable.locator("tbody tr").first().locator("td"),
+    ).toHaveText(["Day shift", "7", /08:00$/, /17:00$/, /Edit.*Remove/]);
+    await btn("Sort Shift code").click();
+    await btn("Sort Shift code").click();
+    await expect(
+      shiftsTable.locator("tbody tr").first().locator("td").nth(1),
+    ).toHaveText("8");
+    await btn("Sort Shift code").click();
+    await btn("Filter Shift code").click();
+    await page.getByRole("checkbox", { name: "7", exact: true }).uncheck();
+    await btn("Apply").click();
+    await expect(shiftsTable.locator("tbody tr")).toHaveCount(1);
+    await expect(btn("Edit Day shift (8)")).toBeVisible();
+    await btn("Remove Shift code filter").click();
     await btn("Edit Day shift (8)").click();
+    await expect(
+      page.getByRole("dialog", { name: "Edit shift" }),
+    ).toBeVisible();
     await expect(field("Shift code")).toHaveValue("8");
     await btn("Cancel").click();
+    await expect(btn("Edit Day shift (8)")).toBeFocused();
+    await btn("Edit Day shift (8)").click();
+    await field("Shift name").fill("Evening");
+    await page.keyboard.press("Escape");
+    await btn("Keep editing").click();
+    await expect(field("Shift name")).toHaveValue("Evening");
+    await btn("Cancel").click();
+    await btn("Discard changes").click();
+    await expect(btn("Edit Day shift (8)")).toBeFocused();
     await btn("Remove Day shift (7)").click();
     await expect(
       page.getByRole("alertdialog", { name: "Remove Day shift (7)?" }),
@@ -308,9 +341,7 @@ test("Delegate correction rights, review a proposal and download both upload fil
     await nav("Schedules");
     await page.getByRole("tab", { name: "Shifts" }).click();
     for (const code of [7, 8])
-      await expect(
-        page.getByText("Day shift (" + code + ")", { exact: true }),
-      ).toBeVisible();
+      await expect(btn("Edit Day shift (" + code + ")")).toBeVisible();
     const [template] = await Promise.all([
       page.waitForEvent("download"),
       btn("Download template").click(),
