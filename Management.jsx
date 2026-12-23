@@ -1,3 +1,7 @@
+import {
+  CalendarNavigation,
+  useAssignmentCalendar,
+} from "./portal/AssignmentCalendar.jsx";
 import { RecordDialog } from "./RecordDialog.jsx";
 import { useGrid } from "./Grid.jsx";
 import { ShiftAssignment } from "./ShiftAssignment.jsx";
@@ -175,12 +179,26 @@ function Clients({
   );
 }
 
-function Roster({ master, calendar, edit, locked, canPay, staff }) {
+function Roster({ master, calendar, edit, locked, canPay, staff, view }) {
   const [query, search] = useState(""),
     [filter, choose] = useState("all"),
     [offset, move] = useState(0);
   const Person = calendar ? "div" : "button";
   const days = master.days.slice(offset, offset + 7);
+  const scroller = useRef(null);
+  React.useLayoutEffect(() => {
+    if (!view) return;
+    const table = scroller.current;
+    const today = table.querySelector("th[aria-current=date]");
+    table.scrollLeft = 0;
+    if (today)
+      table.scrollLeft = Math.max(
+        0,
+        today.getBoundingClientRect().right -
+          table.getBoundingClientRect().right +
+          8,
+      );
+  }, [view?.from, view?.today, view?.jump]);
   const byId = new Map([...master.people].map(([id]) => [id, new Map()]));
   for (const row of master.entries) byId.get(row.id).set(row.date, row);
   const candidates = [...master.people]
@@ -197,44 +215,52 @@ function Roster({ master, calendar, edit, locked, canPay, staff }) {
           .includes(query.trim().toLowerCase()) &&
         (filter === "all" || (filter === "rate" ? issue(p) : !count)),
     );
-  const grid = useGrid(candidates, [
-    ["Employee", (r) => r.p.name + " · " + r.id],
-    ...(calendar
-      ? days.map((d) => [
-          d,
-          ({ shifts }) => {
-            const r = shifts.get(d);
-            return r.scheduled
-              ? [r.schedule, r.scheduleId].filter(Boolean).join(" · ")
-              : r.remark || "Unassigned";
-          },
-          null,
-          <>
-            {weekLabel.format(new Date(d))}
-            <em>{dayLabel.format(new Date(d))}</em>
-          </>,
-        ])
-      : [
-          ...(staff ? [["Member ID", (r) => r.p.memberId]] : []),
-          ["Position", (r) => r.p.position],
-          ["Scheduled days", (r) => r.count, "number"],
-          ...(canPay
-            ? [
-                [
-                  "Daily rate",
-                  ({ p }) => (validDailyRate(p.rate) ? Number(p.rate) : null),
-                  "number",
-                ],
-                [
-                  "Rate status",
-                  ({ p }) =>
-                    issue(p) ? p.check || "Check rate" : "Rate entered",
-                ],
-              ]
-            : []),
-          ["Actions", null],
-        ]),
-  ]);
+  const grid = useGrid(
+    candidates,
+    [
+      ["Employee", (r) => r.p.name + " · " + r.id],
+      ...(calendar
+        ? days.map((d) => [
+            d,
+            ({ shifts }) => {
+              const r = shifts.get(d);
+              return r.scheduled
+                ? [r.schedule, r.scheduleId].filter(Boolean).join(" · ")
+                : r.remark || "Unassigned";
+            },
+            null,
+            <>
+              {view?.today === d ? (
+                <span>Today · {weekLabel.format(new Date(d))}</span>
+              ) : (
+                weekLabel.format(new Date(d))
+              )}
+              <em>{dayLabel.format(new Date(d))}</em>
+            </>,
+          ])
+        : [
+            ...(staff ? [["Member ID", (r) => r.p.memberId]] : []),
+            ["Position", (r) => r.p.position],
+            ["Scheduled days", (r) => r.count, "number"],
+            ...(canPay
+              ? [
+                  [
+                    "Daily rate",
+                    ({ p }) => (validDailyRate(p.rate) ? Number(p.rate) : null),
+                    "number",
+                  ],
+                  [
+                    "Rate status",
+                    ({ p }) =>
+                      issue(p) ? p.check || "Check rate" : "Rate entered",
+                  ],
+                ]
+              : []),
+            ["Actions", null],
+          ]),
+    ],
+    { currentDate: view?.today },
+  );
   const employees = grid.rows;
   return (
     <div className="mg-panel">
@@ -260,7 +286,7 @@ function Roster({ master, calendar, edit, locked, canPay, staff }) {
           )}
           <option value="empty">No shifts assigned</option>
         </select>
-        {calendar ? (
+        {calendar && !view ? (
           <div className="flex items-center gap-2">
             <button
               className="plain"
@@ -291,7 +317,8 @@ function Roster({ master, calendar, edit, locked, canPay, staff }) {
       </div>
       {grid.chips}
       <div
-        className="mg-table"
+        ref={scroller}
+        className={view ? "mg-table assignment-table" : "mg-table"}
         role="region"
         aria-label={calendar ? "Shift calendar" : "Employee directory"}
         tabIndex={0}
@@ -332,7 +359,10 @@ function Roster({ master, calendar, edit, locked, canPay, staff }) {
                   days.map((d) => {
                     const r = shifts.get(d);
                     return (
-                      <td key={d}>
+                      <td
+                        key={d}
+                        className={view?.today === d ? "today-cell" : undefined}
+                      >
                         <button
                           className={r.scheduled ? "mg-shift" : "plain"}
                           aria-label={"Edit schedule " + id + " " + d}
@@ -502,7 +532,13 @@ export function Management(props) {
       );
   }, [workspace?.client.id, workspace?.period?.id, page]);
   const input = useRef();
-  const master = shifts?.master;
+  const view = useAssignmentCalendar(
+    page === "Schedules" && workspace && !run && !workspace.period
+      ? workspace.roster
+      : null,
+    client,
+  );
+  const master = view ? view.master : shifts?.master;
   const events = workspace?.period?.corrections;
   const data = React.useMemo(
     () =>
@@ -716,7 +752,12 @@ export function Management(props) {
   }
   const startEdit = (id, date, trigger) => {
     notify("");
-    edit({ id, date, trigger });
+    edit({
+      id,
+      date,
+      trigger,
+      row: date && master.entries.find((r) => r.id === id && r.date === date),
+    });
   };
   const link = (label, target, primary = true) => (
     <button
@@ -1039,7 +1080,9 @@ export function Management(props) {
                   </button>
                 </div>
               )}
-              {error && <p role="alert">{error}</p>}
+              {error && (!view || error !== props.rosterProblem) && (
+                <p role="alert">{error}</p>
+              )}
               {downloadError && <p role="alert">{downloadError}</p>}
               {message && (
                 <p role="status">
@@ -1050,43 +1093,38 @@ export function Management(props) {
               <ScheduleView
                 {...(workspace && calendar ? { workspace, busy, lock } : {})}
               >
-                {workspace && calendar && dates && (
+                {workspace && calendar && !view && dates && (
                   <p className="mb-4">Work dates · {dates}</p>
                 )}
-                {workspace &&
-                  calendar &&
-                  master &&
-                  !run &&
-                  !workspace.period && (
-                    <div className="mb-4 rounded-xl bg-white p-4">
-                      {periodBox}
-                    </div>
-                  )}
-
-                {workspace &&
-                  calendar &&
-                  master &&
-                  !run &&
-                  !workspace.period && (
-                    <workspace.AssignShift
-                      workspace={workspace}
-                      master={master}
-                      busy={busy}
-                      lock={lock}
-                      onApplied={(dates, n, limited) => {
-                        props.showDates(dates);
-                        notify(
-                          n +
-                            " shift" +
-                            (n === 1 ? "" : "s") +
-                            " saved." +
-                            (limited
-                              ? " Showing dates through " + dates.to + "."
-                              : ""),
-                        );
-                      }}
-                    />
-                  )}
+                {view && workspace.roster.employees.length > 0 && (
+                  <div className="assignment-bar mb-4 flex flex-wrap items-center justify-between gap-3">
+                    <CalendarNavigation view={view} />
+                    {master && (
+                      <workspace.AssignShift
+                        workspace={workspace}
+                        range={view.range}
+                        busy={busy}
+                        lock={lock}
+                        onApplied={(dates, n, limited) => {
+                          if (
+                            dates.from !== view.range.from ||
+                            dates.to !== view.range.to
+                          )
+                            view.go({ range: dates, custom: true });
+                          notify(
+                            n +
+                              " shift" +
+                              (n === 1 ? "" : "s") +
+                              " saved." +
+                              (limited
+                                ? " Showing dates through " + dates.to + "."
+                                : ""),
+                          );
+                        }}
+                      />
+                    )}
+                  </div>
+                )}
                 {directory && (
                   <>
                     {!workspace && !master && (
@@ -1108,7 +1146,8 @@ export function Management(props) {
                       <>
                         <Roster
                           staff={!!workspace}
-                          key={page + dates}
+                          key={view ? page : page + dates}
+                          view={view}
                           master={master}
                           calendar={calendar}
                           edit={startEdit}
@@ -1129,7 +1168,9 @@ export function Management(props) {
                         </div>
                       </>
                     ) : workspace || calendar ? (
-                      props.rosterProblem ? (
+                      view?.problem ? (
+                        <p role="alert">{view.problem}</p>
+                      ) : !view && props.rosterProblem ? (
                         <div className="card">{periodBox}</div>
                       ) : calendar ? (
                         <Empty
@@ -1487,9 +1528,7 @@ export function Management(props) {
       {editing?.date ? (
         <ShiftAssignment
           trigger={editing.trigger}
-          row={master.entries.find(
-            (r) => r.id === editing.id && r.date === editing.date,
-          )}
+          row={editing.row}
           roster={workspace?.roster}
           close={() => edit(null)}
           save={async (fields, shift) => {

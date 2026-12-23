@@ -47,7 +47,9 @@ test("Demo and its admin shortcut work without a staff session or Supabase", asy
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(cutoff).toHaveValue("Weekly");
-  await expect(page.getByLabel("First day of cutoff")).toBeVisible();
+  await expect(
+    page.getByLabel("First day of cutoff", { exact: true }),
+  ).toBeVisible();
   await page.goto("demo/#admin");
   await page.reload();
   await expect(
@@ -153,7 +155,14 @@ test("Return to settings keeps the demo cutoff and leaves the review", async ({
   await page.goto("demo/");
   await page.getByLabel("Client", { exact: true }).selectOption("Froneri");
   await page.getByLabel("Cutoff", { exact: true }).selectOption("Weekly");
-  const firstDay = page.getByLabel("First day of cutoff");
+  const firstDay = page.getByLabel("First day of cutoff", { exact: true });
+  await firstDay.fill("2025-02-03");
+  await firstDay.click();
+  const calendar = page.getByRole("dialog", {
+    name: "First day of cutoff calendar",
+  });
+  await calendar.locator('[data-day="2025-02-04"] button').click();
+  await expect(firstDay).toHaveValue("2025-02-04");
   await firstDay.fill("2025-02-03");
   await page.getByRole("button", { name: "Try sample data" }).click();
   await page.getByRole("menuitem", { name: /Scans and schedules/ }).click();
@@ -163,6 +172,25 @@ test("Return to settings keeps the demo cutoff and leaves the review", async ({
   await expect(
     page.getByRole("button", { name: "Continue to review" }),
   ).toBeDisabled();
+});
+
+test("Calendar stays usable with a five-digit year in a custom cutoff", async ({
+  page,
+}) => {
+  await page.goto("demo/");
+  await page.getByLabel("Client", { exact: true }).selectOption("Froneri");
+  await page.getByLabel("Cutoff", { exact: true }).selectOption("Custom");
+  const start = page.getByLabel("From", { exact: true });
+  await start.fill("12025-02-01");
+  for (const label of ["From", "Through"]) {
+    await page
+      .getByRole("button", { name: "Choose date for " + label })
+      .click();
+    const picker = page.getByRole("dialog", { name: label + " calendar" });
+    await expect(picker.getByRole("grid")).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
+  await expect(start).toHaveValue("12025-02-01");
 });
 
 test("Keyboard users can scroll the file guide with the close control in view", async ({

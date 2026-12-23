@@ -1,3 +1,4 @@
+import { DateField } from "./DateField.jsx";
 import { useGrid } from "./Grid.jsx";
 import { ReviewTotals } from "./ReviewTotals.jsx";
 import React, { useState } from "react";
@@ -511,24 +512,18 @@ function Results({ calculated, config, onExport, edit, sheet, supplied }) {
             ))}
           </select>
         </label>
-        <label>
-          From
-          <input
-            type="date"
-            readOnly={full}
-            value={from}
-            onChange={(e) => setStart(e.target.value)}
-          />
-        </label>
-        <label>
-          Through
-          <input
-            type="date"
-            readOnly={!custom}
-            value={to}
-            onChange={(e) => setEnd(e.target.value)}
-          />
-        </label>
+        <DateField
+          label="From"
+          readOnly={full}
+          value={from}
+          onChange={setStart}
+        />
+        <DateField
+          label="Through"
+          readOnly={!custom}
+          value={to}
+          onChange={setEnd}
+        />
         <label>
           Find ID
           <input

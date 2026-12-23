@@ -2447,3 +2447,222 @@ th:has(.column-filter[data-active="true"]) {
     transition: none;
   }
 }
+
+/* Assignment weeks and shared calendar controls */
+.calendar-navigation {
+  max-width: 100%;
+}
+.calendar-navigation > div {
+  min-width: 236px;
+}
+.calendar-navigation > button {
+  min-height: 40px;
+}
+.assignment-table th[aria-current="date"] {
+  background: #e1edff;
+  box-shadow: inset 0 3px var(--blue);
+  color: #074dab;
+}
+.assignment-table th[aria-current="date"] em {
+  color: #074dab;
+}
+.assignment-table .today-cell {
+  background: #f1f6ff;
+}
+.assignment-table .today-cell .mg-shift {
+  background: #dfecff;
+}
+.assignment-table :is(td, th):not(:first-child) {
+  padding-inline: 10px;
+}
+.assignment-table td button {
+  width: 100%;
+}
+.assignment-table .mg-person {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .assignment-bar,
+  .calendar-navigation {
+    width: 100%;
+  }
+  .calendar-navigation > div,
+  .assignment-bar > button {
+    width: 100%;
+  }
+  .calendar-navigation > button {
+    flex: 1 0 auto;
+    padding-inline: 10px;
+  }
+  .assignment-table :is(th, td):first-child {
+    position: sticky;
+    left: 0;
+    min-width: 108px;
+    max-width: 132px;
+    box-shadow: 1px 0 var(--line);
+  }
+  .assignment-table .mg-person > span:first-child {
+    display: none;
+  }
+  .assignment-table :is(td, th):not(:first-child) {
+    padding-inline: 5px;
+  }
+  .assignment-table .mg-shift {
+    white-space: normal;
+    padding: 4px;
+  }
+}
+.date-field input[type="date"] {
+  width: 100%;
+  appearance: none;
+  padding-inline: 11px 40px;
+}
+.date-field input[type="date"]::-webkit-calendar-picker-indicator {
+  display: none;
+}
+.date-field .date-trigger {
+  position: absolute;
+  right: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px;
+  min-height: 32px;
+  color: #435974;
+}
+.date-field .date-trigger[data-state="open"] {
+  color: var(--blue);
+  background: #e3eeff;
+}
+.date-field:has([data-state="open"]) input {
+  border-color: var(--blue);
+  box-shadow: var(--focus-halo);
+}
+.column-range .date-field {
+  flex-basis: 100%;
+}
+.date-popover {
+  width: min(344px, calc(100vw - 20px));
+  z-index: 150;
+  max-height: var(--radix-popover-content-available-height);
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.date-popover .tipon-calendar {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+@media (max-height: 860px), (max-width: 640px) {
+  /* Center the picker when neither side of its field can fit a full month. */
+  [data-radix-popper-content-wrapper]:has(> .date-popover) {
+    top: 50% !important;
+    left: 50% !important;
+    transform: translate(-50%, -50%) !important;
+  }
+  .date-popover {
+    max-height: calc(100dvh - 20px);
+    box-shadow:
+      0 18px 54px #10284c30,
+      0 0 0 100vmax #12264450;
+  }
+}
+.tipon-calendar .rdp-month {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: 8px 2px;
+}
+.tipon-calendar .rdp-dropdowns {
+  @apply flex items-center justify-center gap-1;
+}
+.tipon-calendar .rdp-caption_label {
+  display: none;
+}
+.tipon-calendar .rdp-dropdown-root {
+  min-width: 0;
+}
+.tipon-calendar select.rdp-dropdown {
+  padding: 6px 8px;
+  gap: 6px;
+  min-height: 36px;
+  font-weight: 620;
+  font-size: 13px;
+  background-color: white;
+  border-color: transparent;
+  box-shadow: none;
+}
+.tipon-calendar select.rdp-dropdown:hover {
+  background-color: var(--pale);
+}
+.tipon-calendar .rdp-month_grid {
+  grid-column: 1/-1;
+  table-layout: fixed;
+}
+.tipon-calendar :is(th, td, tr:hover) {
+  position: static;
+  background: transparent;
+  border: 0;
+  text-align: center;
+  padding: 0;
+}
+.tipon-calendar .rdp-weekday {
+  height: 32px;
+  color: #526883;
+  font-size: 12px;
+}
+.tipon-calendar button {
+  @apply rounded-xl;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  min-height: 34px;
+  color: #1c375f;
+  font-size: 14px;
+}
+.tipon-calendar .rdp-chevron {
+  fill: currentColor;
+  width: 16px;
+}
+.tipon-calendar .rdp-day_button {
+  width: 100%;
+  height: clamp(35px, 10vw, 40px);
+}
+.tipon-calendar .rdp-outside button {
+  color: #65758a;
+}
+.tipon-calendar button:focus-visible {
+  outline-offset: -2px;
+}
+.tipon-calendar .rdp-today button {
+  box-shadow: inset 0 0 0 1.5px var(--blue);
+  color: var(--blue);
+  font-weight: 700;
+}
+.tipon-calendar .rdp-selected button:not(:disabled) {
+  background: var(--blue);
+  color: white;
+  font-weight: 650;
+}
+.tipon-calendar .rdp-range_middle button:not(:disabled) {
+  background: #eaf2ff;
+  color: #114c9e;
+  border-radius: 0;
+}
+.tipon-calendar .rdp-range_start button {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.tipon-calendar .rdp-range_end button {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+.tipon-calendar .rdp-range_start.rdp-range_end button {
+  border-radius: 12px;
+}
+.tipon-calendar .rdp-selected button:focus-visible {
+  outline-color: #f6b62b;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .date-popover {
+    animation: tipon-enter var(--motion-enter);
+  }
+}

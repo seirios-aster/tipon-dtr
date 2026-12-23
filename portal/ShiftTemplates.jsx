@@ -1,3 +1,4 @@
+import { DateField } from "../DateField.jsx";
 import { useTabUnderline } from "./useTabUnderline.mjs";
 import { useGrid } from "../Grid.jsx";
 import React, { useState } from "react";
@@ -390,12 +391,12 @@ function toggle(set, value) {
   else next.add(value);
   return next;
 }
-export function AssignShift({ workspace, master, busy, lock, onApplied }) {
+export function AssignShift({ workspace, range, busy, lock, onApplied }) {
   const list = workspace.roster.templates || [];
   const [open, show] = useState(false);
   if (!list.length)
     return (
-      <div className="mb-4 flex flex-wrap items-center gap-3">
+      <div className="text-sm text-slate-600">
         <span>
           {workspace.isAdmin
             ? "Open Shifts to create your first reusable shift."
@@ -410,16 +411,14 @@ export function AssignShift({ workspace, master, busy, lock, onApplied }) {
         if (!busy) show(v);
       }}
     >
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <Dialog.Trigger asChild>
-          <button className="primary" disabled={busy}>
-            <CalendarPlus /> Assign shift
-          </button>
-        </Dialog.Trigger>
-      </div>
+      <Dialog.Trigger asChild>
+        <button className="primary" disabled={busy}>
+          <CalendarPlus /> Assign shift
+        </button>
+      </Dialog.Trigger>
       {open && (
         <Assignment
-          {...{ workspace, master, busy, lock, list }}
+          {...{ workspace, range, busy, lock, list }}
           done={(dates, n, limited) => {
             show(false);
             onApplied(dates, n, limited);
@@ -429,14 +428,14 @@ export function AssignShift({ workspace, master, busy, lock, onApplied }) {
     </Dialog.Root>
   );
 }
-function Assignment({ workspace, master, busy, lock, list, done }) {
+function Assignment({ workspace, range, busy, lock, list, done }) {
   const { roster } = workspace;
   const optionsId = React.useId();
   const [templateId, select] = useState(list[0].id),
     [people, choose] = useState(new Set()),
     [filter, search] = useState("");
-  const [from, start] = useState(master.days[0]),
-    [to, end] = useState(master.days.at(-1));
+  const [from, start] = useState(range.from),
+    [to, end] = useState(range.to);
   const [days, week] = useState(new Set([0, 1, 2, 3, 4, 5, 6])),
     [replace, overwrite] = useState(false),
     [includeRestDays, include] = useState(false);
@@ -532,23 +531,13 @@ function Assignment({ workspace, master, busy, lock, list, done }) {
                 </select>
               </label>
               <div className="grid gap-3 sm:grid-cols-2">
-                <label>
-                  Start date
-                  <input
-                    type="date"
-                    value={from}
-                    onChange={(e) => start(e.target.value)}
-                  />
-                </label>
-                <label>
-                  End date
-                  <input
-                    type="date"
-                    min={from}
-                    value={to}
-                    onChange={(e) => end(e.target.value)}
-                  />
-                </label>
+                <DateField label="Start date" value={from} onChange={start} />
+                <DateField
+                  label="End date"
+                  min={from}
+                  value={to}
+                  onChange={end}
+                />
               </div>
               <div
                 role="group"

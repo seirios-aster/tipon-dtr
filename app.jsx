@@ -1,3 +1,4 @@
+import { FormDate } from "./DateField.jsx";
 import { parseDat } from "./dat.mjs";
 import {
   ConfirmationDialog,
@@ -530,6 +531,7 @@ function App({ workspace }) {
     [notice, note] = useState("");
   const {
     register,
+    control,
     setValue,
     watch,
     getValues,
@@ -1047,30 +1049,28 @@ function App({ workspace }) {
       </label>
       {needsDate && (
         <div className="period-inputs">
-          <label>
-            {cutoff === "Semi-monthly"
-              ? "Any date in the cutoff"
-              : cutoff === "Custom"
-                ? "From"
-                : "First day of cutoff"}
-            <input
-              type="date"
+          <FormDate
+            control={control}
+            label={
+              cutoff === "Semi-monthly"
+                ? "Any date in the cutoff"
+                : cutoff === "Custom"
+                  ? "From"
+                  : "First day of cutoff"
+            }
+            name="anchor"
+            required
+            disabled={busy}
+          />
+          {cutoff === "Custom" && (
+            <FormDate
+              control={control}
+              label="Through"
+              name="through"
+              min={anchor}
               required
               disabled={busy}
-              {...register("anchor")}
             />
-          </label>
-          {cutoff === "Custom" && (
-            <label>
-              Through
-              <input
-                type="date"
-                min={anchor}
-                required
-                disabled={busy}
-                {...register("through")}
-              />
-            </label>
           )}
         </div>
       )}

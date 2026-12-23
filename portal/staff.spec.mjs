@@ -130,6 +130,8 @@ for (const admin of [true, false]) {
           .getByRole("navigation", { name: "Management" })
           .getByRole("button", { name })
           .click();
+      // Start just before the Monday boundary in Manila.
+      await page.clock.setFixedTime(new Date("2025-02-02T15:59:30Z"));
       await page.goto("./");
       if (process.env.VITE_TIPON_EMAIL_OTP === "true")
         await button("Use a password instead").click();
@@ -205,6 +207,15 @@ for (const admin of [true, false]) {
       await expect(button("Keep editing")).toBeFocused();
       await button("Keep editing").click();
       await expect(field("Member Name")).toHaveValue("Alex");
+      await button("Choose date for Work date").click();
+      const picker = page.getByRole("dialog", { name: "Work date calendar" });
+      await expect(
+        picker.locator('[data-day="2025-02-02"] button'),
+      ).toBeFocused();
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("Enter");
+      await expect(field("Work date")).toHaveValue("2025-02-04");
       await field("Work date").fill("2025-02-03");
       await field("Start").fill("08:00");
       await field("End").fill("17:00");
@@ -228,6 +239,38 @@ for (const admin of [true, false]) {
           .getByRole("region", { name: "Shift calendar" })
           .getByRole("button", { name: /Alex/ }),
       ).toHaveCount(0);
+      const calendar = page.getByRole("region", { name: "Shift calendar" });
+      const currentDay = calendar.locator('[aria-current="date"]');
+      await expect(currentDay).toContainText("Today · Sun");
+      await page.clock.setFixedTime(new Date("2025-02-02T16:00:05Z"));
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await expect(currentDay).toContainText("Today · Mon");
+      await expect(currentDay).toHaveAccessibleName(/2025-02-03, today/);
+      await expect(calendar.getByRole("columnheader")).toHaveCount(8);
+      await expect(button("Edit schedule 007 2025-02-09")).toHaveText("Assign");
+      await button("Next week").click();
+      await expect(currentDay).toHaveCount(0);
+      await expect(button("Edit schedule 007 2025-02-10")).toBeVisible();
+      await button("Previous week").click();
+      await button("Custom range").click();
+      const rangeDialog = page.getByRole("dialog", { name: "Custom range" });
+      const pickDay = (day) =>
+        rangeDialog.locator('[data-day="' + day + '"] button').click();
+      await pickDay("2025-02-05");
+      await pickDay("2025-02-12");
+      await button("Apply range").click();
+      await expect(button("Previous dates")).toBeDisabled();
+      await button("Next dates").click();
+      await expect(calendar.getByRole("columnheader")).toHaveCount(2);
+      await expect(button("Edit schedule 007 2025-02-12")).toBeVisible();
+      await expect(button("Next dates")).toBeDisabled();
+      await button("Custom range").click();
+      await pickDay("2025-02-14");
+      await button("Cancel").click();
+      await expect(button("Edit schedule 007 2025-02-12")).toBeVisible();
+      await button("Today").click();
+      await expect(currentDay).toHaveCount(1);
+      expect(writes).toHaveLength(1);
       await button("Edit schedule 007 2025-02-03").click();
       const assignment = page.getByRole("dialog", { name: "Shift assignment" });
       await expect(assignment).toContainText("Alex");
@@ -535,6 +578,13 @@ for (const admin of [true, false]) {
         name: "Assign shift",
         exact: true,
       });
+      await expect(field("Start date")).toHaveValue("2025-02-03");
+      await expect(field("End date")).toHaveValue("2025-02-09");
+      await button("Choose date for End date").click();
+      await expect(
+        page.locator('[data-day="2025-02-02"] button'),
+      ).toBeDisabled();
+      await page.keyboard.press("Escape");
       await expect(assignDialog).toHaveCSS("border-radius", "20px");
       await expect(assignDialog).toHaveCSS("overflow", "hidden");
       await assignDialog.evaluate((el) =>

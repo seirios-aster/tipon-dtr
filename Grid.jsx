@@ -1,3 +1,4 @@
+import { DateField } from "./DateField.jsx";
 import React, { useState } from "react";
 import {
   useReactTable,
@@ -36,7 +37,11 @@ function matches(value, filter) {
 }
 
 // The projection retains the original objects. Writes and exports always use source IDs.
-export function useGrid(data, definitions, { resetPage, scope = "" } = {}) {
+export function useGrid(
+  data,
+  definitions,
+  { resetPage, scope = "", currentDate } = {},
+) {
   const [view, set] = useState({});
   const key = JSON.stringify([scope, definitions.map((d) => d[0])]);
   const { sorting = [], columnFilters = [] } = view.key === key ? view : {};
@@ -89,7 +94,9 @@ export function useGrid(data, definitions, { resetPage, scope = "" } = {}) {
           type="button"
           className="column-sort"
           data-active={!!sort}
-          aria-label={"Sort " + title}
+          aria-label={
+            "Sort " + title + (currentDate === title ? ", today" : "")
+          }
           title={
             sort === "asc"
               ? "Sort descending"
@@ -117,6 +124,7 @@ export function useGrid(data, definitions, { resetPage, scope = "" } = {}) {
         {controls.map((c) => (
           <th
             scope="col"
+            aria-current={currentDate === c.title ? "date" : undefined}
             key={JSON.stringify([c.title, c.id])}
             aria-sort={
               c.sort === "asc" ? "ascending" : c.sort ? "descending" : undefined
@@ -291,27 +299,33 @@ function FilterBody({ column, table, apply }) {
       {type && (
         <>
           <div className="column-range">
-            {range.map((v, i) => (
-              <label key={i}>
-                {numeric
-                  ? (i ? "Maximum" : "Minimum") +
-                    (type === "minutes" ? " (min)" : "")
-                  : i
-                    ? "Through"
-                    : "From"}
-                <input
-                  type={numeric ? "number" : type}
-                  step={type === "time" ? 1 : "any"}
-                  value={v}
-                  onChange={(e) => {
-                    const next = range.slice();
-                    next[i] = e.target.value;
-                    setRange(next);
-                    select(null);
-                  }}
-                />
-              </label>
-            ))}
+            {range.map((v, i) => {
+              const update = (value) => {
+                const next = range.slice();
+                next[i] = value;
+                setRange(next);
+                select(null);
+              };
+              const label = numeric
+                ? (i ? "Maximum" : "Minimum") +
+                  (type === "minutes" ? " (min)" : "")
+                : i
+                  ? "Through"
+                  : "From";
+              return type === "date" ? (
+                <DateField key={i} label={label} value={v} onChange={update} />
+              ) : (
+                <label key={i}>
+                  {label}
+                  <input
+                    type={numeric ? "number" : type}
+                    step={type === "time" ? 1 : "any"}
+                    value={v}
+                    onChange={(e) => update(e.target.value)}
+                  />
+                </label>
+              );
+            })}
           </div>
           {invalid && <small role="alert">Start with the lower value.</small>}
         </>

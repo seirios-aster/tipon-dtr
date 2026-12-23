@@ -1,3 +1,4 @@
+import { FormDate, DateField } from "./DateField.jsx";
 import { useGrid } from "./Grid.jsx";
 import { breakOverlap } from "./pay.mjs";
 import { ReviewTotals } from "./ReviewTotals.jsx";
@@ -367,7 +368,7 @@ export function RegisterReview({ data, clientConfig: config, onExport }) {
   const { name, cutoff, grace, unpaid, otStep } = config;
   const anchor = config.anchor || first;
   const initial = config.range;
-  const { register, watch, setValue } = useForm({
+  const { register, control, watch, setValue } = useForm({
     defaultValues: {
       period: cutoff,
       start: initial.from || first,
@@ -542,26 +543,23 @@ export function RegisterReview({ data, clientConfig: config, onExport }) {
             ))}
           </select>
         </label>
-        <label>
-          From
-          <input
-            type="date"
-            readOnly={full}
-            {...register("start", { onChange: chooseStart })}
+        <FormDate
+          label="From"
+          control={control}
+          name="start"
+          readOnly={full}
+          rules={{ onChange: chooseStart }}
+        />
+        {period === "Custom" ? (
+          <FormDate
+            label="Through"
+            control={control}
+            name="end"
+            rules={{ onChange: reset }}
           />
-        </label>
-        <label>
-          Through
-          {period === "Custom" ? (
-            <input
-              key="custom"
-              type="date"
-              {...register("end", { onChange: reset })}
-            />
-          ) : (
-            <input key="calculated" type="date" readOnly value={through} />
-          )}
-        </label>
+        ) : (
+          <DateField label="Through" readOnly value={through} />
+        )}
       </div>
       {!full && period !== "Custom" && (
         <p>

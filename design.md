@@ -33,6 +33,10 @@ Keep the current client selected after returning to the directory. Show progress
 
 Check desktop and 320 px layouts, long labels, keyboard focus, cancellation, errors and confirmed actions with fictional data. Verify staff and demo behavior separately. Keep the offline copy usable without a network connection.
 
+## Dates
+
+Use the shared Tailwind-styled calendar for date fields and ranges. Keep direct keyboard entry available. Use Philippine time for today, begin weeks on Monday and mark today with a label and a visible highlight. Keep calendar navigation independent of the DTR cutoff.
+
 ## Motion
 
 - Use the shared 800 ms slide for tab indicators and navigation highlights. Match the active tab’s width. Keep keyboard focus visible with a separate text underline.

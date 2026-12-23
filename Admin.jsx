@@ -1,3 +1,4 @@
+import { FormDate } from "./DateField.jsx";
 import {
   revealDialogError,
   DialogHeading,
@@ -58,6 +59,7 @@ function EmployeeEditor({
   const [start, setStart] = useState(0);
   const {
     register,
+    control,
     handleSubmit,
     watch,
     formState: { errors, isDirty, isSubmitting },
@@ -223,14 +225,13 @@ function EmployeeEditor({
                   the next day. Enter RD in Remark for a rest day.
                 </p>
                 {single && (
-                  <label className="mb-4">
-                    Work date
-                    <input
-                      type="date"
-                      required
-                      {...register("schedule.0.date")}
-                    />
-                  </label>
+                  <FormDate
+                    control={control}
+                    name="schedule.0.date"
+                    label="Work date"
+                    required
+                    className="mb-4"
+                  />
                 )}
                 {initial.schedule.length > pageSize && (
                   <div className="line mb-3">
