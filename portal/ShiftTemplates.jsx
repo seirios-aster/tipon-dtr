@@ -280,76 +280,78 @@ function Templates({ workspace, busy, lock }) {
                   <X />
                 </button>
               </div>
-              <Dialog.Description className="wrap-anywhere">
-                {workspace.client.name} ·{" "}
-                {editing
-                  ? shiftName(editing)
-                  : "Use the shift code from the receiving system."}
-              </Dialog.Description>
-              <form
-                className="shift-form"
-                onSubmit={handleSubmit((v) => persist(editing, v))}
-                noValidate
-              >
-                <label className="min-w-0 flex-auto">
-                  Shift name
-                  <input
-                    placeholder="e.g. Day shift"
-                    maxLength={60}
-                    disabled={busy}
-                    aria-invalid={!!errors.name}
-                    {...register("name")}
-                  />
-                </label>
-                <label className="min-w-0 flex-auto">
-                  Shift code
-                  <input
-                    inputMode="numeric"
-                    maxLength={15}
-                    placeholder="From receiving system"
-                    disabled={busy}
-                    aria-invalid={!!errors.schedule_id}
-                    {...register("schedule_id")}
-                  />
-                </label>
-                <label className="flex-auto">
-                  Shift start
-                  <input
-                    type="time"
-                    disabled={busy}
-                    aria-invalid={!!errors.starts}
-                    {...register("starts")}
-                  />
-                </label>
-                <label className="flex-auto">
-                  Shift end
-                  <input
-                    type="time"
-                    disabled={busy}
-                    aria-invalid={!!errors.ends}
-                    {...register("ends")}
-                  />
-                </label>
-                {watch("ends") && watch("ends") < watch("starts") && (
-                  <span className="w-full text-sm">
-                    Ends the following day.
-                  </span>
-                )}
-                {Object.keys(errors).length > 0 && (
-                  <small role="alert" className="w-full">
-                    {Object.values(errors)[0].message}
-                  </small>
-                )}
-                {error && <p role="alert">{error}</p>}
-                <div className="dialog-actions">
-                  <button type="button" disabled={busy} onClick={closeEditor}>
-                    Cancel
-                  </button>
-                  <button className="primary" disabled={busy}>
-                    {editing ? "Update shift" : "Add shift"}
-                  </button>
-                </div>
-              </form>
+              <div className="modal-body">
+                <Dialog.Description className="wrap-anywhere">
+                  {workspace.client.name} ·{" "}
+                  {editing
+                    ? shiftName(editing)
+                    : "Use the shift code from the receiving system."}
+                </Dialog.Description>
+                <form
+                  className="shift-form"
+                  onSubmit={handleSubmit((v) => persist(editing, v))}
+                  noValidate
+                >
+                  <label className="min-w-0 flex-auto">
+                    Shift name
+                    <input
+                      placeholder="e.g. Day shift"
+                      maxLength={60}
+                      disabled={busy}
+                      aria-invalid={!!errors.name}
+                      {...register("name")}
+                    />
+                  </label>
+                  <label className="min-w-0 flex-auto">
+                    Shift code
+                    <input
+                      inputMode="numeric"
+                      maxLength={15}
+                      placeholder="From receiving system"
+                      disabled={busy}
+                      aria-invalid={!!errors.schedule_id}
+                      {...register("schedule_id")}
+                    />
+                  </label>
+                  <label className="flex-auto">
+                    Shift start
+                    <input
+                      type="time"
+                      disabled={busy}
+                      aria-invalid={!!errors.starts}
+                      {...register("starts")}
+                    />
+                  </label>
+                  <label className="flex-auto">
+                    Shift end
+                    <input
+                      type="time"
+                      disabled={busy}
+                      aria-invalid={!!errors.ends}
+                      {...register("ends")}
+                    />
+                  </label>
+                  {watch("ends") && watch("ends") < watch("starts") && (
+                    <span className="w-full text-sm">
+                      Ends the following day.
+                    </span>
+                  )}
+                  {Object.keys(errors).length > 0 && (
+                    <small role="alert" className="w-full">
+                      {Object.values(errors)[0].message}
+                    </small>
+                  )}
+                  {error && <p role="alert">{error}</p>}
+                  <div className="dialog-actions">
+                    <button type="button" disabled={busy} onClick={closeEditor}>
+                      Cancel
+                    </button>
+                    <button className="primary" disabled={busy}>
+                      {editing ? "Update shift" : "Add shift"}
+                    </button>
+                  </div>
+                </form>
+              </div>
             </Dialog.Content>
           </Dialog.Portal>
         </Dialog.Root>
@@ -485,214 +487,220 @@ function Assignment({ workspace, master, busy, lock, list, done }) {
             </button>
           </Dialog.Close>
         </div>
-        <Dialog.Description>
-          {workspace.client.name} ·{" "}
-          {plan
-            ? shiftLabel(template)
-            : "Choose a shift, work dates and employees."}
-        </Dialog.Description>
-        {!plan ? (
-          <div className="grid gap-4">
-            <label>
-              Shift
-              <select
-                value={templateId}
-                onChange={(e) => select(e.target.value)}
-              >
-                {list.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {shiftLabel(t)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="grid gap-3 sm:grid-cols-2">
+        <div className="modal-body" key={plan ? "preview" : "assignment"}>
+          <Dialog.Description>
+            {workspace.client.name} ·{" "}
+            {plan
+              ? shiftLabel(template)
+              : "Choose a shift, work dates and employees."}
+          </Dialog.Description>
+          {!plan ? (
+            <div className="grid gap-4">
               <label>
-                Start date
-                <input
-                  type="date"
-                  value={from}
-                  onChange={(e) => start(e.target.value)}
-                />
-              </label>
-              <label>
-                End date
-                <input
-                  type="date"
-                  min={from}
-                  value={to}
-                  onChange={(e) => end(e.target.value)}
-                />
-              </label>
-            </div>
-            <div
-              role="group"
-              aria-label="Days of week"
-              className="flex flex-wrap gap-1"
-            >
-              {labels.map((day, i) => (
-                <button
-                  key={day}
-                  className={days.has(i) ? "quiet" : "plain"}
-                  aria-pressed={days.has(i)}
-                  onClick={() => week(toggle(days, i))}
+                Shift
+                <select
+                  value={templateId}
+                  onChange={(e) => select(e.target.value)}
                 >
-                  {day}
-                </button>
-              ))}
-              <button
-                className="plain link"
-                onClick={() => week(new Set([1, 2, 3, 4, 5]))}
-              >
-                Weekdays
-              </button>
-            </div>
-            <div className="flex flex-wrap items-end gap-2">
-              <label className="flex-1">
-                Employees · {people.size} selected
-                <input
-                  type="search"
-                  placeholder="Find by name or ID"
-                  value={filter}
-                  onChange={(e) => search(e.target.value)}
-                />
-              </label>
-              <button
-                onClick={() =>
-                  choose(new Set([...people, ...visible.map(([id]) => id)]))
-                }
-              >
-                {filter ? "Select matches" : "Select all"}
-              </button>
-              <button className="plain" onClick={() => choose(new Set())}>
-                Clear
-              </button>
-            </div>
-            <div className="max-h-44 overflow-auto rounded-lg bg-slate-50 p-2">
-              {visible.map(([id, name, , memberId]) => (
-                <label
-                  className="flex cursor-pointer items-center gap-2 p-2 wrap-anywhere"
-                  key={id}
-                >
-                  <input
-                    type="checkbox"
-                    checked={people.has(id)}
-                    onChange={() => choose(toggle(people, id))}
-                  />
-                  {name} · Bio {id}
-                  {memberId && " · Member " + memberId}
-                </label>
-              ))}
-              {!visible.length && <p>No matching employees.</p>}
-            </div>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={replace}
-                onChange={(e) => overwrite(e.target.checked)}
-              />{" "}
-              Replace existing shifts
-            </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={includeRestDays}
-                onChange={(e) => include(e.target.checked)}
-              />{" "}
-              Include rest days marked RD
-            </label>
-            <span className="text-sm text-slate-600">
-              Worked rest days keep the RD marker. Dates with other remarks are
-              skipped.
-            </span>
-          </div>
-        ) : (
-          <>
-            <strong role="status">
-              {plan.changes.shifts.length} to apply · {plan.replacements}{" "}
-              replacements · {plan.preview.length - plan.changes.shifts.length}{" "}
-              skipped
-            </strong>
-            {grid.chips}
-            {grid.active && (
-              <p>Applying shifts includes all planned changes.</p>
-            )}
-            <div className="sm:hidden">{grid.toolbar}</div>
-            <div
-              className="mg-table assignment-preview mt-4 max-h-[42dvh]! overflow-auto"
-              role="region"
-              tabIndex={0}
-              aria-label="Assignment preview"
-            >
-              <table>
-                {grid.header}
-                <tbody>
-                  {grid.rows.map(({ id, day, name, old, action }) => (
-                    <tr key={id + day}>
-                      <td>
-                        {name}
-                        <em>{id}</em>
-                      </td>
-                      <td>{day}</td>
-                      <td>
-                        <span className="sm:hidden">Current · </span>
-                        {currentShift(old) || "—"}
-                        {old?.[5] && <em>{old[5]}</em>}
-                      </td>
-                      <td
-                        className={action === "Overlap" ? "text-red-700!" : ""}
-                      >
-                        {action}
-                      </td>
-                    </tr>
+                  {list.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {shiftLabel(t)}
+                    </option>
                   ))}
-                </tbody>
-              </table>
-            </div>
-            {plan.display.to !== to && (
-              <p>
-                All selected dates will be saved. The calendar will show the
-                first part of the range through {plan.display.to}.
-              </p>
-            )}
-            {plan.conflict && (
-              <p role="alert">
-                An overnight shift overlaps another shift. Adjust the hours or
-                dates before applying.
-              </p>
-            )}
-          </>
-        )}
-        {error && <p role="alert">{error}</p>}
-        <div className="dialog-actions flex flex-wrap gap-2">
-          {plan ? (
-            <>
-              <button
-                disabled={busy}
-                onClick={() => {
-                  fail("");
-                  preview(null);
-                }}
+                </select>
+              </label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label>
+                  Start date
+                  <input
+                    type="date"
+                    value={from}
+                    onChange={(e) => start(e.target.value)}
+                  />
+                </label>
+                <label>
+                  End date
+                  <input
+                    type="date"
+                    min={from}
+                    value={to}
+                    onChange={(e) => end(e.target.value)}
+                  />
+                </label>
+              </div>
+              <div
+                role="group"
+                aria-label="Days of week"
+                className="flex flex-wrap gap-1"
               >
-                Back
-              </button>
+                {labels.map((day, i) => (
+                  <button
+                    key={day}
+                    className={days.has(i) ? "quiet" : "plain"}
+                    aria-pressed={days.has(i)}
+                    onClick={() => week(toggle(days, i))}
+                  >
+                    {day}
+                  </button>
+                ))}
+                <button
+                  className="plain link"
+                  onClick={() => week(new Set([1, 2, 3, 4, 5]))}
+                >
+                  Weekdays
+                </button>
+              </div>
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="flex-1">
+                  Employees · {people.size} selected
+                  <input
+                    type="search"
+                    placeholder="Find by name or ID"
+                    value={filter}
+                    onChange={(e) => search(e.target.value)}
+                  />
+                </label>
+                <button
+                  onClick={() =>
+                    choose(new Set([...people, ...visible.map(([id]) => id)]))
+                  }
+                >
+                  {filter ? "Select matches" : "Select all"}
+                </button>
+                <button className="plain" onClick={() => choose(new Set())}>
+                  Clear
+                </button>
+              </div>
+              <div className="max-h-44 overflow-auto rounded-lg bg-slate-50 p-2">
+                {visible.map(([id, name, , memberId]) => (
+                  <label
+                    className="flex cursor-pointer items-center gap-2 p-2 wrap-anywhere"
+                    key={id}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={people.has(id)}
+                      onChange={() => choose(toggle(people, id))}
+                    />
+                    {name} · Bio {id}
+                    {memberId && " · Member " + memberId}
+                  </label>
+                ))}
+                {!visible.length && <p>No matching employees.</p>}
+              </div>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={replace}
+                  onChange={(e) => overwrite(e.target.checked)}
+                />{" "}
+                Replace existing shifts
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={includeRestDays}
+                  onChange={(e) => include(e.target.checked)}
+                />{" "}
+                Include rest days marked RD
+              </label>
+              <span className="text-sm text-slate-600">
+                Worked rest days keep the RD marker. Dates with other remarks
+                are skipped.
+              </span>
+            </div>
+          ) : (
+            <>
+              <strong role="status">
+                {plan.changes.shifts.length} to apply · {plan.replacements}{" "}
+                replacements ·{" "}
+                {plan.preview.length - plan.changes.shifts.length} skipped
+              </strong>
+              {grid.chips}
+              {grid.active && (
+                <p>Applying shifts includes all planned changes.</p>
+              )}
+              <div className="sm:hidden">{grid.toolbar}</div>
+              <div
+                className="mg-table assignment-preview mt-4 max-h-[42dvh]! overflow-auto"
+                role="region"
+                tabIndex={0}
+                aria-label="Assignment preview"
+              >
+                <table>
+                  {grid.header}
+                  <tbody>
+                    {grid.rows.map(({ id, day, name, old, action }) => (
+                      <tr key={id + day}>
+                        <td>
+                          {name}
+                          <em>{id}</em>
+                        </td>
+                        <td>{day}</td>
+                        <td>
+                          <span className="sm:hidden">Current · </span>
+                          {currentShift(old) || "—"}
+                          {old?.[5] && <em>{old[5]}</em>}
+                        </td>
+                        <td
+                          className={
+                            action === "Overlap" ? "text-red-700!" : ""
+                          }
+                        >
+                          {action}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {plan.display.to !== to && (
+                <p>
+                  All selected dates will be saved. The calendar will show the
+                  first part of the range through {plan.display.to}.
+                </p>
+              )}
+              {plan.conflict && (
+                <p role="alert">
+                  An overnight shift overlaps another shift. Adjust the hours or
+                  dates before applying.
+                </p>
+              )}
+            </>
+          )}
+          {error && <p role="alert">{error}</p>}
+          <div className="dialog-actions flex flex-wrap gap-2">
+            {plan ? (
+              <>
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    fail("");
+                    preview(null);
+                  }}
+                >
+                  Back
+                </button>
+                <button
+                  className="primary"
+                  disabled={
+                    busy || plan.conflict || !plan.changes.shifts.length
+                  }
+                  onClick={apply}
+                >
+                  {busy ? "Saving…" : "Apply shifts"}
+                </button>
+              </>
+            ) : (
               <button
                 className="primary"
-                disabled={busy || plan.conflict || !plan.changes.shifts.length}
-                onClick={apply}
+                onClick={check}
+                disabled={!people.size || !days.size || !from || !to}
               >
-                {busy ? "Saving…" : "Apply shifts"}
+                Preview assignments
               </button>
-            </>
-          ) : (
-            <button
-              className="primary"
-              onClick={check}
-              disabled={!people.size || !days.size || !from || !to}
-            >
-              Preview assignments
-            </button>
-          )}
+            )}
+          </div>
         </div>
       </Dialog.Content>
     </Dialog.Portal>

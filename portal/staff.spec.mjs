@@ -531,6 +531,35 @@ for (const admin of [true, false]) {
       await expect(button("Import employees")).toHaveCount(0);
       await page.setViewportSize({ width: 360, height: 780 });
       await button("Assign shift").click();
+      const assignDialog = page.getByRole("dialog", {
+        name: "Assign shift",
+        exact: true,
+      });
+      await expect(assignDialog).toHaveCSS("border-radius", "20px");
+      await expect(assignDialog).toHaveCSS("overflow", "hidden");
+      await assignDialog.evaluate((el) =>
+        Promise.all(el.getAnimations().map((a) => a.finished)),
+      );
+      const header = assignDialog.getByRole("heading");
+      const close = assignDialog.getByRole("button", { name: "Close" });
+      const body = assignDialog.locator(".modal-body");
+      const before = await Promise.all([
+        header.boundingBox(),
+        close.boundingBox(),
+      ]);
+      await body.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+      await expect
+        .poll(() => body.evaluate((el) => el.scrollTop))
+        .toBeGreaterThan(0);
+      await expect(close).toBeInViewport();
+      expect(
+        await Promise.all([header.boundingBox(), close.boundingBox()]),
+      ).toEqual(before);
+      await body.evaluate((el) => {
+        el.scrollTop = 0;
+      });
       await field("End date").fill("2025-02-04");
       await button("Select all").click();
       await button("Preview assignments").click();

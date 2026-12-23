@@ -302,7 +302,14 @@ function Popup({ title, close, children }) {
               <X />
             </Dialog.Close>
           </div>
-          {children}
+          <div
+            className="modal-body"
+            role="region"
+            aria-label={title}
+            tabIndex={0}
+          >
+            {children}
+          </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

@@ -101,58 +101,60 @@ function RecordContent({
             </button>
           </Dialog.Close>
         </div>
-        <Dialog.Description>
-          {original
-            ? demo
-              ? "Your settings will move to the new name for this session."
-              : "Employees, schedules and saved cutoffs will stay with this client."
-            : "This client will have its own employees, shifts and cutoffs."}
-        </Dialog.Description>
-        <form
-          noValidate
-          onSubmit={handleSubmit(async ({ value }) => {
-            if (original === value) {
-              show(false);
-              return;
-            }
-            const ok = await add(value, (message) =>
-              setError("value", { message }, { shouldFocus: true }),
-            );
-            if (ok) show(false);
-          })}
-        >
-          <label>
-            Client name
-            <input
-              autoComplete="off"
-              readOnly={saving}
-              type="text"
-              placeholder="Enter the company name"
-              aria-invalid={!!errors.value}
-              aria-describedby={errors.value ? errorId : undefined}
-              {...register("value")}
-            />
-          </label>
-          {errors.value && (
-            <small className="block mt-2" id={errorId} role="alert">
-              {errors.value.message}
-            </small>
-          )}
-          <div className="dialog-actions">
-            <Dialog.Close asChild>
-              <button type="button" disabled={saving}>
-                Cancel
+        <div className="modal-body">
+          <Dialog.Description>
+            {original
+              ? demo
+                ? "Your settings will move to the new name for this session."
+                : "Employees, schedules and saved cutoffs will stay with this client."
+              : "This client will have its own employees, shifts and cutoffs."}
+          </Dialog.Description>
+          <form
+            noValidate
+            onSubmit={handleSubmit(async ({ value }) => {
+              if (original === value) {
+                show(false);
+                return;
+              }
+              const ok = await add(value, (message) =>
+                setError("value", { message }, { shouldFocus: true }),
+              );
+              if (ok) show(false);
+            })}
+          >
+            <label>
+              Client name
+              <input
+                autoComplete="off"
+                readOnly={saving}
+                type="text"
+                placeholder="Enter the company name"
+                aria-invalid={!!errors.value}
+                aria-describedby={errors.value ? errorId : undefined}
+                {...register("value")}
+              />
+            </label>
+            {errors.value && (
+              <small className="block mt-2" id={errorId} role="alert">
+                {errors.value.message}
+              </small>
+            )}
+            <div className="dialog-actions">
+              <Dialog.Close asChild>
+                <button type="button" disabled={saving}>
+                  Cancel
+                </button>
+              </Dialog.Close>
+              <button
+                className="primary"
+                disabled={saving || (!!original && !isDirty)}
+              >
+                {saving ? "Saving…" : original ? "Save name" : "Create client"}
               </button>
-            </Dialog.Close>
-            <button
-              className="primary"
-              disabled={saving || (!!original && !isDirty)}
-            >
-              {saving ? "Saving…" : original ? "Save name" : "Create client"}
-            </button>
-          </div>
-        </form>
-        {children}
+            </div>
+          </form>
+          {children}
+        </div>
       </Dialog.Content>
     </Dialog.Portal>
   );

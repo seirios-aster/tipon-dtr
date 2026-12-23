@@ -51,21 +51,23 @@ export function ConfirmationDialog({
           <DialogHeading icon={icon} danger={destructive}>
             {title}
           </DialogHeading>
-          <Dialog.Description>{description}</Dialog.Description>
-          <div className="dialog-actions">
-            <Dialog.Close asChild>
-              <button type="button" ref={safeAction}>
-                {cancel}
+          <div className="modal-body">
+            <Dialog.Description>{description}</Dialog.Description>
+            <div className="dialog-actions">
+              <Dialog.Close asChild>
+                <button type="button" ref={safeAction}>
+                  {cancel}
+                </button>
+              </Dialog.Close>
+              <button
+                type="button"
+                className={destructive ? "primary danger" : "primary"}
+                onClick={onConfirm}
+              >
+                {ActionIcon && <ActionIcon aria-hidden="true" />}
+                {action}
               </button>
-            </Dialog.Close>
-            <button
-              type="button"
-              className={destructive ? "primary danger" : "primary"}
-              onClick={onConfirm}
-            >
-              {ActionIcon && <ActionIcon aria-hidden="true" />}
-              {action}
-            </button>
+            </div>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

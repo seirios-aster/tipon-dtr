@@ -74,58 +74,60 @@ export function Permissions({ assignment, client, busy, save }) {
           <DialogHeading icon={SlidersHorizontal}>
             Correction permissions
           </DialogHeading>
-          <Dialog.Description className="wrap-anywhere">
-            {assignment.email} · {client.name}
-          </Dialog.Description>
-          <form
-            onSubmit={handleSubmit(async (values) => {
-              if (await save(current, values)) setOpen(false);
-              else
-                fail(
-                  "Couldn’t save permissions. Refresh to check the latest assignment.",
-                );
-            })}
-          >
-            <fieldset
-              disabled={disabled}
-              className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-slate-50"
+          <div className="modal-body">
+            <Dialog.Description className="wrap-anywhere">
+              {assignment.email} · {client.name}
+            </Dialog.Description>
+            <form
+              onSubmit={handleSubmit(async (values) => {
+                if (await save(current, values)) setOpen(false);
+                else
+                  fail(
+                    "Couldn’t save permissions. Refresh to check the latest assignment.",
+                  );
+              })}
             >
-              {permissions.map(([key, title, hint]) => (
-                <label
-                  key={key}
-                  className="flex! cursor-pointer items-start gap-3! p-4"
-                >
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 shrink-0"
-                    aria-label={title}
-                    {...register(key)}
-                  />
-                  <span>
-                    {title}
-                    <span className="mt-1 block font-normal text-slate-600">
-                      {hint}
+              <fieldset
+                disabled={disabled}
+                className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-slate-50"
+              >
+                {permissions.map(([key, title, hint]) => (
+                  <label
+                    key={key}
+                    className="flex! cursor-pointer items-start gap-3! p-4"
+                  >
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 shrink-0"
+                      aria-label={title}
+                      {...register(key)}
+                    />
+                    <span>
+                      {title}
+                      <span className="mt-1 block font-normal text-slate-600">
+                        {hint}
+                      </span>
                     </span>
-                  </span>
-                </label>
-              ))}
-            </fieldset>
-            <p>
-              Only admins manage staff, assignments and permissions. You can’t
-              approve your own requests.
-            </p>
-            {error && <p role="alert">{error}</p>}
-            <div className="dialog-actions">
-              <Dialog.Close asChild>
-                <button type="button" disabled={disabled}>
-                  Cancel
+                  </label>
+                ))}
+              </fieldset>
+              <p>
+                Only admins manage staff, assignments and permissions. You can’t
+                approve your own requests.
+              </p>
+              {error && <p role="alert">{error}</p>}
+              <div className="dialog-actions">
+                <Dialog.Close asChild>
+                  <button type="button" disabled={disabled}>
+                    Cancel
+                  </button>
+                </Dialog.Close>
+                <button className="primary" disabled={!isDirty || disabled}>
+                  Save permissions
                 </button>
-              </Dialog.Close>
-              <button className="primary" disabled={!isDirty || disabled}>
-                Save permissions
-              </button>
-            </div>
-          </form>
+              </div>
+            </form>
+          </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

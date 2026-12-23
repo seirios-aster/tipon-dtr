@@ -164,3 +164,25 @@ test("Return to settings keeps the demo cutoff and leaves the review", async ({
     page.getByRole("button", { name: "Continue to review" }),
   ).toBeDisabled();
 });
+
+test("Keyboard users can scroll the file guide with the close control in view", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 500 });
+  await page.goto("demo/");
+  const launch = page.getByRole("button", { name: "File guide" });
+  await launch.click();
+  const guide = page.getByRole("dialog", { name: "File guide" });
+  const close = guide.getByRole("button", { name: "Close" });
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Tab");
+  const body = guide.getByRole("region", { name: "File guide" });
+  await expect(body).toBeFocused();
+  await page.keyboard.press("PageDown");
+  await expect
+    .poll(() => body.evaluate((el) => el.scrollTop))
+    .toBeGreaterThan(0);
+  await expect(close).toBeInViewport();
+  await page.keyboard.press("Escape");
+  await expect(guide).toHaveCount(0);
+});

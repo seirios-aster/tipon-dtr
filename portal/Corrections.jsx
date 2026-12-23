@@ -65,36 +65,38 @@ export function CorrectionHistory({ events }) {
         <Dialog.Overlay className="shade" />
         <Dialog.Content className="modal">
           <DialogHeading icon={History}>Correction history</DialogHeading>
-          <Dialog.Description>
-            Times are in Philippine time. Archived entries belong to a previous
-            import.
-          </Dialog.Description>
-          {grid.toolbar}
-          {grid.chips}
-          <ol className="divide-y divide-slate-200 wrap-anywhere">
-            {grid.rows.map((e) => (
-              <li key={e.revision} className="py-4">
-                <div className="font-semibold text-blue-900">
-                  {e.kind}
-                  {e.archived ? " · Archived" : ""}
-                </div>
-                <div>
-                  Bio {e.employee_id} · {e.work_date}
-                </div>
-                <div className="my-2 rounded-lg bg-slate-50 p-2 tabular-nums">
-                  {pair(e.before_in, e.before_out)} →{" "}
-                  {pair(e.in_min, e.out_min)}
-                </div>
-                <div>{e.reason}</div>
-                <div className="mt-1 text-xs text-slate-600">
-                  {e.actor} · {when.format(new Date(e.created_at))}
-                </div>
-              </li>
-            ))}
-          </ol>
-          <Dialog.Close asChild>
-            <button className="w-full">Close</button>
-          </Dialog.Close>
+          <div className="modal-body">
+            <Dialog.Description>
+              Times are in Philippine time. Archived entries belong to a
+              previous import.
+            </Dialog.Description>
+            {grid.toolbar}
+            {grid.chips}
+            <ol className="divide-y divide-slate-200 wrap-anywhere">
+              {grid.rows.map((e) => (
+                <li key={e.revision} className="py-4">
+                  <div className="font-semibold text-blue-900">
+                    {e.kind}
+                    {e.archived ? " · Archived" : ""}
+                  </div>
+                  <div>
+                    Bio {e.employee_id} · {e.work_date}
+                  </div>
+                  <div className="my-2 rounded-lg bg-slate-50 p-2 tabular-nums">
+                    {pair(e.before_in, e.before_out)} →{" "}
+                    {pair(e.in_min, e.out_min)}
+                  </div>
+                  <div>{e.reason}</div>
+                  <div className="mt-1 text-xs text-slate-600">
+                    {e.actor} · {when.format(new Date(e.created_at))}
+                  </div>
+                </li>
+              ))}
+            </ol>
+            <Dialog.Close asChild>
+              <button className="w-full">Close</button>
+            </Dialog.Close>
+          </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
@@ -177,132 +179,134 @@ function CorrectionForm({ row, data, onApply, close, disabled, permissions }) {
       <DialogHeading icon={undo ? Undo2 : PencilLine} danger={undo}>
         {undo ? "Undo correction?" : "Correct attendance"}
       </DialogHeading>
-      <Dialog.Description className="wrap-anywhere">
-        {row.name} · Bio {row.id} · {row.date}
-      </Dialog.Description>
-      <div className="rounded-xl bg-blue-50 p-3 text-sm tabular-nums">
-        <div>Scheduled shift · {row.schedule}</div>
-        <PunchComparison
-          row={row}
-          label={undo ? "Corrected" : request ? "Requested" : "Proposed"}
-          start={
-            undo
-              ? row.rawStart
-              : (row.recordedIn ?? minutes(watch("start"), watch("startDay")))
-          }
-          end={
-            undo
-              ? row.rawEnd
-              : (row.recordedOut ?? minutes(watch("end"), watch("endDay")))
-          }
-        />
-        {row.scans && (
-          <div className="mt-1 wrap-anywhere text-xs text-slate-600">
-            {row.scans}
-          </div>
-        )}
-      </div>
-      <form
-        className="mt-5 grid gap-5"
-        onSubmit={handleSubmit(submit)}
-        noValidate
-      >
-        {undo ? (
-          <p>
-            This returns the shift to hold and removes its hours and any OT
-            decision. The history stays available.
-          </p>
-        ) : (
-          <>
+      <div className="modal-body">
+        <Dialog.Description className="wrap-anywhere">
+          {row.name} · Bio {row.id} · {row.date}
+        </Dialog.Description>
+        <div className="rounded-xl bg-blue-50 p-3 text-sm tabular-nums">
+          <div>Scheduled shift · {row.schedule}</div>
+          <PunchComparison
+            row={row}
+            label={undo ? "Corrected" : request ? "Requested" : "Proposed"}
+            start={
+              undo
+                ? row.rawStart
+                : (row.recordedIn ?? minutes(watch("start"), watch("startDay")))
+            }
+            end={
+              undo
+                ? row.rawEnd
+                : (row.recordedOut ?? minutes(watch("end"), watch("endDay")))
+            }
+          />
+          {row.scans && (
+            <div className="mt-1 wrap-anywhere text-xs text-slate-600">
+              {row.scans}
+            </div>
+          )}
+        </div>
+        <form
+          className="mt-5 grid gap-5"
+          onSubmit={handleSubmit(submit)}
+          noValidate
+        >
+          {undo ? (
+            <p>
+              This returns the shift to hold and removes its hours and any OT
+              decision. The history stays available.
+            </p>
+          ) : (
+            <>
+              <label>
+                Correction type
+                <select {...register("kind")}>
+                  <option>{missingKind(row)}</option>
+                  <option>Power outage</option>
+                </select>
+              </label>
+              {[
+                [row.recordedIn, "start", "Time in"],
+                [row.recordedOut, "end", "Time out"],
+              ].map(
+                ([recorded, key, label]) =>
+                  recorded == null && (
+                    <div
+                      key={key}
+                      className="correction-times grid grid-cols-2 gap-4"
+                    >
+                      <label>
+                        {label} date
+                        <select {...register(key + "Day")}>
+                          {(key === "start" ? [-1, 0, 1] : [0, 1, 2]).map(
+                            (offset) => (
+                              <option key={offset} value={offset}>
+                                {localDay(stamp(row.date, offset * 1440))}
+                              </option>
+                            ),
+                          )}
+                        </select>
+                      </label>
+                      <label>
+                        {label}
+                        <input required type="time" {...register(key)} />
+                      </label>
+                    </div>
+                  ),
+              )}
+              <div className="text-sm text-slate-600">
+                Use verified Philippine times. Regular hours count within the
+                shift. OT needs separate approval.
+              </div>
+            </>
+          )}
+          {!undo && permissions.can_submit && permissions.can_apply && (
             <label>
-              Correction type
-              <select {...register("kind")}>
-                <option>{missingKind(row)}</option>
-                <option>Power outage</option>
+              Action
+              <select
+                value={request ? "submit" : "apply"}
+                onChange={(e) => propose(e.target.value === "submit")}
+              >
+                <option value="apply">Apply directly</option>
+                <option value="submit">Request another reviewer</option>
               </select>
             </label>
-            {[
-              [row.recordedIn, "start", "Time in"],
-              [row.recordedOut, "end", "Time out"],
-            ].map(
-              ([recorded, key, label]) =>
-                recorded == null && (
-                  <div
-                    key={key}
-                    className="correction-times grid grid-cols-2 gap-4"
-                  >
-                    <label>
-                      {label} date
-                      <select {...register(key + "Day")}>
-                        {(key === "start" ? [-1, 0, 1] : [0, 1, 2]).map(
-                          (offset) => (
-                            <option key={offset} value={offset}>
-                              {localDay(stamp(row.date, offset * 1440))}
-                            </option>
-                          ),
-                        )}
-                      </select>
-                    </label>
-                    <label>
-                      {label}
-                      <input required type="time" {...register(key)} />
-                    </label>
-                  </div>
-                ),
-            )}
-            <div className="text-sm text-slate-600">
-              Use verified Philippine times. Regular hours count within the
-              shift. OT needs separate approval.
+          )}
+          {request && (
+            <div className="text-sm text-blue-800">
+              Hours stay on hold until another reviewer approves.
             </div>
-          </>
-        )}
-        {!undo && permissions.can_submit && permissions.can_apply && (
+          )}
           <label>
-            Action
-            <select
-              value={request ? "submit" : "apply"}
-              onChange={(e) => propose(e.target.value === "submit")}
-            >
-              <option value="apply">Apply directly</option>
-              <option value="submit">Request another reviewer</option>
-            </select>
+            Reason
+            <textarea
+              className="rounded-lg border border-slate-300 p-3 font-sans font-normal"
+              rows={2}
+              required
+              maxLength={500}
+              aria-invalid={!!errors.reason}
+              placeholder="How did you verify this change?"
+              {...register("reason")}
+            />
           </label>
-        )}
-        {request && (
-          <div className="text-sm text-blue-800">
-            Hours stay on hold until another reviewer approves.
-          </div>
-        )}
-        <label>
-          Reason
-          <textarea
-            className="rounded-lg border border-slate-300 p-3 font-sans font-normal"
-            rows={2}
-            required
-            maxLength={500}
-            aria-invalid={!!errors.reason}
-            placeholder="How did you verify this change?"
-            {...register("reason")}
-          />
-        </label>
-        {(errors.reason || error) && (
-          <div role="alert">{errors.reason?.message || error}</div>
-        )}
-        <div className="dialog-actions mt-0!">
-          <Dialog.Close asChild>
-            <button type="button" disabled={disabled || isSubmitting}>
-              Cancel
+          {(errors.reason || error) && (
+            <div role="alert">{errors.reason?.message || error}</div>
+          )}
+          <div className="dialog-actions mt-0!">
+            <Dialog.Close asChild>
+              <button type="button" disabled={disabled || isSubmitting}>
+                Cancel
+              </button>
+            </Dialog.Close>
+            <button
+              className={undo ? "primary danger" : "primary"}
+              type="submit"
+              disabled={disabled || isSubmitting}
+            >
+              {isSubmitting ? "Saving…" : action}
             </button>
-          </Dialog.Close>
-          <button
-            className={undo ? "primary danger" : "primary"}
-            type="submit"
-            disabled={disabled || isSubmitting}
-          >
-            {isSubmitting ? "Saving…" : action}
-          </button>
-        </div>
-      </form>
+          </div>
+        </form>
+      </div>
     </>
   );
 }
@@ -399,63 +403,65 @@ function Decision({ q, row, operation, onApply, disabled }) {
           >
             {label} correction?
           </DialogHeading>
-          <Dialog.Description className="wrap-anywhere">
-            {row.name} · Bio {row.id} · {row.date} · {row.schedule}
-          </Dialog.Description>
-          <PunchComparison row={row} start={q.in_min} end={q.out_min} />
-          <div className="wrap-anywhere text-sm">
-            <strong>Reason</strong> · {q.reason}
-          </div>
-          <p>
-            {operation === "approve"
-              ? "The DTR will use these times immediately. Overtime still needs separate approval."
-              : "This closes the request and leaves the shift on hold."}
-          </p>
-          <form
-            onSubmit={handleSubmit(async ({ reason }) => {
-              if (reject && !reason?.trim())
-                return fail("Give the timekeeper a reason.");
-              try {
-                await onApply(row, {
-                  operation,
-                  id: q.id,
-                  reason: reason?.trim(),
-                });
-                toggle(false);
-              } catch (e) {
-                fail(saveError(e));
-              }
-            })}
-            noValidate
-          >
-            {reject && (
-              <label>
-                Rejection reason
-                <textarea
-                  required
-                  maxLength={500}
-                  className="rounded-lg border border-slate-300 p-3 font-sans"
-                  {...register("reason")}
-                />
-              </label>
-            )}
-            {error && <p role="alert">{error}</p>}
-            <div className="dialog-actions">
-              <Dialog.Close asChild>
-                <button type="button" disabled={busy}>
-                  Cancel
-                </button>
-              </Dialog.Close>
-              <button
-                className={
-                  operation === "approve" ? "primary" : "primary danger"
-                }
-                disabled={busy}
-              >
-                {label} request
-              </button>
+          <div className="modal-body">
+            <Dialog.Description className="wrap-anywhere">
+              {row.name} · Bio {row.id} · {row.date} · {row.schedule}
+            </Dialog.Description>
+            <PunchComparison row={row} start={q.in_min} end={q.out_min} />
+            <div className="wrap-anywhere text-sm">
+              <strong>Reason</strong> · {q.reason}
             </div>
-          </form>
+            <p>
+              {operation === "approve"
+                ? "The DTR will use these times immediately. Overtime still needs separate approval."
+                : "This closes the request and leaves the shift on hold."}
+            </p>
+            <form
+              onSubmit={handleSubmit(async ({ reason }) => {
+                if (reject && !reason?.trim())
+                  return fail("Give the timekeeper a reason.");
+                try {
+                  await onApply(row, {
+                    operation,
+                    id: q.id,
+                    reason: reason?.trim(),
+                  });
+                  toggle(false);
+                } catch (e) {
+                  fail(saveError(e));
+                }
+              })}
+              noValidate
+            >
+              {reject && (
+                <label>
+                  Rejection reason
+                  <textarea
+                    required
+                    maxLength={500}
+                    className="rounded-lg border border-slate-300 p-3 font-sans"
+                    {...register("reason")}
+                  />
+                </label>
+              )}
+              {error && <p role="alert">{error}</p>}
+              <div className="dialog-actions">
+                <Dialog.Close asChild>
+                  <button type="button" disabled={busy}>
+                    Cancel
+                  </button>
+                </Dialog.Close>
+                <button
+                  className={
+                    operation === "approve" ? "primary" : "primary danger"
+                  }
+                  disabled={busy}
+                >
+                  {label} request
+                </button>
+              </div>
+            </form>
+          </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

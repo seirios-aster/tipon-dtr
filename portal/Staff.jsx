@@ -320,55 +320,57 @@ function DeleteClient({ client, assignments, periods, busy, remove }) {
             <DialogHeading icon={TriangleAlert} danger>
               Delete {client.name}?
             </DialogHeading>
-            <Dialog.Description>
-              <strong>This can’t be undone.</strong> The deletion will remain in
-              the activity log.
-            </Dialog.Description>
-            <label>
-              Type <strong>{client.name}</strong> to confirm
-              <input
-                value={typed}
-                placeholder="Enter client name"
-                aria-describedby={hintId}
-                aria-invalid={mismatch}
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                readOnly={busy}
-                onChange={(event) => typeName(event.target.value)}
-              />
-            </label>
-            <div id={hintId} className="delete-hint" aria-live="polite">
-              {matches ? (
-                <span className="inline-flex items-center gap-1.5 text-emerald-700">
-                  <Check aria-hidden="true" /> Name matches
-                </span>
-              ) : mismatch ? (
-                <span className="text-red-700">The name doesn’t match.</span>
-              ) : (
-                "Match capitalization and spaces."
-              )}
-            </div>
-            {error && <p role="alert">{error}</p>}
-            <div className="dialog-actions">
-              <Dialog.Close asChild>
-                <button disabled={busy}>Cancel</button>
-              </Dialog.Close>
-              <button
-                type="button"
-                className="primary danger"
-                disabled={!confirmed}
-                onClick={() => {
-                  if (confirmed)
-                    remove((message) => {
-                      typeName("");
-                      fail(message);
-                    });
-                }}
-              >
-                <Trash2 aria-hidden="true" />
-                {busy ? "Deleting…" : "Delete client"}
-              </button>
+            <div className="modal-body">
+              <Dialog.Description>
+                <strong>This can’t be undone.</strong> The deletion will remain
+                in the activity log.
+              </Dialog.Description>
+              <label>
+                Type <strong>{client.name}</strong> to confirm
+                <input
+                  value={typed}
+                  placeholder="Enter client name"
+                  aria-describedby={hintId}
+                  aria-invalid={mismatch}
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  readOnly={busy}
+                  onChange={(event) => typeName(event.target.value)}
+                />
+              </label>
+              <div id={hintId} className="delete-hint" aria-live="polite">
+                {matches ? (
+                  <span className="inline-flex items-center gap-1.5 text-emerald-700">
+                    <Check aria-hidden="true" /> Name matches
+                  </span>
+                ) : mismatch ? (
+                  <span className="text-red-700">The name doesn’t match.</span>
+                ) : (
+                  "Match capitalization and spaces."
+                )}
+              </div>
+              {error && <p role="alert">{error}</p>}
+              <div className="dialog-actions">
+                <Dialog.Close asChild>
+                  <button disabled={busy}>Cancel</button>
+                </Dialog.Close>
+                <button
+                  type="button"
+                  className="primary danger"
+                  disabled={!confirmed}
+                  onClick={() => {
+                    if (confirmed)
+                      remove((message) => {
+                        typeName("");
+                        fail(message);
+                      });
+                  }}
+                >
+                  <Trash2 aria-hidden="true" />
+                  {busy ? "Deleting…" : "Delete client"}
+                </button>
+              </div>
             </div>
           </Dialog.Content>
         </Dialog.Portal>

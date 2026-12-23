@@ -119,107 +119,112 @@ export function ShiftAssignment({ row, roster, save, close, trigger }) {
               <X />
             </button>
           </div>
-          <Dialog.Description className="my-4 rounded-xl bg-blue-50 p-4 text-sm text-blue-950">
-            <strong className="block wrap-anywhere text-base">
-              {row.name}
-            </strong>
-            <span className="mt-1 flex flex-wrap items-center gap-2">
-              <CalendarDays size={16} />
-              {row.date} · {roster ? "Biometric No." : "Employee ID"} {row.id}
-            </span>
-          </Dialog.Description>
-          <form noValidate onSubmit={handleSubmit(submit)}>
-            <fieldset
-              disabled={isSubmitting}
-              className="assignment-fields grid min-w-0"
-            >
-              <label className="grid min-w-0 gap-1">
-                Shift
-                <select
-                  aria-label="Shift"
-                  className="w-full min-w-0"
-                  {...register("choice")}
-                >
-                  <option value="none">No shift</option>
-                  {shifts.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {shiftLabel(t)}
-                    </option>
-                  ))}
-                  <option value="custom">Custom hours</option>
-                </select>
-              </label>
-              {choice !== "none" && (
-                <>
-                  <div className="grid grid-cols-2 gap-3">
-                    {["start", "end"].map((key, i) => (
-                      <label key={key} className="grid min-w-0 gap-1">
-                        {i ? "End" : "Start"}
-                        {shift ? (
-                          <input
-                            className="w-full min-w-0"
-                            type="time"
-                            key="fixed"
-                            readOnly
-                            value={i ? end : start}
-                          />
-                        ) : (
-                          <input
-                            className="w-full min-w-0"
-                            type="time"
-                            key="custom"
-                            {...register(key)}
-                          />
-                        )}
-                      </label>
+          <div className="modal-body">
+            <Dialog.Description className="my-4 rounded-xl bg-blue-50 p-4 text-sm text-blue-950">
+              <strong className="block wrap-anywhere text-base">
+                {row.name}
+              </strong>
+              <span className="mt-1 flex flex-wrap items-center gap-2">
+                <CalendarDays size={16} />
+                {row.date} · {roster ? "Biometric No." : "Employee ID"} {row.id}
+              </span>
+            </Dialog.Description>
+            <form noValidate onSubmit={handleSubmit(submit)}>
+              <fieldset
+                disabled={isSubmitting}
+                className="assignment-fields grid min-w-0"
+              >
+                <label className="grid min-w-0 gap-1">
+                  Shift
+                  <select
+                    aria-label="Shift"
+                    className="w-full min-w-0"
+                    {...register("choice")}
+                  >
+                    <option value="none">No shift</option>
+                    {shifts.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {shiftLabel(t)}
+                      </option>
                     ))}
-                  </div>
-                  {start && end && end < start && (
-                    <small>Ends the following day.</small>
-                  )}
-                  {errors.end && (
-                    <small role="alert">{errors.end.message}</small>
-                  )}
-                </>
-              )}
-              <label className="grid gap-1 min-w-0">
-                Department
-                <input className="min-w-0 w-full" {...register("department")} />
-              </label>
-              <label className="grid gap-1 min-w-0">
-                Remark
-                <input className="min-w-0 w-full" {...register("remark")} />
-              </label>
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={remark.trim().toUpperCase() === "RD"}
-                  disabled={
-                    !!remark.trim() && remark.trim().toUpperCase() !== "RD"
-                  }
-                  onChange={(e) =>
-                    setValue("remark", e.target.checked ? "RD" : "", {
-                      shouldDirty: true,
-                    })
-                  }
-                />
-                Rest day (RD)
-              </label>
-              {remark.trim() && remark.trim().toUpperCase() !== "RD" && (
-                <small>Clear the remark to mark a rest day.</small>
-              )}
-              {errors.root && <p role="alert">{errors.root.message}</p>}
-              <div className="dialog-actions">
-                <button type="button" onClick={cancel}>
-                  Cancel
-                </button>
-                <button className="primary" disabled={!isDirty}>
-                  {isSubmitting ? "Saving…" : "Save schedule"}
-                </button>
-              </div>
-            </fieldset>
-          </form>
-          {confirmation}
+                    <option value="custom">Custom hours</option>
+                  </select>
+                </label>
+                {choice !== "none" && (
+                  <>
+                    <div className="grid grid-cols-2 gap-3">
+                      {["start", "end"].map((key, i) => (
+                        <label key={key} className="grid min-w-0 gap-1">
+                          {i ? "End" : "Start"}
+                          {shift ? (
+                            <input
+                              className="w-full min-w-0"
+                              type="time"
+                              key="fixed"
+                              readOnly
+                              value={i ? end : start}
+                            />
+                          ) : (
+                            <input
+                              className="w-full min-w-0"
+                              type="time"
+                              key="custom"
+                              {...register(key)}
+                            />
+                          )}
+                        </label>
+                      ))}
+                    </div>
+                    {start && end && end < start && (
+                      <small>Ends the following day.</small>
+                    )}
+                    {errors.end && (
+                      <small role="alert">{errors.end.message}</small>
+                    )}
+                  </>
+                )}
+                <label className="grid gap-1 min-w-0">
+                  Department
+                  <input
+                    className="min-w-0 w-full"
+                    {...register("department")}
+                  />
+                </label>
+                <label className="grid gap-1 min-w-0">
+                  Remark
+                  <input className="min-w-0 w-full" {...register("remark")} />
+                </label>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={remark.trim().toUpperCase() === "RD"}
+                    disabled={
+                      !!remark.trim() && remark.trim().toUpperCase() !== "RD"
+                    }
+                    onChange={(e) =>
+                      setValue("remark", e.target.checked ? "RD" : "", {
+                        shouldDirty: true,
+                      })
+                    }
+                  />
+                  Rest day (RD)
+                </label>
+                {remark.trim() && remark.trim().toUpperCase() !== "RD" && (
+                  <small>Clear the remark to mark a rest day.</small>
+                )}
+                {errors.root && <p role="alert">{errors.root.message}</p>}
+                <div className="dialog-actions">
+                  <button type="button" onClick={cancel}>
+                    Cancel
+                  </button>
+                  <button className="primary" disabled={!isDirty}>
+                    {isSubmitting ? "Saving…" : "Save schedule"}
+                  </button>
+                </div>
+              </fieldset>
+            </form>
+            {confirmation}
+          </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

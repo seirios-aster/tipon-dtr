@@ -115,105 +115,107 @@ export function EmployeeImport({ workspace, busy, lock, done }) {
               </button>
             </Dialog.Close>
           </div>
-          <Dialog.Description className="wrap-anywhere">
-            {batch ? "Review changes for " : "Add a team to "}
-            <strong>{client.name}</strong>.
-          </Dialog.Description>
-          {batch ? (
-            <>
-              <strong>
-                {batch.list.people.size - batch.matched} new · {batch.matched}{" "}
-                matching IDs
-              </strong>
-              {grid.chips}
-              {grid.active && <p>Import includes all rows in the file.</p>}
-              <div
-                className="my-3 max-h-52 overflow-auto"
-                tabIndex={0}
-                role="region"
-                aria-label="Employee preview"
-              >
-                <table>
-                  {grid.header}
-                  <tbody>
-                    {grid.rows.map(([id, p]) => (
-                      <tr key={id}>
-                        <td>{id}</td>
-                        <td>{p.memberId || "—"}</td>
-                        <td>{p.name}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              {batch.matched > 0 && (
-                <p>
-                  Matching IDs update existing records. Other employees keep
-                  their details.
-                </p>
-              )}
-              {batch.renamed.length > 0 && (
-                <div className="max-h-36 overflow-auto rounded-lg bg-amber-50 p-3 text-sm">
-                  <strong>Check name changes before saving</strong>
-                  {batch.renamed.map(([id, name]) => (
-                    <div key={id} className="wrap-anywhere">
-                      {id} · {name} → {batch.list.people.get(id).name}
-                    </div>
-                  ))}
-                </div>
-              )}
-              <p>
-                {batch.list.days.length
-                  ? "This workbook includes schedules. It will replace shifts on matching dates, including blank shifts."
-                  : "Schedules will stay unchanged. Assign shifts in Schedules."}
-              </p>
-              <div className="dialog-actions">
-                <button disabled={busy} onClick={() => toggle(true)}>
-                  Back
-                </button>
-                <button className="primary" disabled={busy} onClick={apply}>
-                  {busy ? "Saving…" : "Save employees"}
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <p>
-                Choose the Excel masterlist with a{" "}
-                <strong>Pay Group Members</strong> sheet. Each row needs a
-                Biometric No., Member ID and Member Name.{" "}
-                {isAdmin
-                  ? "Position and Daily Rate are optional."
-                  : "Leave Daily Rate blank. Only admins can import pay data."}
-              </p>
-              <input
-                hidden
-                ref={input}
-                type="file"
-                accept=".xlsx"
-                aria-label="Employee list file"
-                onChange={(e) => {
-                  read(e.target.files[0]);
-                  e.target.value = "";
-                }}
-              />
-              <div className="flex flex-wrap gap-2">
-                <button
-                  className="primary"
-                  disabled={busy}
-                  onClick={() => input.current.click()}
+          <div className="modal-body">
+            <Dialog.Description className="wrap-anywhere">
+              {batch ? "Review changes for " : "Add a team to "}
+              <strong>{client.name}</strong>.
+            </Dialog.Description>
+            {batch ? (
+              <>
+                <strong>
+                  {batch.list.people.size - batch.matched} new · {batch.matched}{" "}
+                  matching IDs
+                </strong>
+                {grid.chips}
+                {grid.active && <p>Import includes all rows in the file.</p>}
+                <div
+                  className="my-3 max-h-52 overflow-auto"
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Employee preview"
                 >
-                  <Upload />
-                  Choose Excel file
-                </button>
-                <button className="quiet" disabled={busy} onClick={template}>
-                  <Download />
-                  Download template
-                </button>
-              </div>
-            </>
-          )}
-          {error && <p role="alert">{error}</p>}
+                  <table>
+                    {grid.header}
+                    <tbody>
+                      {grid.rows.map(([id, p]) => (
+                        <tr key={id}>
+                          <td>{id}</td>
+                          <td>{p.memberId || "—"}</td>
+                          <td>{p.name}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {batch.matched > 0 && (
+                  <p>
+                    Matching IDs update existing records. Other employees keep
+                    their details.
+                  </p>
+                )}
+                {batch.renamed.length > 0 && (
+                  <div className="max-h-36 overflow-auto rounded-lg bg-amber-50 p-3 text-sm">
+                    <strong>Check name changes before saving</strong>
+                    {batch.renamed.map(([id, name]) => (
+                      <div key={id} className="wrap-anywhere">
+                        {id} · {name} → {batch.list.people.get(id).name}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <p>
+                  {batch.list.days.length
+                    ? "This workbook includes schedules. It will replace shifts on matching dates, including blank shifts."
+                    : "Schedules will stay unchanged. Assign shifts in Schedules."}
+                </p>
+                <div className="dialog-actions">
+                  <button disabled={busy} onClick={() => toggle(true)}>
+                    Back
+                  </button>
+                  <button className="primary" disabled={busy} onClick={apply}>
+                    {busy ? "Saving…" : "Save employees"}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p>
+                  Choose the Excel masterlist with a{" "}
+                  <strong>Pay Group Members</strong> sheet. Each row needs a
+                  Biometric No., Member ID and Member Name.{" "}
+                  {isAdmin
+                    ? "Position and Daily Rate are optional."
+                    : "Leave Daily Rate blank. Only admins can import pay data."}
+                </p>
+                <input
+                  hidden
+                  ref={input}
+                  type="file"
+                  accept=".xlsx"
+                  aria-label="Employee list file"
+                  onChange={(e) => {
+                    read(e.target.files[0]);
+                    e.target.value = "";
+                  }}
+                />
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => input.current.click()}
+                  >
+                    <Upload />
+                    Choose Excel file
+                  </button>
+                  <button className="quiet" disabled={busy} onClick={template}>
+                    <Download />
+                    Download template
+                  </button>
+                </div>
+              </>
+            )}
+            {error && <p role="alert">{error}</p>}
+          </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
