@@ -1,3 +1,4 @@
+import { RemarkField } from "../RemarkField.jsx";
 import { DateField } from "../DateField.jsx";
 import { useTabUnderline } from "./useTabUnderline.mjs";
 import { useGrid } from "../Grid.jsx";
@@ -684,36 +685,20 @@ function Assignment({ workspace, range, busy, lock, list, done }) {
                 </small>
               )}
               {remarks ? (
-                <>
-                  <label>
-                    Remark
-                    <select
-                      value={preset}
-                      onChange={(e) => {
-                        setPreset(e.target.value);
-                        overwrite(false);
-                      }}
-                    >
-                      <option value="RD">Rest day (RD)</option>
-                      <option value="SH">Special holiday (SH)</option>
-                      <option value="RH">Regular holiday (RH)</option>
-                      <option value="LEAVE">Leave</option>
-                      <option value="custom">Custom remark</option>
-                    </select>
-                  </label>
-                  {preset === "custom" && (
-                    <label>
-                      Custom remark
-                      <input
-                        type="text"
-                        required
-                        value={custom}
-                        onChange={(e) => setCustom(e.target.value)}
-                        placeholder="Enter a remark"
-                      />
-                    </label>
-                  )}
-                </>
+                <RemarkField
+                  preset={preset}
+                  selectProps={{
+                    value: preset,
+                    onChange: (e) => {
+                      setPreset(e.target.value);
+                      overwrite(false);
+                    },
+                  }}
+                  customProps={{
+                    value: custom,
+                    onChange: (e) => setCustom(e.target.value),
+                  }}
+                />
               ) : (
                 <label>
                   Shift

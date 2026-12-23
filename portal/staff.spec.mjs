@@ -292,9 +292,39 @@ for (const admin of [true, false]) {
           /Member Name|Member ID|Biometric No|Daily rate|Position/,
         ),
       ).toHaveCount(0);
-      await field("Rest day (RD)").check();
-      await expect(field("Remark")).toHaveValue("RD");
-      await field("Rest day (RD)").uncheck();
+      const singleRemark = assignment.getByRole("combobox", {
+        name: "Remark",
+        exact: true,
+      });
+      await expect(assignment.getByRole("checkbox")).toHaveCount(0);
+      await expect(singleRemark).toHaveValue("");
+      const remarkOptions = [
+        "Rest day (RD)",
+        "Special holiday (SH)",
+        "Regular holiday (RH)",
+        "Leave",
+        "Custom remark",
+      ];
+      await expect(singleRemark.locator("option")).toHaveText([
+        "No remark",
+        ...remarkOptions,
+      ]);
+      if (
+        await singleRemark.evaluate(
+          (el) => getComputedStyle(el).appearance === "base-select",
+        )
+      ) {
+        await singleRemark.click();
+        await page.keyboard.press("Escape");
+        await expect(assignment).toBeVisible();
+        await expect(assignment.locator("select:open")).toHaveCount(0);
+      }
+      await singleRemark.selectOption("custom");
+      await field("Custom remark").fill("Draft");
+      await singleRemark.selectOption("RD");
+      await expect(singleRemark).toHaveValue("RD");
+      await singleRemark.selectOption("");
+      await expect(button("Save schedule")).toBeDisabled();
       await field("Department").fill("Assembly");
       await button("Save schedule").click();
       await expect(page.getByText("Schedule saved.")).toBeVisible();
@@ -753,6 +783,11 @@ for (const admin of [true, false]) {
         name: "Assign remark",
         exact: true,
       });
+      await expect(
+        remarkDialog
+          .getByRole("combobox", { name: "Remark", exact: true })
+          .locator("option"),
+      ).toHaveText(remarkOptions);
       const replaceRemarks = remarkDialog.getByRole("checkbox", {
         name: "Replace existing remarks",
       });
@@ -808,6 +843,54 @@ for (const admin of [true, false]) {
       await expect(cell(5)).toHaveAccessibleDescription(/Shift code 36.*SH/);
       await expect(cell(6)).toHaveText("RD");
       await expect(cell(7)).toHaveText("RH");
+      await cell(5).click();
+      await expect(singleRemark).toHaveValue("SH");
+      await singleRemark.selectOption("custom");
+      await field("Custom remark").fill("   ");
+      await button("Save schedule").click();
+      await expect(assignment.getByRole("alert")).toContainText(
+        "Enter a remark",
+      );
+      expect(writes).toHaveLength(beforeRemarks + 1);
+      await field("Custom remark").fill("Training");
+      await button("Save schedule").click();
+      await expect(cell(5)).toHaveAccessibleDescription(
+        /Shift code 36.*Training/,
+      );
+      await page.reload();
+      await cell(5).click();
+      await expect(singleRemark).toHaveValue("custom");
+      await expect(field("Custom remark")).toHaveValue("Training");
+      await field("Department").fill("Packing");
+      await button("Save schedule").click();
+      await expect(assignment).toHaveCount(0);
+      expect(writes.at(-1).shifts[0][1]).toEqual([
+        "007",
+        "2025-02-05",
+        "14:00",
+        "22:00",
+        "Packing",
+        "Training",
+        "late",
+      ]);
+      await cell(5).click();
+      await singleRemark.selectOption("");
+      await button("Save schedule").click();
+      await expect(assignment).toHaveCount(0);
+      expect(writes.at(-1).shifts[0][1]).toEqual([
+        "007",
+        "2025-02-05",
+        "14:00",
+        "22:00",
+        "Packing",
+        "",
+        "late",
+      ]);
+      await cell(6).click();
+      await expect(singleRemark).toHaveValue("RD");
+      await singleRemark.selectOption("LEAVE");
+      await button("Save schedule").click();
+      await expect(cell(6)).toHaveText("LEAVE");
       await page.setViewportSize({ width: 1440, height: 900 });
       await back.click();
       await expect(button("Import biometric logs")).toBeVisible();

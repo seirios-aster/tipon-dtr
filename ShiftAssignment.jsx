@@ -10,6 +10,7 @@ import {
   useConfirmation,
 } from "./Confirmation.jsx";
 import { shiftLabel } from "./shiftLabel.mjs";
+import { RemarkField, remarkPreset } from "./RemarkField.jsx";
 import { shiftFields } from "./admin.mjs";
 
 const schema = z
@@ -18,7 +19,12 @@ const schema = z
     start: z.string(),
     end: z.string(),
     department: z.string().trim(),
+    remarkType: z.string(),
     remark: z.string().trim(),
+  })
+  .refine((v) => v.remarkType !== "custom" || !!v.remark, {
+    path: ["remark"],
+    message: "Enter a remark or choose No remark.",
   })
   .refine(
     (v) => v.choice !== "custom" || (v.start && v.end && v.start !== v.end),
@@ -35,6 +41,7 @@ export function ShiftAssignment({ row, roster, save, close, trigger }) {
     ([id, date]) => id === row.id && date === row.date,
   );
   const initial = shiftFields(row);
+  const initialPreset = remarkPreset(initial.remark);
   const current = shifts.find(
     (t) =>
       t.id === original?.[6] &&
@@ -45,13 +52,14 @@ export function ShiftAssignment({ row, roster, save, close, trigger }) {
     register,
     handleSubmit,
     watch,
-    setValue,
     setError,
-    formState: { isSubmitting, isDirty, errors },
+    formState: { isSubmitting, dirtyFields, errors },
   } = useForm({
     resolver: zodResolver(schema),
     defaultValues: {
       ...initial,
+      remarkType: initialPreset,
+      remark: initialPreset === "custom" ? initial.remark : "",
       choice: current?.id || (row.scheduled ? "custom" : "none"),
     },
   });
@@ -60,7 +68,11 @@ export function ShiftAssignment({ row, roster, save, close, trigger }) {
     shift = shifts.find((t) => t.id === choice);
   const start = shift?.starts ?? watch("start"),
     end = shift?.ends ?? watch("end");
-  const remark = watch("remark");
+  const preset = watch("remarkType");
+  // A draft in the hidden custom field is never submitted for a preset.
+  const isDirty = Object.keys(dirtyFields).some(
+    (key) => key !== "remark" || preset === "custom",
+  );
   function cancel() {
     if (isSubmitting) return;
     if (!isDirty) return close();
@@ -79,7 +91,13 @@ export function ShiftAssignment({ row, roster, save, close, trigger }) {
           start: v.choice === "none" ? "" : start,
           end: v.choice === "none" ? "" : end,
           department: v.department,
-          remark: v.remark,
+          // Keep the original spelling of imported codes when editing other fields.
+          remark:
+            v.remarkType === "custom"
+              ? v.remark
+              : v.remarkType === initialPreset
+                ? initial.remark
+                : v.remarkType,
           detach: !!current && v.choice === "custom",
         },
         shift,
@@ -195,28 +213,13 @@ export function ShiftAssignment({ row, roster, save, close, trigger }) {
                     {...register("department")}
                   />
                 </label>
-                <label className="grid gap-1 min-w-0">
-                  Remark
-                  <input className="min-w-0 w-full" {...register("remark")} />
-                </label>
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={remark.trim().toUpperCase() === "RD"}
-                    disabled={
-                      !!remark.trim() && remark.trim().toUpperCase() !== "RD"
-                    }
-                    onChange={(e) =>
-                      setValue("remark", e.target.checked ? "RD" : "", {
-                        shouldDirty: true,
-                      })
-                    }
-                  />
-                  Rest day (RD)
-                </label>
-                {remark.trim() && remark.trim().toUpperCase() !== "RD" && (
-                  <small>Clear the remark to mark a rest day.</small>
-                )}
+                <RemarkField
+                  allowClear
+                  preset={preset}
+                  selectProps={register("remarkType")}
+                  customProps={register("remark")}
+                  error={errors.remark?.message}
+                />
                 {errors.root && (
                   <p role="alert" ref={revealDialogError}>
                     {errors.root.message}
