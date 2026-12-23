@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { schema } from "./shiftImport.mjs";
 import { ShiftImport } from "./ShiftImport.jsx";
-import { CalendarPlus, Clock3, Plus, X } from "lucide-react";
+import { CalendarDays, CalendarPlus, Clock3, Plus, X } from "lucide-react";
 import { DialogHeading, useConfirmation } from "../Confirmation.jsx";
 import { shiftName, shiftLabel, shiftHours } from "../shiftLabel.mjs";
 import { planShifts } from "./assign.mjs";
@@ -16,12 +16,12 @@ const empty = { schedule_id: "", name: "", starts: "08:00", ends: "17:00" };
 export function ScheduleTabs({ children, workspace, busy, lock }) {
   return (
     <Tabs.Root defaultValue="assignments">
-      <Tabs.List className="workspace-nav mb-4 w-fit" aria-label="Schedules">
+      <Tabs.List className="schedule-tabs" aria-label="Schedules">
         <Tabs.Trigger value="assignments" disabled={busy}>
-          Assignments
+          <CalendarDays aria-hidden="true" /> Assignments
         </Tabs.Trigger>
         <Tabs.Trigger value="templates" disabled={busy}>
-          Shifts
+          <Clock3 aria-hidden="true" /> Shifts
         </Tabs.Trigger>
       </Tabs.List>
       <Tabs.Content

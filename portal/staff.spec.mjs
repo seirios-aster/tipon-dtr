@@ -475,6 +475,12 @@ for (const admin of [true, false]) {
       await goto("Schedules");
       const assignments = page.getByRole("tab", { name: "Assignments" });
       await expect(assignments).toHaveAttribute("aria-selected", "true");
+      const shiftTab = page.getByRole("tab", { name: "Shifts" });
+      await assignments.press("ArrowRight");
+      await expect(shiftTab).toBeFocused();
+      await expect(shiftTab).toHaveCSS("outline-style", "solid");
+      await shiftTab.press("ArrowLeft");
+      await expect(assignments).toHaveAttribute("aria-selected", "true");
       await assignments.press("ArrowRight");
       await expect(page.getByRole("tab", { name: "Shifts" })).toHaveAttribute(
         "aria-selected",
