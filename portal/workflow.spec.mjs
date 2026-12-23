@@ -42,12 +42,20 @@ test("Delegate correction rights, review a proposal and download both upload fil
         }
         if (path === "tipon_shift_templates") {
           const t = req.postDataJSON();
-          data = (
-            await db.query(
-              "insert into tipon_shift_templates(client_id,name,starts,ends,schedule_id) values($1,$2,$3,$4,$5) returning id,name,starts,ends,schedule_id",
-              [t.client_id, t.name, t.starts, t.ends, t.schedule_id],
-            )
-          ).rows[0];
+          if (Array.isArray(t)) {
+            data = (
+              await db.query(
+                "insert into tipon_shift_templates(client_id,name,starts,ends,schedule_id) select client_id,name,starts,ends,schedule_id from jsonb_populate_recordset(null::tipon_shift_templates,$1::jsonb) returning id,name,starts,ends,schedule_id",
+                [JSON.stringify(t)],
+              )
+            ).rows;
+          } else
+            data = (
+              await db.query(
+                "insert into tipon_shift_templates(client_id,name,starts,ends,schedule_id) values($1,$2,$3,$4,$5) returning id,name,starts,ends,schedule_id",
+                [t.client_id, t.name, t.starts, t.ends, t.schedule_id],
+              )
+            ).rows[0];
         }
         if (path === "tipon_assignments" && req.method() === "PATCH") {
           const v = req.postDataJSON();
@@ -303,6 +311,45 @@ test("Delegate correction rights, review a proposal and download both upload fil
       await expect(
         page.getByText("Day shift (" + code + ")", { exact: true }),
       ).toBeVisible();
+    const [template] = await Promise.all([
+      page.waitForEvent("download"),
+      btn("Download template").click(),
+    ]);
+    const wb = await new Excel.Workbook().xlsx.readFile(await template.path());
+    expect(wb.worksheets[0].getRow(1).values.slice(1)).toEqual([
+      "Code",
+      "Time In",
+      "Time Out",
+      "Shift name",
+    ]);
+    const loadShifts = async () =>
+      field("Shift workbook").setInputFiles({
+        name: "Sample.xlsx",
+        mimeType:
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        buffer: await wb.xlsx.writeBuffer(),
+      });
+    wb.worksheets[0].addRows([
+      [7, "0800", "1700", "Day shift"],
+      [8, "2200", "0600", "Night shift"],
+      [10, "2300", "0700", "Night shift"],
+    ]);
+    await btn("Import shifts").click();
+    await loadShifts();
+    await expect(btn("Import 1 shift")).toBeDisabled();
+    await expect(page.getByText(/Already saved as Day shift/)).toBeVisible();
+    await btn("Change file").click();
+    wb.worksheets[0].getCell("A3").value = 9;
+    await loadShifts();
+    await expect(btn("Import 2 shifts")).toBeEnabled();
+    await page.keyboard.press("Escape");
+    await expect(btn("Edit Night shift (9)")).toHaveCount(0);
+    await btn("Import shifts").click();
+    await loadShifts();
+    await btn("Import 2 shifts").click();
+    await expect(btn("Edit Night shift (9)")).toBeVisible();
+    await expect(btn("Edit Night shift (10)")).toBeVisible();
+    await expect(page.getByText("2 shifts imported.")).toBeVisible();
     await expect(page.getByText(/Work dates ·/)).not.toBeVisible();
     await nav("Corrections");
     await btn("Approve request for 01 on " + day).click();

@@ -1223,6 +1223,27 @@ export function Staff({ App }) {
       EmployeeImport,
       ScheduleTabs,
       DailyShifts,
+      importShifts: async (values) => {
+        const rows = await checked(
+          db
+            .from("tipon_shift_templates")
+            .insert(
+              values.map((shift) => ({ ...shift, client_id: work.client.id })),
+            )
+            .select("id,name,starts,ends,schedule_id"),
+        );
+        setWork((w) =>
+          w && w.client.id === work.client.id
+            ? {
+                ...w,
+                roster: {
+                  ...w.roster,
+                  templates: [...(w.roster.templates || []), ...rows],
+                },
+              }
+            : w,
+        );
+      },
       template: async (old, values) => {
         const table = db.from("tipon_shift_templates");
         let query = old

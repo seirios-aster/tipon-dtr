@@ -4,32 +4,14 @@ import * as Tabs from "@radix-ui/react-tabs";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import { schema } from "./shiftImport.mjs";
+import { ShiftImport } from "./ShiftImport.jsx";
 import { CalendarPlus, Clock3, Plus, X } from "lucide-react";
 import { DialogHeading, useConfirmation } from "../Confirmation.jsx";
 import { shiftName, shiftLabel, shiftHours } from "../shiftLabel.mjs";
 import { planShifts } from "./assign.mjs";
 import { saveError } from "./saveError.mjs";
 
-const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Enter a time.");
-const schema = z
-  .object({
-    name: z.string().trim().min(1, "Name this shift.").max(60),
-    schedule_id: z
-      .string()
-      .trim()
-      .regex(
-        /^([1-9]\d{0,14})?$/,
-        "Use a positive shift code of up to 15 digits.",
-      )
-      .transform((v) => v || null),
-    starts: time,
-    ends: time,
-  })
-  .refine((v) => v.starts !== v.ends, {
-    path: ["ends"],
-    message: "Start and end must differ.",
-  });
 const empty = { schedule_id: "", name: "", starts: "08:00", ends: "17:00" };
 export function ScheduleTabs({ children, workspace, busy, lock }) {
   return (
@@ -121,9 +103,20 @@ function Templates({ workspace, busy, lock }) {
   }
   return (
     <section className="card">
-      <h2>
-        <Clock3 /> Shifts
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <h2 className="m-0!">
+          <Clock3 /> Shifts
+        </h2>
+        {workspace.isAdmin && (
+          <ShiftImport
+            {...{ workspace, busy, lock }}
+            done={(n) => {
+              fail("");
+              note(n === 1 ? "1 shift imported." : n + " shifts imported.");
+            }}
+          />
+        )}
+      </div>
       <p>
         Shifts can share a name. Each shift code must be unique for{" "}
         {workspace.client.name}. Use the receiving system’s numeric codes for

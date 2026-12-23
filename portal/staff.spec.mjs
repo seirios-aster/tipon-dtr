@@ -484,7 +484,10 @@ for (const admin of [true, false]) {
         await field("Shift name").fill("Early");
         await button("Add shift").click();
         await expect(page.getByText("Shift saved.")).toBeVisible();
-      } else await expect(button("Add shift")).toHaveCount(0);
+      } else {
+        await expect(button("Add shift")).toHaveCount(0);
+        await expect(button("Import shifts")).toHaveCount(0);
+      }
       await expect(
         page.getByText("Early (No code)", { exact: true }),
       ).toBeVisible();
