@@ -117,7 +117,6 @@
 }
 .staff-home nav button[aria-pressed="true"] {
   color: var(--blue);
-  border-bottom-color: var(--blue);
 }
 .staff-grid {
   display: grid;
@@ -132,6 +131,16 @@
 }
 .staff-grid .staff-clients {
   padding: 18px;
+}
+.staff-clients h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.staff-clients h2 svg {
+  color: var(--blue);
+  width: 21px;
+  height: 21px;
 }
 .staff-clients .line {
   padding-inline: 4px;
@@ -750,19 +759,40 @@
   font-weight: 600;
 }
 .schedule-tabs [role="tab"][aria-selected="true"] {
+  background: var(--pale);
   color: var(--blue);
 }
-.schedule-tabs [role="tab"][aria-selected="true"]::after {
+.sliding-tabs {
+  position: relative;
+  overflow-x: clip;
+}
+.sliding-tabs::after {
   content: "";
   position: absolute;
-  inset: auto 0 -1px;
+  pointer-events: none;
+  bottom: -1px;
+  left: var(--tab-left);
+  width: var(--tab-width);
   height: 3px;
   border-radius: 3px 3px 0 0;
-  background: currentColor;
+  background: var(--blue);
 }
-.schedule-tabs [role="tab"]:focus-visible {
-  outline: 2px solid #2766bf;
-  outline-offset: -4px;
+@media (prefers-reduced-motion: no-preference) {
+  .sliding-tabs::after {
+    transition:
+      left var(--motion-slide),
+      width var(--motion-slide);
+  }
+  .sliding-tabs button {
+    transition:
+      background-color var(--motion-slide),
+      color var(--motion-slide);
+  }
+}
+.sliding-tabs button:focus-visible {
+  outline: none;
+  text-decoration: underline 2px;
+  text-underline-offset: 4px;
 }
 @media (max-width: 520px) {
   .schedule-tabs {

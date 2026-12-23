@@ -55,9 +55,11 @@ test("Demo and its admin shortcut work without a staff session or Supabase", asy
   ).toBeVisible();
   const clear = page.getByRole("button", { name: "Clear session" });
   await expect(clear).toHaveCSS("color", "rgb(180, 35, 52)");
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await clear.click();
   const prompt = page.getByRole("dialog", { name: "Clear this session?" });
   await expect(prompt.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(prompt).toHaveCSS("animation-name", "none");
   await page.keyboard.press("Escape");
   await expect(clear).toBeFocused();
   await expect(

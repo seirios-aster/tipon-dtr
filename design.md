@@ -29,3 +29,10 @@ Tipon staff spend most of their time comparing names, shifts and punches. Keep r
 Keep the current client selected after returning to the directory. Show progress in the clicked control without shifting the page. Reveal secondary actions on hover and keyboard focus, and keep them available on touchscreens.
 
 Check desktop and 320 px layouts, long labels, keyboard focus, cancellation, errors and confirmed actions with fictional data. Verify staff and demo behavior separately. Keep the offline copy usable without a network connection.
+
+## Motion
+
+- Use the shared 800 ms slide for tab indicators and navigation highlights. Match the active tab’s width. Keep keyboard focus visible with a separate text underline.
+- Use the shared 640 ms entrance for dialogs, menus and success icons. Start gently below the final position for dialogs and expand menus from the trigger. Close immediately.
+- Update labels, errors and save state immediately. Keep table rows still. Never wait for an animation to accept input, navigate or save.
+- Respect reduced motion. Verify keyboard focus and the selected state with motion disabled.

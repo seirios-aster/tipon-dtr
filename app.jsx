@@ -205,7 +205,7 @@ function FileInput({
       {item ? (
         <>
           <span className="icon">
-            <FileSpreadsheet />
+            <Check aria-hidden="true" />
           </span>
           <div className="file-info">
             <b>{item.name}</b>

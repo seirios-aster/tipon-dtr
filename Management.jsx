@@ -98,7 +98,9 @@ function Clients({
   return (
     <div className="manage-pair">
       <div className="card">
-        <h2>Client directory</h2>
+        <h2>
+          <Building2 aria-hidden="true" /> Client directory
+        </h2>
         <p>
           Switch clients before loading records. Clear the session to remove all
           clients and files you added.
@@ -917,7 +919,7 @@ export function Management(props) {
               <div
                 role="status"
                 className={
-                  "inline-flex items-center gap-1.5 text-xs font-medium " +
+                  "save-status inline-flex items-center gap-1.5 text-xs font-medium " +
                   (status === "Saved"
                     ? "text-emerald-800!"
                     : saving
@@ -928,7 +930,7 @@ export function Management(props) {
                 {status === "Saved" ? (
                   <CloudCheck />
                 ) : saving ? (
-                  <LoaderCircle className="animate-spin" />
+                  <LoaderCircle className="motion-safe:animate-spin" />
                 ) : (
                   <CloudAlert />
                 )}

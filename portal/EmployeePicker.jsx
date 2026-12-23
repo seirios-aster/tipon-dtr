@@ -61,7 +61,7 @@ export function EmployeePicker({
             align="start"
             sideOffset={6}
             collisionPadding={10}
-            className="z-30 flex max-h-[var(--radix-popover-content-available-height)] w-[var(--radix-popover-trigger-width)] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
+            className="employee-options z-30 flex max-h-[var(--radix-popover-content-available-height)] w-[var(--radix-popover-trigger-width)] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
           >
             <Command
               label="Find employee"

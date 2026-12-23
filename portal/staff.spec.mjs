@@ -137,6 +137,11 @@ for (const admin of [true, false]) {
       await page.locator("input[name=password]").fill("fictional-test");
       await button("Sign in").click();
       await expect(button("Employees")).toBeVisible();
+      await expect(
+        page
+          .getByRole("heading", { name: "Clients", exact: true })
+          .locator(".lucide-building-2"),
+      ).toHaveCount(1);
       await expect(button("Add client")).toHaveCount(admin ? 1 : 0);
       await expect(button("Access")).toHaveCount(admin ? 1 : 0);
       await expect(button("Client settings for Froneri")).toHaveCount(
@@ -476,9 +481,29 @@ for (const admin of [true, false]) {
       const assignments = page.getByRole("tab", { name: "Assignments" });
       await expect(assignments).toHaveAttribute("aria-selected", "true");
       const shiftTab = page.getByRole("tab", { name: "Shifts" });
+      await page.emulateMedia({
+        reducedMotion: admin ? "no-preference" : "reduce",
+      });
       await assignments.press("ArrowRight");
       await expect(shiftTab).toBeFocused();
-      await expect(shiftTab).toHaveCSS("outline-style", "solid");
+      await expect(shiftTab).toHaveCSS("outline-style", "none");
+      await expect(shiftTab).toHaveCSS("text-decoration-line", "underline");
+      await expect(shiftTab).toHaveCSS(
+        "background-color",
+        "rgb(239, 246, 255)",
+      );
+      await expect
+        .poll(() =>
+          shiftTab.evaluate((tab) => {
+            const marker = getComputedStyle(tab.parentElement, "::after");
+            return [
+              parseFloat(marker.left) === tab.offsetLeft,
+              parseFloat(marker.width) === tab.offsetWidth,
+              marker.transitionDuration.split(",")[0],
+            ];
+          }),
+        )
+        .toEqual([true, true, admin ? "0.8s" : "0s"]);
       await shiftTab.press("ArrowLeft");
       await expect(assignments).toHaveAttribute("aria-selected", "true");
       await assignments.press("ArrowRight");

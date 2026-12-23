@@ -1,3 +1,4 @@
+import { useTabUnderline } from "./useTabUnderline.mjs";
 import { useGrid } from "../Grid.jsx";
 import React, { useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
@@ -14,9 +15,15 @@ import { saveError } from "./saveError.mjs";
 
 const empty = { schedule_id: "", name: "", starts: "08:00", ends: "17:00" };
 export function ScheduleTabs({ children, workspace, busy, lock }) {
+  const [tab, setTab] = useState("assignments");
+  const list = useTabUnderline(tab);
   return (
-    <Tabs.Root defaultValue="assignments">
-      <Tabs.List className="schedule-tabs" aria-label="Schedules">
+    <Tabs.Root value={tab} onValueChange={setTab}>
+      <Tabs.List
+        ref={list}
+        className="schedule-tabs sliding-tabs"
+        aria-label="Schedules"
+      >
         <Tabs.Trigger value="assignments" disabled={busy}>
           <CalendarDays aria-hidden="true" /> Assignments
         </Tabs.Trigger>

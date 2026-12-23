@@ -1,3 +1,4 @@
+import { useTabUnderline } from "./useTabUnderline.mjs";
 import { TimekeeperDialog } from "./TimekeeperDialog.jsx";
 import { RecordDialog } from "../RecordDialog.jsx";
 import { useGrid } from "../Grid.jsx";
@@ -531,6 +532,7 @@ function Directory({
   const [removed, setRemoved] = useState("");
   const client = clients.find((c) => c.id === selected) || clients[0];
   const records = periods.filter((p) => p.client_id === client?.id);
+  const tools = useTabUnderline(tab);
   const tabs = [
     ["Cutoffs", ClipboardList],
     ...(role.is_admin
@@ -628,7 +630,7 @@ function Directory({
           <div className="mg-kicker">Staff workspace</div>
           <h1>Timekeeping</h1>
         </div>
-        <nav aria-label="Staff tools">
+        <nav ref={tools} className="sliding-tabs" aria-label="Staff tools">
           {tabs.map(([name, Icon]) => (
             <button
               key={name}
@@ -683,7 +685,9 @@ function Directory({
           <div className="staff-grid">
             <section className="card staff-clients">
               <div className="line">
-                <h2>Clients</h2>
+                <h2>
+                  <Building2 aria-hidden="true" /> Clients
+                </h2>
                 {role.is_admin && (
                   <RecordDialog
                     busy={busy}

@@ -2361,3 +2361,77 @@ th:has(.column-filter[data-active="true"]) {
 .column-range:has(input[type="date"], input[type="time"]) label {
   flex-basis: 100%;
 }
+
+/* Show the new state immediately. Only the visual feedback eases into place. */
+:root {
+  --motion-ease: cubic-bezier(0.2, 0.75, 0.25, 1);
+  --motion-slide: 800ms var(--motion-ease);
+  --motion-enter: 640ms var(--motion-ease);
+}
+@keyframes tipon-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes tipon-enter {
+  from {
+    opacity: 0;
+    translate: 0 5px;
+  }
+}
+@keyframes tipon-expand {
+  from {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mg-side nav button,
+  .workspace-nav button,
+  .file {
+    transition:
+      background-color var(--motion-slide),
+      border-color var(--motion-slide),
+      box-shadow var(--motion-slide),
+      color var(--motion-slide);
+  }
+  .shade[data-state="open"] {
+    animation: tipon-fade var(--motion-enter);
+  }
+  .modal[data-state="open"] {
+    animation: tipon-enter var(--motion-enter);
+  }
+  :is(.menu, .column-menu, .employee-options)[data-state="open"] {
+    transform-origin: var(--radix-popper-transform-origin);
+    animation: tipon-expand var(--motion-enter);
+  }
+  .chosen .icon svg,
+  .included > .lucide-check,
+  .save-status .lucide-cloud-check {
+    animation: tipon-enter var(--motion-enter);
+  }
+  .save-status {
+    transition: color var(--motion-enter);
+  }
+  @supports (appearance: base-select) {
+    select:open::picker(select) {
+      animation: tipon-expand var(--motion-enter);
+    }
+    select::picker-icon {
+      transition: transform var(--motion-enter);
+    }
+  }
+  .rules summary svg:last-child {
+    transition: transform var(--motion-enter);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button,
+  .browse-label,
+  [role="menuitem"],
+  input,
+  select,
+  textarea {
+    transition: none;
+  }
+}
